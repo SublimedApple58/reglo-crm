@@ -60,7 +60,7 @@ function PasswordField({
         autoComplete={autoComplete}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-11 w-full scroll-mb-24 rounded-[14px] bg-white px-4 text-[15px] font-normal text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] outline-none transition-shadow duration-150 hover:shadow-[inset_0_0_0_1px_#b5b5b5] focus:shadow-[inset_0_0_0_1.5px_#111111]"
+        className="h-11 w-full rounded-[14px] bg-white px-4 text-[15px] font-normal text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] outline-none transition-shadow duration-150 hover:shadow-[inset_0_0_0_1px_#b5b5b5] focus:shadow-[inset_0_0_0_1.5px_#111111]"
       />
     </label>
   )
@@ -76,6 +76,7 @@ export function ProfiloClient({ user }: { user: UserInfo }) {
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
   const avatarInputRef = useRef<HTMLInputElement>(null)
   const formRef = useRef<HTMLFormElement>(null)
+  const saveBarRef = useRef<HTMLDivElement>(null)
 
   const initials = user.name
     .split(" ")
@@ -217,6 +218,11 @@ export function ProfiloClient({ user }: { user: UserInfo }) {
           <form
             ref={formRef}
             id="cambio-password"
+            onFocus={(e) => {
+              // Per il browser un campo sotto la barra è già visibile: va spostato a mano
+              const barTop = saveBarRef.current?.getBoundingClientRect().top ?? Infinity
+              if (e.target.getBoundingClientRect().bottom > barTop - 8) e.target.scrollIntoView({ block: "center" })
+            }}
             onSubmit={(e) => {
               e.preventDefault()
               if (!isPending) handleChangePassword()
@@ -242,7 +248,7 @@ export function ProfiloClient({ user }: { user: UserInfo }) {
       </div>
 
       {/* Alta 61px come il piede della sidebar: le due linee sono allineate */}
-      <div className="sticky bottom-0 z-10 border-t border-[#efefef] bg-white">
+      <div ref={saveBarRef} className="sticky bottom-0 z-10 border-t border-[#efefef] bg-white">
         <div className="mx-auto flex max-w-[720px] items-center justify-end gap-4 px-7 py-2">
           {message && (
             <p
