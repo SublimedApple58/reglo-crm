@@ -2,7 +2,6 @@ import { auth } from "@/lib/auth"
 import { redirect, notFound } from "next/navigation"
 import { getAutoscuola, getActivities, getGroupMembers } from "@/lib/actions/autoscuole"
 import { getDocuments } from "@/lib/actions/documents"
-import { getContractRequest } from "@/lib/actions/contracts"
 import { hasGoogleConnected, getSalesWithGoogle } from "@/lib/actions/calendar"
 import { getSalesTeam } from "@/lib/actions/data"
 import { AutoscuolaClient } from "@/components/pages/autoscuola-client"
@@ -20,7 +19,8 @@ export default async function AutoscuolaPage(props: {
     getAutoscuola(id),
     getActivities(id),
     getDocuments(id),
-    getContractRequest(id),
+    // Tab «Contratto» nascosta: la richiesta contratto non viene più letta né inviata al browser.
+    Promise.resolve(null),
     hasGoogleConnected(),
     getSalesTeam(),
     getSalesWithGoogle(),

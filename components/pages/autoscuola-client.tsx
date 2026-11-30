@@ -54,6 +54,8 @@ type DocumentWithUser = {
   user: { id: string; name: string }
 }
 
+const CONTRATTO_TAB_ENABLED: boolean = false
+
 type ContractRequestWithRelations = {
   request: ContractRequest
   user: { id: string; name: string }
@@ -220,7 +222,10 @@ export function AutoscuolaClient({
     { id: "informazioni", label: "Informazioni" },
     { id: "anagrafica", label: "Anagrafica" },
     { id: "documenti", label: "Documenti" },
-    { id: "contratto", label: "Contratto" },
+    // Tab «Contratto» nascosta (richiesta founder, 30/11/2026): ContrattoTab, azioni e dati
+    // restano. Per riattivarla: CONTRATTO_TAB_ENABLED = true e rimetti getContractRequest
+    // in app/(dashboard)/autoscuola/[id]/page.tsx.
+    ...(CONTRATTO_TAB_ENABLED ? [{ id: "contratto", label: "Contratto" }] : []),
     { id: "note", label: "Note" },
   ]
 
@@ -564,7 +569,7 @@ export function AutoscuolaClient({
             />
           )}
 
-          {activeTab === "contratto" && (
+          {CONTRATTO_TAB_ENABLED && activeTab === "contratto" && (
             <ContrattoTab
               autoscuolaId={autoscuola.id}
               contractRequest={contractRequest}
