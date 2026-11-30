@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useCallback, useMemo, useEffect, useRef } from "react"
+import { useState, useCallback, useMemo, useEffect, useId, useRef } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { MapPin } from "lucide-react"
@@ -47,7 +47,8 @@ const BAR_BUTTON =
 const ROUND_BUTTON = `flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white text-ink-900 transition-[background-color,box-shadow] duration-150 hover:bg-surface-2 active:bg-[#ebebeb] aria-expanded:shadow-[inset_0_0_0_1.5px_#111111] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111] ${RING}`
 const POPOVER = `rounded-[28px] bg-white ${RING} animate-in fade-in zoom-in-95 duration-150`
 const POPOVER_TITLE = "text-[12px] font-semibold tracking-[0.4px] text-ink-500 uppercase"
-const SELECT = `h-11 w-full cursor-pointer appearance-none rounded-[14px] bg-white pr-9 pl-3.5 text-[14px] font-medium text-ink-900 transition-[background-color,box-shadow] duration-150 hover:bg-surface-2 active:bg-[#ebebeb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]`
+const MENU_TRIGGER =
+  "flex h-11 w-full cursor-pointer items-center gap-2 rounded-full bg-white pr-3.5 pl-4 text-left text-[14px] font-medium text-ink-900 transition-[background-color,box-shadow] duration-150 hover:bg-surface-2 active:bg-[#ebebeb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
 
 function Icon({ children, size = 18, strokeWidth = 1.9 }: { children: React.ReactNode; size?: number; strokeWidth?: number }) {
   return (
@@ -72,6 +73,22 @@ function displayName(name: string) {
   return name.replace("Autoscuola ", "")
 }
 
+// Tiene la scheda del marker dentro la mappa senza spostarla: vicino al bordo alto
+// si apre sotto il pallino, vicino ai lati scorre quanto basta.
+function keepCardInside(card: HTMLDivElement | null, mapDiv: HTMLElement | undefined) {
+  const anchor = card?.parentElement?.getBoundingClientRect()
+  if (!card || !anchor || !mapDiv) return
+  const area = mapDiv.getBoundingClientRect()
+  const gap = 12
+  const below = anchor.top - gap - card.offsetHeight < area.top + gap
+  card.style.top = below ? `calc(100% + ${gap}px)` : "auto"
+  card.style.bottom = below ? "auto" : `calc(100% + ${gap}px)`
+  const left = anchor.left + anchor.width / 2 - card.offsetWidth / 2
+  const overLeft = Math.max(0, area.left + gap - left)
+  const overRight = Math.max(0, left + card.offsetWidth - (area.right - gap))
+  card.style.marginLeft = `${overLeft - overRight}px`
+}
+
 // ── Individual marker with hover card ──────────────────────────
 function AutoscuolaMarker({
   a,
@@ -86,6 +103,7 @@ function AutoscuolaMarker({
   onLeave: () => void
   isAdmin: boolean
 }) {
+  const map = useMap()
   const router = useRouter()
   return (
     <>
@@ -113,6 +131,7 @@ function AutoscuolaMarker({
         />
         {isHovered && (
           <div
+            ref={(el) => keepCardInside(el, map?.getDiv())}
             className={`pointer-events-none absolute bottom-[calc(100%+12px)] left-1/2 flex w-max max-w-[280px] -translate-x-1/2 gap-3 rounded-[20px] bg-white px-4 py-3.5 text-left font-sans animate-in fade-in zoom-in-95 duration-150 ${RING}`}
           >
             <span aria-hidden="true" className="mt-[7px] h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: a.stageColor }} />
@@ -419,43 +438,226 @@ type SalesTerritoryEntry = { userId: string; region: string; salesName: string; 
 
 type Panel = "results" | "filters" | "legend" | null
 
-function SelectField({
+type FilterOption = { value: string; label: string; color?: string }
+
+function normalize(text: string) {
+  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+}
+
+// Menu a tendina dei filtri. La prima riga («Tutti…») azzera la scelta;
+// con `multiple` il menu resta aperto mentre si spuntano le voci.
+function FilterMenu({
   label,
-  value,
+  allLabel,
+  countLabel,
+  options,
+  selected,
   onChange,
-  children,
+  multiple = false,
+  searchable = false,
+  align = "left",
   className = "",
 }: {
   label: string
-  value: string
-  onChange: (value: string) => void
-  children: React.ReactNode
+  allLabel: string
+  /** Nome plurale per il riepilogo, es. «3 stati» */
+  countLabel?: string
+  options: FilterOption[]
+  selected: string[]
+  onChange: (values: string[]) => void
+  multiple?: boolean
+  searchable?: boolean
+  align?: "left" | "right"
   className?: string
 }) {
+  const id = useId()
+  const [status, setStatus] = useState<"closed" | "open" | "closing">("closed")
+  const [query, setQuery] = useState("")
+  const [active, setActive] = useState(0)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const isOpen = status === "open"
+
+  const q = normalize(query.trim())
+  const rows: FilterOption[] = q
+    ? options.filter((o) => normalize(o.label).includes(q))
+    : [{ value: "", label: allLabel }, ...options]
+
+  const summary =
+    selected.length === 0
+      ? allLabel
+      : selected.length === 1
+        ? (options.find((o) => o.value === selected[0])?.label ?? allLabel)
+        : `${selected.length} ${countLabel ?? "selezionati"}`
+
+  useEffect(() => {
+    if (!isOpen) return
+    const field = searchRef.current ?? listRef.current
+    field?.focus({ preventScroll: true })
+    function onPointerDown(e: MouseEvent) {
+      if (!rootRef.current?.contains(e.target as Node)) setStatus("closing")
+    }
+    document.addEventListener("mousedown", onPointerDown)
+    return () => document.removeEventListener("mousedown", onPointerDown)
+  }, [isOpen])
+
+  function open() {
+    setQuery("")
+    setActive(selected.length ? Math.max(0, options.findIndex((o) => o.value === selected[0]) + 1) : 0)
+    setStatus("open")
+  }
+
+  function close() {
+    setStatus("closing")
+    triggerRef.current?.focus({ preventScroll: true })
+  }
+
+  function choose(value: string) {
+    if (!value) onChange([])
+    else if (!multiple) onChange([value])
+    else onChange(selected.includes(value) ? selected.filter((v) => v !== value) : [...selected, value])
+    if (!multiple) close()
+  }
+
+  function moveTo(index: number) {
+    if (rows.length === 0) return
+    const next = Math.min(rows.length - 1, Math.max(0, index))
+    setActive(next)
+    document.getElementById(`${id}-${next}`)?.scrollIntoView({ block: "nearest" })
+  }
+
+  function onMenuKeyDown(e: React.KeyboardEvent) {
+    const inSearch = e.target === searchRef.current
+    if (e.key === "Tab") {
+      setStatus("closing")
+      // Il menu sta per sparire: il Tab riparte dal pulsante
+      triggerRef.current?.focus({ preventScroll: true })
+      return
+    }
+    if (e.key === "Escape") close()
+    else if (e.key === "ArrowDown") moveTo(active + 1)
+    else if (e.key === "ArrowUp") moveTo(active - 1)
+    else if (e.key === "Home" && !inSearch) moveTo(0)
+    else if (e.key === "End" && !inSearch) moveTo(rows.length - 1)
+    else if (e.key === "Enter" || (e.key === " " && !inSearch)) {
+      if (rows[active]) choose(rows[active].value)
+    } else return
+    // Segnala al pannello Filtri che il tasto è già gestito (Esc chiude solo il menu)
+    e.preventDefault()
+  }
+
+  const activeId = rows[active] ? `${id}-${active}` : undefined
+
   return (
-    <label className={`relative block ${className}`}>
-      <span className="sr-only">{label}</span>
-      <select
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={`${SELECT} ${value ? "shadow-[inset_0_0_0_1.5px_#111111]" : RING}`}
+    <div ref={rootRef} className={`relative min-w-0 ${className}`}>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label={`${label}: ${summary}`}
+        aria-haspopup="listbox"
+        aria-expanded={isOpen}
+        onClick={() => (isOpen ? close() : open())}
+        onKeyDown={(e) => {
+          if (isOpen || (e.key !== "ArrowDown" && e.key !== "ArrowUp")) return
+          e.preventDefault()
+          open()
+        }}
+        className={`${MENU_TRIGGER} ${isOpen || selected.length ? "shadow-[inset_0_0_0_1.5px_#111111]" : RING}`}
       >
-        {children}
-      </select>
-      <span className="pointer-events-none absolute top-3.5 right-3.5 text-ink-500">
-        <Icon size={16}>
-          <path d="M6 9l6 6l6 -6" />
-        </Icon>
-      </span>
-    </label>
+        <span className="min-w-0 flex-1 truncate">{summary}</span>
+        <span className={`text-ink-500 transition-transform duration-150 ease-out ${isOpen ? "rotate-180" : ""}`}>
+          <Icon size={16}>
+            <path d="M6 9l6 6l6 -6" />
+          </Icon>
+        </span>
+      </button>
+
+      {status !== "closed" && (
+        <div
+          onKeyDown={onMenuKeyDown}
+          onAnimationEnd={(e) => {
+            if (e.target === e.currentTarget && status === "closing") setStatus("closed")
+          }}
+          className={`absolute bottom-[calc(100%+8px)] z-30 flex max-h-[min(340px,calc(100dvh-320px))] w-[260px] max-w-[calc(100vw-72px)] flex-col overflow-hidden rounded-[24px] bg-white whitespace-normal duration-150 ease-out ${RING} ${align === "right" ? "right-0 origin-bottom-right" : "left-0 origin-bottom-left"} ${isOpen ? "animate-in fade-in zoom-in-95" : "pointer-events-none animate-out fade-out zoom-out-95 fill-mode-forwards"}`}
+        >
+          {searchable && (
+            <div className="px-2 pt-2">
+              <label className={`flex h-10 items-center gap-2 rounded-full bg-white px-3.5 text-ink-500 ${RING}`}>
+                <Icon size={16}>
+                  <path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" />
+                  <path d="M21 21l-6 -6" />
+                </Icon>
+                <input
+                  ref={searchRef}
+                  type="text"
+                  role="combobox"
+                  aria-expanded={isOpen}
+                  aria-autocomplete="list"
+                  aria-label={`Cerca: ${label}`}
+                  aria-controls={`${id}-list`}
+                  aria-activedescendant={activeId}
+                  value={query}
+                  onChange={(e) => {
+                    setQuery(e.target.value)
+                    setActive(0)
+                  }}
+                  placeholder="Cerca"
+                  autoComplete="off"
+                  className="min-w-0 flex-1 border-0 bg-transparent text-[14px] text-ink-900 outline-none placeholder:text-ink-500"
+                />
+              </label>
+            </div>
+          )}
+          <div
+            ref={listRef}
+            id={`${id}-list`}
+            role="listbox"
+            aria-label={label}
+            aria-multiselectable={multiple || undefined}
+            aria-activedescendant={activeId}
+            tabIndex={-1}
+            className="min-h-0 flex-1 overflow-y-auto p-2 outline-none"
+          >
+            {rows.map((o, i) => {
+              const isSelected = o.value ? selected.includes(o.value) : selected.length === 0
+              return (
+                <div
+                  key={o.value || "all"}
+                  id={`${id}-${i}`}
+                  role="option"
+                  aria-selected={isSelected}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onMouseMove={() => setActive(i)}
+                  onClick={() => choose(o.value)}
+                  className={`flex min-h-10 cursor-pointer items-center gap-2.5 rounded-[14px] px-3 py-2 text-[14px] text-ink-900 transition-colors duration-[120ms] select-none active:bg-[#e6e6e6] ${i === active ? "bg-[#f0f0f0]" : ""} ${isSelected ? "font-semibold" : "font-medium"}`}
+                >
+                  {o.color && (
+                    <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: o.color }} />
+                  )}
+                  <span className="min-w-0 flex-1">{o.label}</span>
+                  <span className={`transition-opacity duration-[120ms] ${isSelected ? "opacity-100" : "opacity-0"}`}>
+                    <Icon size={16} strokeWidth={2.2}>
+                      <path d="M5 12l5 5l10 -10" />
+                    </Icon>
+                  </span>
+                </div>
+              )
+            })}
+            {rows.length === 0 && <p className="m-0 px-3 py-2.5 text-[14px] text-ink-500">Nessun risultato.</p>}
+          </div>
+        </div>
+      )}
+    </div>
   )
 }
 
 export function MapClient({ autoscuole, isAdmin = false, salesTerritories = [] }: { autoscuole: MapAutoscuola[]; isAdmin?: boolean; salesTerritories?: SalesTerritoryEntry[] }) {
   void salesTerritories
   const [selectedRegione, setSelectedRegione] = useState<string | null>(null)
-  const [selectedProvince, setSelectedProvince] = useState<string | null>(null)
-  const [selectedStage, setSelectedStage] = useState<string | null>(null)
+  const [selectedProvinces, setSelectedProvinces] = useState<string[]>([])
+  const [selectedStages, setSelectedStages] = useState<string[]>([])
   const [search, setSearch] = useState("")
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [showTerritories, setShowTerritories] = useState(true)
@@ -476,7 +678,7 @@ export function MapClient({ autoscuole, isAdmin = false, salesTerritories = [] }
       setPanel(null)
     }
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setPanel(null)
+      if (e.key === "Escape" && !e.defaultPrevented) setPanel(null)
     }
     document.addEventListener("mousedown", onPointerDown)
     document.addEventListener("keydown", onKeyDown)
@@ -494,9 +696,9 @@ export function MapClient({ autoscuole, isAdmin = false, salesTerritories = [] }
   const filtered = useMemo(
     () =>
       autoscuole.filter((a) => {
-        if (selectedStage && a.stageId !== selectedStage) return false
-        if (selectedProvince && a.province !== selectedProvince) return false
-        if (!selectedProvince && selectedRegione) {
+        if (selectedStages.length && !selectedStages.includes(a.stageId)) return false
+        if (selectedProvinces.length && !selectedProvinces.includes(a.province)) return false
+        if (!selectedProvinces.length && selectedRegione) {
           const regionProvs = REGIONI_PROVINCE[selectedRegione] ?? []
           if (!regionProvs.includes(a.province)) return false
         }
@@ -506,7 +708,7 @@ export function MapClient({ autoscuole, isAdmin = false, salesTerritories = [] }
         }
         return true
       }),
-    [autoscuole, selectedStage, selectedProvince, selectedRegione, search],
+    [autoscuole, selectedStages, selectedProvinces, selectedRegione, search],
   )
 
   // Province della regione scelta (o dell'unica regione presente)
@@ -516,7 +718,7 @@ export function MapClient({ autoscuole, isAdmin = false, salesTerritories = [] }
       ? (REGIONI_PROVINCE[selectedRegione] ?? []).filter((p) => presentProvinces.includes(p)).sort()
       : []
 
-  const filterCount = (selectedRegione ? 1 : 0) + (selectedProvince ? 1 : 0) + (selectedStage ? 1 : 0)
+  const filterCount = (selectedRegione ? 1 : 0) + (selectedProvinces.length ? 1 : 0) + (selectedStages.length ? 1 : 0)
   const hasFilters = filterCount > 0
   const resultsLabel = filtered.length === 1 ? "1 risultato" : `${filtered.length.toLocaleString("it-IT")} risultati`
 
@@ -577,9 +779,24 @@ export function MapClient({ autoscuole, isAdmin = false, salesTerritories = [] }
 
   function resetFilters() {
     setSelectedRegione(null)
-    setSelectedProvince(null)
-    setSelectedStage(null)
+    setSelectedProvinces([])
+    setSelectedStages([])
   }
+
+  const provinceMenu = (className: string) => (
+    <FilterMenu
+      key={selectedRegione ?? "all"}
+      label="Provincia"
+      allLabel="Tutte le province"
+      countLabel="province"
+      options={visibleProvinces.map((p) => ({ value: p, label: formatProvince(p) }))}
+      selected={selectedProvinces}
+      onChange={setSelectedProvinces}
+      multiple
+      searchable={visibleProvinces.length > 6}
+      className={className}
+    />
+  )
 
   return (
     <section
@@ -743,46 +960,31 @@ export function MapClient({ autoscuole, isAdmin = false, salesTerritories = [] }
               </div>
               <div className="grid grid-cols-2 gap-2">
                 {isSingleRegion ? (
-                  <SelectField label="Provincia" value={selectedProvince ?? ""} onChange={(v) => setSelectedProvince(v || null)}>
-                    <option value="">Tutte le province</option>
-                    {visibleProvinces.map((p) => (
-                      <option key={p} value={p}>{formatProvince(p)}</option>
-                    ))}
-                  </SelectField>
+                  provinceMenu("")
                 ) : (
-                  <SelectField
+                  <FilterMenu
                     label="Regione"
-                    value={selectedRegione ?? ""}
-                    onChange={(v) => {
-                      setSelectedRegione(v || null)
-                      setSelectedProvince(null)
+                    allLabel="Tutta Italia"
+                    options={presentRegioni.map((r) => ({ value: r, label: r }))}
+                    selected={selectedRegione ? [selectedRegione] : []}
+                    onChange={([region]) => {
+                      setSelectedRegione(region ?? null)
+                      setSelectedProvinces([])
                     }}
-                  >
-                    <option value="">Tutta Italia</option>
-                    {presentRegioni.map((r) => (
-                      <option key={r} value={r}>{r}</option>
-                    ))}
-                  </SelectField>
+                    searchable={presentRegioni.length > 6}
+                  />
                 )}
-                <SelectField label="Stato" value={selectedStage ?? ""} onChange={(v) => setSelectedStage(v || null)}>
-                  <option value="">Tutti gli stati</option>
-                  {STAGES.map((s) => (
-                    <option key={s.id} value={s.id}>{s.label}</option>
-                  ))}
-                </SelectField>
-                {!isSingleRegion && selectedRegione && visibleProvinces.length > 0 && (
-                  <SelectField
-                    label="Provincia"
-                    className="col-span-2"
-                    value={selectedProvince ?? ""}
-                    onChange={(v) => setSelectedProvince(v || null)}
-                  >
-                    <option value="">Tutte le province</option>
-                    {visibleProvinces.map((p) => (
-                      <option key={p} value={p}>{formatProvince(p)}</option>
-                    ))}
-                  </SelectField>
-                )}
+                <FilterMenu
+                  label="Stato"
+                  allLabel="Tutti gli stati"
+                  countLabel="stati"
+                  options={STAGES.map((s) => ({ value: s.id, label: s.label, color: s.color }))}
+                  selected={selectedStages}
+                  onChange={setSelectedStages}
+                  multiple
+                  align="right"
+                />
+                {!isSingleRegion && selectedRegione && visibleProvinces.length > 0 && provinceMenu("col-span-2")}
               </div>
             </div>
           )}
