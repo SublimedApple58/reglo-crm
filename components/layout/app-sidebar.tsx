@@ -103,8 +103,17 @@ export function AppSidebar({ defaultCollapsed = false }: { defaultCollapsed?: bo
     document.cookie = `${SIDEBAR_COOKIE}=${next ? "closed" : "open"}; path=/; max-age=31536000; samesite=lax`
   }
 
+  // Attiva solo la voce con l'href più lungo che matcha il pathname
+  // (così /pipeline/mappa non accende anche «Pipeline»).
+  function matchesPath(href: string) {
+    return pathname === href || pathname.startsWith(href + "/")
+  }
+
   function isActive(href: string) {
-    return pathname.startsWith(href)
+    if (!matchesPath(href)) return false
+    return ![...navItems, ...adminItems].some(
+      (item) => item.href.length > href.length && matchesPath(item.href)
+    )
   }
 
   function getBadgeValue(key: keyof BadgeCounts) {
