@@ -55,7 +55,7 @@ Every route follows the same pattern:
 
 Naming deviations: root `/` → `home-client.tsx`, `/pipeline/mappa` → `map-client.tsx`, and all admin page clients live in the `components/pages/admin/` subfolder (e.g. `/admin/assegnazioni/[salesId]` → `admin/sales-detail-client.tsx`).
 
-There is no client-side data fetching library (no SWR/React Query). Mutations use server actions called from client components via `useTransition`, followed by `router.refresh()` or `revalidatePath()`. Exception: `AppSidebar` fetches its badge counts (pipeline, unassigned, unread news, pending contracts, Google tasks) by calling server actions on mount.
+There is no client-side data fetching library (no SWR/React Query). Mutations use server actions called from client components via `useTransition`, followed by `router.refresh()` or `revalidatePath()`. Exception: `AppSidebar` fetches its badge counts (pipeline, unassigned, Google tasks) by calling server actions on mount.
 
 ### Key directories
 
@@ -72,6 +72,14 @@ There is no client-side data fetching library (no SWR/React Query). Mutations us
 | `drizzle/` | SQL migration files |
 | `scripts/` | One-off data migration scripts (run with `npx tsx`) |
 | `plans/crm/` | Architecture decision documents |
+
+### Navigation & removed sections (30/11/2026)
+
+- Landing page is `/pipeline`: `/` redirects there (`next.config.ts` `redirects()`), as do sign-in and `proxy.ts`.
+- Sidebar: Pipeline, Mappa territorio, Metriche (disabled, "Coming soon"), Calendario, Attività, Profilo; Admin: Assegnazioni. It can be collapsed; the state lives in the `crm_sidebar` cookie, read server-side in `app/(dashboard)/layout.tsx`.
+- Removed from navigation but still in the code (routes redirect to `/pipeline`, tables and data untouched): Home, Bacheca/Gestione news, Gestione sales, Contratti, Commissioni/Metriche page, Risorse, Gestione risorse, Gestione home. To restore one: drop its redirect in `next.config.ts` and re-add the sidebar item.
+- The «Contratto» tab in the autoscuola page is hidden behind `CONTRATTO_TAB_ENABLED` in `components/pages/autoscuola-client.tsx`.
+- Mappa territorio (`components/pages/map-client.tsx`): full-bleed Google Map (Map ID + AdvancedMarker + supercluster, unchanged) with floating chrome on top — bottom bar (search with results list, Filtri, Territori toggle), zoom and legend buttons top-right.
 
 ### Route groups
 
@@ -125,4 +133,4 @@ Airbnb-style navy palette, aligned with the live tokens of the sister repo `regl
 - `DateTimePicker` (`components/date-time-picker.tsx`) — Calendar grid + optional time picker, supports `dateOnly` mode
 - `MeetingDialog` (`components/meeting-dialog.tsx`) — Google Calendar event creation modal
 - `StageChip` (`components/ui/stage-chip.tsx`) — Pipeline stage pill badge
-- `AppSidebar` (`components/layout/app-sidebar.tsx`) — Fixed sidebar with nav, admin section, unread badges
+- `AppSidebar` (`components/layout/app-sidebar.tsx`) — Collapsible sidebar with nav, admin section, count badges; drawer under `md`

@@ -1,14 +1,22 @@
 "use client"
 
 import { useState, useCallback, useMemo, useEffect, useRef } from "react"
-import { createPortal } from "react-dom"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { MapPin } from "lucide-react"
 import Supercluster from "supercluster"
-import { APIProvider, Map, Polygon, useMap } from "@vis.gl/react-google-maps"
+import {
+  APIProvider,
+  Map,
+  AdvancedMarker,
+  InfoWindow,
+  Polygon,
+  useAdvancedMarkerRef,
+  useMap,
+} from "@vis.gl/react-google-maps"
 import { STAGES, REGIONI_PROVINCE } from "@/lib/constants"
 import { formatProvince } from "@/lib/utils"
+import { StageChip } from "@/components/ui/stage-chip"
 import regionBoundaries from "@/lib/region-boundaries.json"
 
 type MapAutoscuola = {
@@ -29,35 +37,333 @@ type MapAutoscuola = {
 }
 
 const GOOGLE_MAPS_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ""
+// AdvancedMarker richiede un Map ID registrato su Google Cloud; DEMO_MAP_ID è il
+// fallback ufficiale Google che abilita gli Advanced Markers senza registrazione.
+const GOOGLE_MAPS_MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID ?? "DEMO_MAP_ID"
 
-// Mappa in bianco e grigio, come nel design: mare #f7f7f7, terra bianca, confini #dddddd.
-// Gli stili da codice valgono solo senza Map ID, quindi i marker sono elementi HTML
-// posati su un OverlayView (vedi MarkerLayer) e non più AdvancedMarker.
-const BASE_MAP_STYLES = [
-  { elementType: "geometry", stylers: [{ color: "#ffffff" }] },
-  { elementType: "labels.icon", stylers: [{ visibility: "off" }] },
-  { elementType: "labels.text.fill", stylers: [{ color: "#929292" }] },
-  { elementType: "labels.text.stroke", stylers: [{ color: "#ffffff" }, { weight: 3 }] },
-  { featureType: "water", elementType: "geometry", stylers: [{ color: "#f7f7f7" }] },
-  { featureType: "water", elementType: "labels", stylers: [{ visibility: "off" }] },
-  { featureType: "administrative", elementType: "geometry.stroke", stylers: [{ color: "#dddddd" }] },
-  { featureType: "administrative.land_parcel", stylers: [{ visibility: "off" }] },
-  { featureType: "administrative.neighborhood", stylers: [{ visibility: "off" }] },
-  { featureType: "poi", stylers: [{ visibility: "off" }] },
-  { featureType: "transit", stylers: [{ visibility: "off" }] },
-  { featureType: "administrative.country", elementType: "labels", stylers: [{ visibility: "off" }] },
-  { featureType: "road", elementType: "geometry", stylers: [{ color: "#f1f1f1" }] },
-  { featureType: "road.highway", elementType: "geometry", stylers: [{ color: "#e9e9e9" }] },
-  { featureType: "road", elementType: "labels.text.fill", stylers: [{ color: "#b0b0b0" }] },
-]
-// Vista d'insieme (tutta Italia): niente strade, solo regioni e pallini come nel design.
-const OVERVIEW_MAP_STYLES = [...BASE_MAP_STYLES, { featureType: "road", stylers: [{ visibility: "off" }] }]
-const ROADS_FROM_ZOOM = 8
+// ── Individual marker with hover InfoWindow ──────────────────────────
+function AutoscuolaMarker({
+  a,
+  isHovered,
+  onHover,
+  onLeave,
+  isAdmin,
+}: {
+  a: MapAutoscuola
+  isHovered: boolean
+  onHover: (id: string) => void
+  onLeave: () => void
+  isAdmin: boolean
+}) {
+  const router = useRouter()
+  const [markerRef, marker] = useAdvancedMarkerRef()
 
-function mapStylesFor(zoom: number) {
-  return zoom < ROADS_FROM_ZOOM ? OVERVIEW_MAP_STYLES : BASE_MAP_STYLES
+  return (
+    <>
+      <AdvancedMarker
+        ref={markerRef}
+        position={{ lat: a.lat!, lng: a.lng! }}
+        onClick={() => router.push(`/autoscuola/${a.id}`)}
+        onMouseEnter={() => onHover(a.id)}
+        onMouseLeave={onLeave}
+        zIndex={isHovered ? 20 : 1}
+        style={{ cursor: "pointer" }}
+      >
+        <div
+          style={{
+            width: 16,
+            height: 16,
+            borderRadius: "50%",
+            backgroundColor: a.stageColor,
+            border: "2.5px solid white",
+            boxShadow: isHovered
+              ? `0 0 0 3px ${a.stageColor}50, 0 0 10px ${a.stageColor}60`
+              : `0 0 0 1px ${a.stageColor}40, 0 1px 4px rgba(0,0,0,0.25)`,
+            transform: isHovered ? "scale(1.4)" : "scale(1)",
+            transition: "transform 150ms ease, box-shadow 150ms ease",
+          }}
+        />
+      </AdvancedMarker>
+
+      {isHovered && marker && (
+        <InfoWindow
+          anchor={marker}
+          shouldFocus={false}
+          headerContent={null}
+          pixelOffset={[0, -2]}
+          onCloseClick={onLeave}
+        >
+          <div style={{ padding: 4, minWidth: 120 }}>
+            <p
+              style={{
+                fontSize: "12.5px",
+                fontWeight: 600,
+                color: "#222222",
+                margin: 0,
+              }}
+            >
+              {a.name.replace("Autoscuola ", "")}
+            </p>
+            <p
+              style={{
+                fontSize: "11px",
+                color: "#929292",
+                margin: "2px 0 6px",
+              }}
+            >
+              {a.town}, {formatProvince(a.province)}
+            </p>
+            <StageChip stageId={a.stageId} size="sm" />
+            {isAdmin && a.salesName && (
+              <p style={{ fontSize: "10.5px", color: "#929292", marginTop: 4 }}>
+                Assegnata a {a.salesName}
+              </p>
+            )}
+          </div>
+        </InfoWindow>
+      )}
+    </>
+  )
 }
 
+// ── Cluster marker ──────────────────────────────────────────────────
+function ClusterMarker({
+  lat,
+  lng,
+  count,
+  color,
+}: {
+  lat: number
+  lng: number
+  count: number
+  color: string
+}) {
+  const map = useMap()
+  const size = Math.min(48, 24 + Math.sqrt(count) * 4)
+  return (
+    <AdvancedMarker
+      position={{ lat, lng }}
+      zIndex={5}
+      onClick={() => {
+        map?.panTo({ lat, lng })
+        map?.setZoom((map.getZoom() ?? 8) + 2)
+      }}
+      style={{ cursor: "pointer" }}
+    >
+      <div
+        style={{
+          width: size,
+          height: size,
+          borderRadius: "50%",
+          backgroundColor: color,
+          border: "3px solid white",
+          boxShadow: `0 2px 8px ${color}60`,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontSize: count > 99 ? "10px" : "11px",
+          fontWeight: 700,
+          color: "white",
+        }}
+      >
+        {count}
+      </div>
+    </AdvancedMarker>
+  )
+}
+
+// ── Clustered markers container ─────────────────────────────────────
+function ClusteredMarkers({
+  items,
+  hoveredId,
+  onHover,
+  onLeave,
+  isAdmin,
+}: {
+  items: MapAutoscuola[]
+  hoveredId: string | null
+  onHover: (id: string) => void
+  onLeave: () => void
+  isAdmin: boolean
+}) {
+  const map = useMap()
+  const [zoom, setZoom] = useState(6)
+  const [bounds, setBounds] = useState<[number, number, number, number]>([-180, -85, 180, 85])
+
+  // Track zoom and bounds changes
+  useEffect(() => {
+    if (!map) return
+    const listener = map.addListener("idle", () => {
+      const z = map.getZoom()
+      if (z != null) setZoom(Math.round(z))
+      const b = map.getBounds()
+      if (b) {
+        setBounds([
+          b.getSouthWest()!.lng(),
+          b.getSouthWest()!.lat(),
+          b.getNorthEast()!.lng(),
+          b.getNorthEast()!.lat(),
+        ])
+      }
+    })
+    return () => listener.remove()
+  }, [map])
+
+  // Build supercluster index
+  const index = useMemo(() => {
+    const sc = new Supercluster<{ id: string; stageColor: string }>({
+      radius: 20,
+      maxZoom: 10,
+    })
+    const points: Supercluster.PointFeature<{ id: string; stageColor: string }>[] = items
+      .filter((a) => a.lat && a.lng)
+      .map((a) => ({
+        type: "Feature" as const,
+        geometry: { type: "Point" as const, coordinates: [a.lng!, a.lat!] },
+        properties: { id: a.id, stageColor: a.stageColor },
+      }))
+    sc.load(points)
+    return sc
+  }, [items])
+
+  // Get clusters for current viewport
+  const clusters = useMemo(() => {
+    return index.getClusters(bounds, zoom)
+  }, [index, bounds, zoom])
+
+  // Build a lookup for quick access
+  const itemById = useMemo(() => {
+    const lookup: Record<string, MapAutoscuola> = {}
+    for (const a of items) lookup[a.id] = a
+    return lookup
+  }, [items])
+
+  return (
+    <>
+      {clusters.map((cluster) => {
+        const [lng, lat] = cluster.geometry.coordinates
+        const props = cluster.properties as Record<string, unknown>
+
+        if (props.cluster) {
+          // Determine dominant color in cluster
+          const leaves = index.getLeaves(props.cluster_id as number, Infinity)
+          const colorCounts: Record<string, number> = {}
+          for (const leaf of leaves) {
+            const c = leaf.properties.stageColor
+            colorCounts[c] = (colorCounts[c] ?? 0) + 1
+          }
+          const dominantColor = Object.entries(colorCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "#1a1a2e"
+
+          return (
+            <ClusterMarker
+              key={`cluster-${props.cluster_id}`}
+              lat={lat}
+              lng={lng}
+              count={props.point_count as number}
+              color={dominantColor}
+            />
+          )
+        }
+
+        // Individual marker
+        const a = itemById[props.id as string]
+        if (!a) return null
+        return (
+          <AutoscuolaMarker
+            key={a.id}
+            a={a}
+            isHovered={hoveredId === a.id}
+            onHover={onHover}
+            onLeave={onLeave}
+            isAdmin={isAdmin}
+          />
+        )
+      })}
+    </>
+  )
+}
+
+// ── CSS fallback map (no API key) ────────────────────────────────────
+function CssFallbackMap({
+  filtered,
+  hoveredId,
+  setHoveredId,
+}: {
+  filtered: MapAutoscuola[]
+  hoveredId: string | null
+  setHoveredId: (id: string | null) => void
+}) {
+  return (
+    <div className="absolute inset-0 bg-surface-2">
+      <div className="relative h-full w-full overflow-hidden">
+        {/* Background grid */}
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage:
+              "radial-gradient(circle, #dddddd 1px, transparent 1px)",
+            backgroundSize: "30px 30px",
+            opacity: 0.3,
+          }}
+        />
+
+        {/* Pins */}
+        {filtered.map((a) => {
+          if (!a.lat || !a.lng) return null
+          const x = ((a.lng - 11.5) / 2.5) * 100
+          const y = ((43.0 - a.lat) / 2.0) * 100
+          const isHovered = hoveredId === a.id
+
+          return (
+            <Link
+              key={a.id}
+              href={`/autoscuola/${a.id}`}
+              className="absolute transition-transform"
+              style={{
+                left: `${Math.min(95, Math.max(5, x))}%`,
+                top: `${Math.min(90, Math.max(10, y))}%`,
+                transform: isHovered ? "scale(1.35)" : "scale(1)",
+                zIndex: isHovered ? 20 : 1,
+              }}
+              onMouseEnter={() => setHoveredId(a.id)}
+              onMouseLeave={() => setHoveredId(null)}
+            >
+              <div
+                className="h-3 w-3 rounded-full border-2 border-white"
+                style={{
+                  backgroundColor: a.stageColor,
+                  boxShadow: isHovered
+                    ? `0 0 8px ${a.stageColor}80`
+                    : "0 1px 3px rgba(0,0,0,0.2)",
+                }}
+              />
+              {isHovered && (
+                <div className="absolute bottom-full left-1/2 z-30 mb-2 -translate-x-1/2 rounded-[14px] border border-border-1 bg-white p-3 shadow-lg whitespace-nowrap">
+                  <p className="text-[12.5px] font-semibold text-ink-900">
+                    {a.name.replace("Autoscuola ", "")}
+                  </p>
+                  <p className="text-[11px] text-ink-400">
+                    {a.town}, {formatProvince(a.province)}
+                  </p>
+                  <StageChip stageId={a.stageId} size="sm" />
+                </div>
+              )}
+            </Link>
+          )
+        })}
+
+
+        {/* Note about Google Maps */}
+        <div className="absolute top-4 left-4 rounded-[10px] border border-border-1 bg-white/90 px-3 py-2 text-[11px] text-ink-500 backdrop-blur-sm">
+          <MapPin className="mb-1 inline h-3 w-3 text-brand" /> Aggiungi
+          GOOGLE_MAPS_API_KEY per la mappa interattiva
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// ── Contorno della mappa (barra, pannelli, pulsanti) ────────────────
 // Superfici flottanti del design: bianco, bordo interno #dddddd, nessuna ombra.
 const RING = "shadow-[inset_0_0_0_1px_#dddddd]"
 const BAR_BUTTON =
@@ -90,241 +396,6 @@ function displayName(name: string) {
   return name.replace("Autoscuola ", "")
 }
 
-// ── Marker HTML sopra la mappa ───────────────────────────────────────
-type Projection = { fromLatLngToDivPixel(latLng: unknown): { x: number; y: number } | null }
-type Overlay = {
-  onAdd: () => void
-  draw: () => void
-  onRemove: () => void
-  setMap(map: unknown): void
-  getPanes(): { overlayMouseTarget: HTMLElement } | null
-  getProjection(): Projection | null
-}
-type GoogleMapsNs = { OverlayView: new () => Overlay; LatLng: new (lat: number, lng: number) => unknown }
-
-function googleMaps(): GoogleMapsNs | undefined {
-  return (window as unknown as { google?: { maps?: GoogleMapsNs } }).google?.maps
-}
-
-function HoverCard({ a, isAdmin }: { a: MapAutoscuola; isAdmin: boolean }) {
-  return (
-    <div
-      className={`pointer-events-none absolute bottom-[calc(100%+10px)] left-1/2 w-max max-w-[260px] -translate-x-1/2 rounded-[18px] bg-white px-3.5 py-3 text-left ${RING} animate-in fade-in zoom-in-95 duration-150`}
-    >
-      <p className="text-[13px] font-semibold text-ink-900">{displayName(a.name)}</p>
-      <p className="mt-0.5 text-[12px] text-ink-500">
-        {a.town}, {formatProvince(a.province)}
-      </p>
-      <p className="mt-2 flex items-center gap-2 text-[12px] text-ink-900">
-        <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: a.stageColor }} />
-        {a.stageLabel}
-      </p>
-      {isAdmin && a.salesName && <p className="mt-1 text-[12px] text-ink-500">Assegnata a {a.salesName}</p>}
-    </div>
-  )
-}
-
-function MarkerLayer({
-  items,
-  hoveredId,
-  onHover,
-  onLeave,
-  isAdmin,
-}: {
-  items: MapAutoscuola[]
-  hoveredId: string | null
-  onHover: (id: string) => void
-  onLeave: () => void
-  isAdmin: boolean
-}) {
-  const map = useMap()
-  const router = useRouter()
-  const [zoom, setZoom] = useState(6)
-  const [bounds, setBounds] = useState<[number, number, number, number]>([-180, -85, 180, 85])
-  const [layer, setLayer] = useState<{ overlay: Overlay; el: HTMLElement } | null>(null)
-  // Cambia a ogni ridisegno della mappa: fa ricalcolare le posizioni in pixel.
-  const [, setDrawTick] = useState(0)
-
-  useEffect(() => {
-    const maps = googleMaps()
-    if (!map || !maps) return
-    const overlay = new maps.OverlayView()
-    const el = document.createElement("div")
-    el.style.position = "absolute"
-    overlay.onAdd = () => {
-      overlay.getPanes()?.overlayMouseTarget.appendChild(el)
-      setLayer({ overlay, el })
-    }
-    overlay.draw = () => setDrawTick((t) => t + 1)
-    overlay.onRemove = () => {
-      el.remove()
-      setLayer(null)
-    }
-    overlay.setMap(map)
-    return () => overlay.setMap(null)
-  }, [map])
-
-  // Track zoom and bounds changes
-  useEffect(() => {
-    if (!map) return
-    const listener = map.addListener("idle", () => {
-      const z = map.getZoom()
-      if (z != null) setZoom(Math.round(z))
-      const b = map.getBounds()
-      if (b) {
-        setBounds([b.getSouthWest()!.lng(), b.getSouthWest()!.lat(), b.getNorthEast()!.lng(), b.getNorthEast()!.lat()])
-      }
-    })
-    return () => listener.remove()
-  }, [map])
-
-  // Il raggio di Supercluster è riferito a tessere da 512px: 120 = circa 60px a schermo,
-  // così i cerchi non si accavallano.
-  const index = useMemo(() => {
-    const sc = new Supercluster<{ id: string }>({ radius: 120, maxZoom: 11 })
-    const points: Supercluster.PointFeature<{ id: string }>[] = items
-      .filter((a) => a.lat && a.lng)
-      .map((a) => ({
-        type: "Feature" as const,
-        geometry: { type: "Point" as const, coordinates: [a.lng!, a.lat!] },
-        properties: { id: a.id },
-      }))
-    sc.load(points)
-    return sc
-  }, [items])
-
-  const clusters = useMemo(() => index.getClusters(bounds, zoom), [index, bounds, zoom])
-
-  const itemById = useMemo(() => {
-    const lookup: Record<string, MapAutoscuola> = {}
-    for (const a of items) lookup[a.id] = a
-    return lookup
-  }, [items])
-
-  const maps = typeof window === "undefined" ? undefined : googleMaps()
-  const projection = layer?.overlay.getProjection()
-  if (!layer || !maps || !projection) return null
-
-  return createPortal(
-    <>
-      {clusters.map((cluster) => {
-        const [lng, lat] = cluster.geometry.coordinates
-        const point = projection.fromLatLngToDivPixel(new maps.LatLng(lat, lng))
-        if (!point) return null
-        const props = cluster.properties as Record<string, unknown>
-
-        if (props.cluster) {
-          const count = props.point_count as number
-          const size = Math.round(26 + Math.sqrt(count) * 1.3)
-          return (
-            <button
-              key={`cluster-${props.cluster_id}`}
-              type="button"
-              aria-label={`${count} autoscuole`}
-              onClick={() => {
-                map?.panTo({ lat, lng })
-                map?.setZoom((map.getZoom() ?? 8) + 2)
-              }}
-              className="absolute flex -translate-x-1/2 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-[#111111] p-0 text-[12px] font-semibold text-white transition-transform duration-150 ease-out hover:scale-110"
-              style={{ left: point.x, top: point.y, width: size, height: size, zIndex: 5 }}
-            >
-              {count}
-            </button>
-          )
-        }
-
-        const a = itemById[props.id as string]
-        if (!a) return null
-        const isHovered = hoveredId === a.id
-        return (
-          <div
-            key={a.id}
-            className="absolute -translate-x-1/2 -translate-y-1/2"
-            style={{ left: point.x, top: point.y, zIndex: isHovered ? 20 : 1 }}
-          >
-            <button
-              type="button"
-              aria-label={`${displayName(a.name)}, ${a.town}`}
-              onClick={() => router.push(`/autoscuola/${a.id}`)}
-              onMouseEnter={() => onHover(a.id)}
-              onMouseLeave={onLeave}
-              onFocus={() => onHover(a.id)}
-              onBlur={onLeave}
-              className="block h-4 w-4 cursor-pointer rounded-full border-2 border-white p-0 transition-transform duration-150 ease-out"
-              style={{
-                backgroundColor: a.stageColor,
-                boxShadow: "0 0 0 1px rgba(0,0,0,0.12)",
-                transform: isHovered ? "scale(1.4)" : "scale(1)",
-              }}
-            />
-            {isHovered && <HoverCard a={a} isAdmin={isAdmin} />}
-          </div>
-        )
-      })}
-    </>,
-    layer.el,
-  )
-}
-
-// ── Mappa di ripiego (senza chiave Google Maps) ──────────────────────
-function CssFallbackMap({
-  filtered,
-  hoveredId,
-  setHoveredId,
-  isAdmin,
-}: {
-  filtered: MapAutoscuola[]
-  hoveredId: string | null
-  setHoveredId: (id: string | null) => void
-  isAdmin: boolean
-}) {
-  return (
-    <div className="absolute inset-0 overflow-hidden">
-      <div
-        className="absolute inset-0"
-        style={{
-          backgroundImage: "radial-gradient(circle, #dddddd 1px, transparent 1px)",
-          backgroundSize: "30px 30px",
-          opacity: 0.5,
-        }}
-      />
-      {filtered.map((a) => {
-        if (!a.lat || !a.lng) return null
-        const x = ((a.lng - 6.6) / 11.9) * 100
-        const y = ((47.1 - a.lat) / 10.6) * 100
-        const isHovered = hoveredId === a.id
-        return (
-          <Link
-            key={a.id}
-            href={`/autoscuola/${a.id}`}
-            className="absolute -translate-x-1/2 -translate-y-1/2"
-            style={{
-              left: `${Math.min(95, Math.max(5, x))}%`,
-              top: `${Math.min(88, Math.max(8, y))}%`,
-              zIndex: isHovered ? 20 : 1,
-            }}
-            onMouseEnter={() => setHoveredId(a.id)}
-            onMouseLeave={() => setHoveredId(null)}
-          >
-            <span
-              className="block h-4 w-4 rounded-full border-2 border-white transition-transform duration-150 ease-out"
-              style={{
-                backgroundColor: a.stageColor,
-                boxShadow: "0 0 0 1px rgba(0,0,0,0.12)",
-                transform: isHovered ? "scale(1.4)" : "scale(1)",
-              }}
-            />
-            {isHovered && <HoverCard a={a} isAdmin={isAdmin} />}
-          </Link>
-        )
-      })}
-      <div className={`absolute top-5 left-5 flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-[12px] text-ink-500 ${RING}`}>
-        <MapPin className="h-3.5 w-3.5 text-ink-900" /> Aggiungi GOOGLE_MAPS_API_KEY per la mappa interattiva
-      </div>
-    </div>
-  )
-}
-
 // Reverse lookup: province code → region name
 const PROVINCE_TO_REGIONE: Record<string, string> = {}
 for (const [regione, provs] of Object.entries(REGIONI_PROVINCE)) {
@@ -343,21 +414,6 @@ function MapBridge({ bounds, onMap }: { bounds: MapBounds | null; onMap: (map: G
     return () => onMap(null)
   }, [map, onMap])
 
-  // Le strade compaiono solo avvicinandosi
-  useEffect(() => {
-    if (!map) return
-    let detailed: boolean | null = null
-    const apply = () => {
-      const next = (map.getZoom() ?? 6) >= ROADS_FROM_ZOOM
-      if (next === detailed) return
-      detailed = next
-      map.setOptions({ styles: mapStylesFor(next ? ROADS_FROM_ZOOM : 0) })
-    }
-    apply()
-    const listener = map.addListener("zoom_changed", apply)
-    return () => listener.remove()
-  }, [map])
-
   // Fit bounds — retry until map is truly ready
   const fitted = useRef(false)
   useEffect(() => {
@@ -369,8 +425,7 @@ function MapBridge({ bounds, onMap }: { bounds: MapBounds | null; onMap: (map: G
       const centerLng = (bounds.minLng + bounds.maxLng) / 2
       const span = Math.max(bounds.maxLat - bounds.minLat, bounds.maxLng - bounds.minLng)
       let zoom = 12
-      if (span > 8) zoom = 6
-      else if (span > 4) zoom = 7
+      if (span > 4) zoom = 7
       else if (span > 2) zoom = 8
       else if (span > 1) zoom = 9
       else if (span > 0.5) zoom = 10
@@ -565,9 +620,7 @@ export function MapClient({ autoscuole, isAdmin = false, salesTerritories = [] }
               defaultZoom={6}
               gestureHandling="greedy"
               disableDefaultUI={true}
-              styles={OVERVIEW_MAP_STYLES}
-              backgroundColor="#f7f7f7"
-              clickableIcons={false}
+              mapId={GOOGLE_MAPS_MAP_ID}
               style={{ width: "100%", height: "100%" }}
             >
               {showTerritories &&
@@ -577,23 +630,28 @@ export function MapClient({ autoscuole, isAdmin = false, salesTerritories = [] }
                       key={`${tp.name}-${i}`}
                       paths={ring}
                       strokeColor={tp.color}
-                      strokeOpacity={1}
-                      strokeWeight={1.6}
+                      strokeOpacity={0.8}
+                      strokeWeight={2}
                       fillColor={tp.color}
                       fillOpacity={0.08}
-                      clickable={false}
                       zIndex={10}
                     />
                   ))
                 )}
 
-              <MarkerLayer items={filtered} hoveredId={hoveredId} onHover={handleHover} onLeave={handleLeave} isAdmin={isAdmin} />
+              <ClusteredMarkers
+                items={filtered}
+                hoveredId={hoveredId}
+                onHover={handleHover}
+                onLeave={handleLeave}
+                isAdmin={isAdmin}
+              />
               <MapBridge bounds={mapBounds} onMap={setMap} />
             </Map>
           </APIProvider>
         </div>
       ) : (
-        <CssFallbackMap filtered={filtered} hoveredId={hoveredId} setHoveredId={setHoveredId} isAdmin={isAdmin} />
+        <CssFallbackMap filtered={filtered} hoveredId={hoveredId} setHoveredId={setHoveredId} />
       )}
 
       {/* Barra in basso: ricerca, filtri, territori */}
