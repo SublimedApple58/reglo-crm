@@ -21,7 +21,7 @@ export default async function CalendarioPage() {
   // Fetch current week events
   const now = new Date()
   const startOfWeek = new Date(now)
-  startOfWeek.setDate(now.getDate() - now.getDay() + 1) // Monday
+  startOfWeek.setDate(now.getDate() - ((now.getDay() + 6) % 7)) // Monday
   startOfWeek.setHours(0, 0, 0, 0)
   const endOfWeek = new Date(startOfWeek)
   endOfWeek.setDate(startOfWeek.getDate() + 6)
@@ -32,10 +32,7 @@ export default async function CalendarioPage() {
     getSalesWithGoogle(),
   ])
 
-  const currentUser = {
-    name: session.user.name ?? "Tu",
-    color: (session.user as Record<string, unknown>).color as string | null,
-  }
+  const currentUser = { name: session.user.name ?? "Tu" }
 
   return (
     <CalendarioClient initialEvents={events} userEmail={session.user.email} salesUsers={salesUsers} currentUser={currentUser} />

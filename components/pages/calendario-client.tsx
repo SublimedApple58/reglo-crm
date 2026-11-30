@@ -1,20 +1,85 @@
 "use client"
 
-import { useState, useCallback, useRef, useEffect, useTransition } from "react"
-import FullCalendar from "@fullcalendar/react"
-import dayGridPlugin from "@fullcalendar/daygrid"
-import timeGridPlugin from "@fullcalendar/timegrid"
-import interactionPlugin from "@fullcalendar/interaction"
-import { Video, ExternalLink, X, Plus, Users, Calendar, Clock, Trash2, Pencil, Search, Building, Phone } from "lucide-react"
+import { useState, useCallback, useRef, useEffect, useSyncExternalStore, useTransition } from "react"
+import { Video, ExternalLink, X, Users, Clock, Trash2, Pencil, Search, Building, Phone } from "lucide-react"
 import Link from "next/link"
-import { getCalendarEvents, getCalendarEventsForUser, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent, rsvpCalendarEvent, createGoogleTask } from "@/lib/actions/calendar"
+import { getCalendarEvents, getCalendarEventsForUser, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent, rsvpCalendarEvent } from "@/lib/actions/calendar"
 import { searchAutoscuole, setFollowUp } from "@/lib/actions/autoscuole"
 import { EVENT_PRESETS } from "@/lib/constants"
 import { DateTimePicker } from "@/components/date-time-picker"
-import type { EventClickArg, DatesSetArg, DateSelectArg, EventChangeArg } from "@fullcalendar/core"
+import { CalendarSkeleton } from "@/components/skeletons"
+import {
+  addDays,
+  CalendarViewTabs,
+  DRAFT_ID,
+  MonthGrid,
+  OWN_COLOR,
+  parseEventDate,
+  rangeLabel,
+  shiftAnchor,
+  visibleDays,
+  WeekGrid,
+  type CalItem,
+} from "@/components/pages/calendario-grid"
 import type { EventPresetId } from "@/lib/constants"
 
-const DRAFT_ID = "__draft__"
+// Intestazione, barra e colonna «Calendari»: misure e colori di calendario-calcolatore.dc.html, 1:1.
+const RING = "shadow-[inset_0_0_0_1px_#dddddd]"
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+const NAV_BUTTON = `flex h-10 cursor-pointer items-center justify-center rounded-full bg-white text-[#222222] transition-colors duration-150 hover:bg-[#f7f7f7] active:bg-[#ebebeb] ${RING} ${FOCUS}`
+const noSubscription = () => () => {}
+
+function Icon({ path, size = 18, strokeWidth = 1.9 }: { path: string; size?: number; strokeWidth?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={path} />
+    </svg>
+  )
+}
+
+function CalendarToggle({
+  name,
+  color,
+  on,
+  loading = false,
+  onToggle,
+}: {
+  name: string
+  color: string
+  on: boolean
+  loading?: boolean
+  onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-busy={loading}
+      disabled={loading}
+      onClick={onToggle}
+      className={`flex h-11 w-full cursor-pointer items-center gap-3 rounded-[12px] px-2 text-left text-[14px] font-medium text-[#222222] transition-colors duration-150 enabled:hover:bg-[#f7f7f7] enabled:active:bg-[#ebebeb] disabled:cursor-default max-md:w-auto max-md:shrink-0 ${FOCUS}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] text-white transition-colors duration-150 ${loading ? "animate-pulse" : ""}`}
+        style={on ? { background: color } : { background: "#ffffff", boxShadow: `inset 0 0 0 1.5px ${color}` }}
+      >
+        <Icon path="M5 12l5 5l10 -10" size={12} strokeWidth={3} />
+      </span>
+      <span className="min-w-0 flex-1 truncate">{name}</span>
+    </button>
+  )
+}
 
 type CalendarEvent = {
   id: string
@@ -43,6 +108,8 @@ type AutoscuolaResult = {
   email: string | null
 }
 
+type SalesEvent = { id: string; title: string; start: string; end: string; allDay: boolean }
+
 type SalesUser = { id: string; name: string; color: string | null }
 
 export function CalendarioClient({
@@ -54,7 +121,7 @@ export function CalendarioClient({
   initialEvents: CalendarEvent[]
   userEmail: string
   salesUsers?: SalesUser[]
-  currentUser?: { name: string; color: string | null }
+  currentUser?: { name: string }
 }) {
   const [events, setEvents] = useState<CalendarEvent[]>(initialEvents)
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null)
@@ -103,7 +170,7 @@ export function CalendarioClient({
   const [showMyCalendar, setShowMyCalendar] = useState(true)
   // Sales overlay
   const [activeSales, setActiveSales] = useState<Set<string>>(new Set())
-  const [salesEvents, setSalesEvents] = useState<Record<string, { id: string; title: string; start: string; end: string; allDay: boolean }[]>>({})
+  const [salesEvents, setSalesEvents] = useState<Record<string, SalesEvent[]>>({})
   const [loadingSales, setLoadingSales] = useState<Set<string>>(new Set())
   const currentDateRange = useRef<{ start: string; end: string } | null>(null)
 
@@ -111,7 +178,24 @@ export function CalendarioClient({
   const [showNewEventMenu, setShowNewEventMenu] = useState(false)
   const newEventBtnRef = useRef<HTMLDivElement>(null)
 
-  const calRef = useRef<FullCalendar>(null)
+  // Vista e periodo. La griglia usa il fuso del browser: si disegna solo dopo il caricamento,
+  // così non può essere diversa da quella del server.
+  const mounted = useSyncExternalStore(noSubscription, () => true, () => false)
+  const [view, setView] = useState(0)
+  const [anchor, setAnchor] = useState(() => new Date())
+  const [now, setNow] = useState(() => new Date())
+  const days = visibleDays(view, anchor)
+  const rangeStart = days[0].toISOString()
+  const rangeEnd = addDays(days[days.length - 1], 1).toISOString()
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 30_000)
+    return () => clearInterval(timer)
+  }, [])
+
+  // Drag state for popover
+  const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null)
+  const isDraggingPopover = useRef(false)
 
   const clearDraft = useCallback(() => {
     setDraft(null)
@@ -130,16 +214,22 @@ export function CalendarioClient({
     setShowAutoscuolaDropdown(false)
   }, [])
 
-  // Drag state for popover
-  const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null)
-  const isDraggingPopover = useRef(false)
-
   // Position the draft popover next to the draft event element
   const POPOVER_W = 400
+  // Altezza del modulo più lungo (evento personalizzato)
+  const POPOVER_H = 770
   const POPOVER_GAP = 12
   const updateDraftPopoverPos = useCallback(() => {
     const el = document.querySelector(`[data-event-id="${DRAFT_ID}"]`) as HTMLElement | null
-    if (!el) return
+    if (!el) {
+      // Bozza fuori dagli orari mostrati: il modulo si apre al centro
+      setDraftPopoverPos({
+        top: Math.max(8, Math.min(window.innerHeight * 0.1, window.innerHeight - POPOVER_H - 8)),
+        left: Math.max(8, (window.innerWidth - POPOVER_W) / 2),
+      })
+      setDragOffset(null)
+      return
+    }
     const rect = el.getBoundingClientRect()
 
     // Try right side first; if not enough space, go left
@@ -157,8 +247,8 @@ export function CalendarioClient({
     }
 
     // Clamp top so popover always has room — prefer aligning to event top,
-    // but slide up if the event is in the bottom half of the screen
-    const maxTop = Math.max(8, window.innerHeight * 0.2)
+    // but slide up so that the buttons at the bottom stay on screen
+    const maxTop = Math.max(8, Math.min(window.innerHeight * 0.2, window.innerHeight - POPOVER_H - 8))
     setDraftPopoverPos({
       top: Math.min(Math.max(8, rect.top), maxTop),
       left,
@@ -174,8 +264,7 @@ export function CalendarioClient({
       // If clicking inside popover, ignore
       if (popover && popover.contains(e.target as Node)) return
       // If clicking the draft event itself (drag/resize), ignore
-      const draftEl = document.querySelector(`[data-event-id="${DRAFT_ID}"]`)
-      if (draftEl && draftEl.contains(e.target as Node)) return
+      if ((e.target as HTMLElement).closest(`[data-event-id="${DRAFT_ID}"]`)) return
       // Dismiss draft
       clearDraft()
     }
@@ -297,9 +386,7 @@ export function CalendarioClient({
     now.setMinutes(Math.ceil(now.getMinutes() / 15) * 15, 0, 0)
     const end = new Date(now.getTime() + preset.duration * 60 * 1000)
 
-    const api = calRef.current?.getApi()
-    api?.scrollToTime({ hours: now.getHours(), minutes: now.getMinutes() })
-
+    setAnchor(now)
     setDraft({
       start: now.toISOString(),
       end: end.toISOString(),
@@ -308,19 +395,27 @@ export function CalendarioClient({
     setDraftTitle("")
     setDraftPreset(presetId)
     setDraftMeetLink(preset.meet)
-    setTimeout(updateDraftPopoverPos, 120)
+    setTimeout(() => {
+      document.querySelector(`[data-event-id="${DRAFT_ID}"]`)?.scrollIntoView({ block: "center", inline: "nearest" })
+      updateDraftPopoverPos()
+    }, 120)
   }, [clearDraft, updateDraftPopoverPos])
 
-  const refreshEvents = useCallback(() => {
-    const api = calRef.current?.getApi()
-    if (api) {
-      const view = api.view
-      handleDatesSet({ start: view.activeStart, end: view.activeEnd } as DatesSetArg)
-    }
-  }, [])
+  const isCurrentRange = useCallback(
+    (start: string, end: string) => currentDateRange.current?.start === start && currentDateRange.current?.end === end,
+    []
+  )
+
+  const refreshEvents = useCallback(async () => {
+    const range = currentDateRange.current
+    if (!range) return
+    const fetched = await getCalendarEvents(range.start, range.end)
+    // Nel frattempo si è passati a un altro periodo: questa risposta non serve più
+    if (isCurrentRange(range.start, range.end)) setEvents(fetched)
+  }, [isCurrentRange])
 
   const fetchSalesEvents = useCallback(async (salesIds: Set<string>, start: string, end: string) => {
-    const newSalesEvents: Record<string, typeof salesEvents[string]> = {}
+    const newSalesEvents: Record<string, SalesEvent[]> = {}
     await Promise.all(
       Array.from(salesIds).map(async (userId) => {
         setLoadingSales((prev) => new Set(prev).add(userId))
@@ -332,49 +427,36 @@ export function CalendarioClient({
         setLoadingSales((prev) => { const next = new Set(prev); next.delete(userId); return next })
       })
     )
-    setSalesEvents((prev) => ({ ...prev, ...newSalesEvents }))
-  }, [])
+    if (isCurrentRange(start, end)) setSalesEvents((prev) => ({ ...prev, ...newSalesEvents }))
+  }, [isCurrentRange])
 
-  const handleDatesSet = useCallback(async (arg: DatesSetArg) => {
-    const start = arg.start.toISOString()
-    const end = arg.end.toISOString()
-    currentDateRange.current = { start, end }
-    const fetched = await getCalendarEvents(start, end)
-    setEvents(fetched)
-    // Refetch active sales events for new date range
-    if (activeSales.size > 0) {
-      fetchSalesEvents(activeSales, start, end)
+  // A ogni cambio di periodo si ricaricano il proprio calendario e quelli dei colleghi accesi
+  const activeSalesRef = useRef(activeSales)
+  useEffect(() => {
+    activeSalesRef.current = activeSales
+  }, [activeSales])
+  useEffect(() => {
+    currentDateRange.current = { start: rangeStart, end: rangeEnd }
+    void refreshEvents()
+    if (activeSalesRef.current.size > 0) void fetchSalesEvents(activeSalesRef.current, rangeStart, rangeEnd)
+  }, [rangeStart, rangeEnd, refreshEvents, fetchSalesEvents])
+
+  function toggleSales(userId: string) {
+    const next = new Set(activeSales)
+    if (!next.delete(userId)) {
+      next.add(userId)
+      void fetchSalesEvents(new Set([userId]), rangeStart, rangeEnd)
     }
-  }, [activeSales, fetchSalesEvents])
-
-  const toggleSales = useCallback((userId: string) => {
-    setActiveSales((prev) => {
-      const next = new Set(prev)
-      if (next.has(userId)) {
-        next.delete(userId)
-        setSalesEvents((se) => { const copy = { ...se }; delete copy[userId]; return copy })
-      } else {
-        next.add(userId)
-        if (currentDateRange.current) {
-          fetchSalesEvents(new Set([userId]), currentDateRange.current.start, currentDateRange.current.end)
-        }
-      }
-      return next
-    })
-  }, [fetchSalesEvents])
+    setActiveSales(next)
+  }
 
   const DETAIL_W = 340
-  const handleEventClick = useCallback((info: EventClickArg) => {
-    // Ignore clicks on draft event
-    if (info.event.id === DRAFT_ID) return
-    // Ignore clicks on sales overlay events
-    if (info.event.id.includes("__")) return
-
+  const handleEventClick = useCallback((id: string, el: HTMLElement) => {
     // Close any draft
     clearDraft()
 
-    const rect = info.el.getBoundingClientRect()
-    const event = events.find((e) => e.id === info.event.id)
+    const rect = el.getBoundingClientRect()
+    const event = events.find((e) => e.id === id)
     if (event) {
       // Smart left/right positioning
       const spaceRight = window.innerWidth - rect.right - POPOVER_GAP
@@ -416,11 +498,7 @@ export function CalendarioClient({
       if (popover && popover.contains(e.target as Node)) return
       // In edit mode, also ignore clicks on the event block itself (drag/resize handles)
       if (detailEditMode && selectedEvent) {
-        const eventEl = document.querySelector(`[data-event-id="${selectedEvent.id}"]`)
-        if (eventEl && eventEl.contains(e.target as Node)) return
-        // Also ignore FullCalendar's resize/drag mirror elements
-        const target = e.target as HTMLElement
-        if (target.closest(".fc-event-dragging") || target.closest(".fc-event-resizing") || target.closest(".fc-event-mirror")) return
+        if ((e.target as HTMLElement).closest(`[data-event-id="${selectedEvent.id}"]`)) return
       }
       closePopover()
     }
@@ -436,20 +514,14 @@ export function CalendarioClient({
   }, [selectedEvent, detailEditMode, closePopover])
 
   // Click or drag on a slot -> create draft (only when no draft is open)
-  const handleSelect = useCallback((info: DateSelectArg) => {
-    const api = calRef.current?.getApi()
-    api?.unselect()
-
+  const handleSelect = useCallback((start: Date, selectedEnd: Date) => {
     // Close any existing event popover
     setSelectedEvent(null)
     setPopoverPos(null)
 
-    const start = info.start
-    let end = info.end
-
-    // If click (not drag) in timeGrid, default to 1 hour
-    const diffMs = end.getTime() - start.getTime()
-    if (diffMs <= 15 * 60 * 1000 && !info.allDay) {
+    // If click (not drag) in the week grid, default to 1 hour
+    let end = selectedEnd
+    if (end.getTime() - start.getTime() <= 15 * 60 * 1000) {
       end = new Date(start.getTime() + 60 * 60 * 1000)
     }
 
@@ -475,20 +547,19 @@ export function CalendarioClient({
   }, [updateDraftPopoverPos, activeSales, showMyCalendar])
 
   // Draft event drag/resize -> update draft times
-  const handleEventChange = useCallback((info: EventChangeArg) => {
-    if (info.event.id === DRAFT_ID) {
-      setDraft((prev) => prev ? {
-        ...prev,
-        start: info.event.start!.toISOString(),
-        end: info.event.end!.toISOString(),
-      } : null)
-      setTimeout(updateDraftPopoverPos, 30)
-    } else if (detailEditMode && info.event.id === selectedEvent?.id) {
+  const handleEventChange = useCallback((id: string, start: Date, end: Date) => {
+    if (id === DRAFT_ID) {
+      setDraft((prev) => prev ? { ...prev, start: start.toISOString(), end: end.toISOString() } : null)
+    } else if (detailEditMode && id === selectedEvent?.id) {
       // Update edit state when dragging/resizing existing event in edit mode
-      setEditStart(info.event.start!.toISOString())
-      setEditEnd(info.event.end!.toISOString())
+      setEditStart(start.toISOString())
+      setEditEnd(end.toISOString())
     }
-  }, [updateDraftPopoverPos, detailEditMode, selectedEvent?.id])
+  }, [detailEditMode, selectedEvent?.id])
+
+  const handleEventChangeEnd = useCallback(() => {
+    if (draft) setTimeout(updateDraftPopoverPos, 30)
+  }, [draft, updateDraftPopoverPos])
 
   // Create event from draft popover
   const handleDraftSubmit = useCallback(() => {
@@ -537,58 +608,41 @@ export function CalendarioClient({
     })
   }, [refreshEvents])
 
-  // Build FullCalendar events including draft
-  const fcEvents = [
-    ...(showMyCalendar ? events.filter((e) => !e.allDay) : []).map((e) => {
+  // Eventi da mostrare: i propri, la bozza e i calendari accesi dei colleghi
+  const items: CalItem[] = [
+    ...(showMyCalendar ? events.filter((e) => !e.allDay) : []).map((e): CalItem => {
       const isBeingEdited = detailEditMode && selectedEvent?.id === e.id
       return {
         id: e.id,
         title: isBeingEdited ? editTitle : e.title,
-        start: isBeingEdited ? editStart : e.start,
-        end: isBeingEdited ? editEnd : e.end,
-        allDay: e.allDay,
-        backgroundColor: isBeingEdited ? "#1a1a2e25" : (e.meetLink ? "#1a1a2e" : "#8B5CF6"),
-        borderColor: isBeingEdited ? "#1a1a2e" : "transparent",
-        textColor: isBeingEdited ? "#1a1a2e" : "#FFFFFF",
+        start: parseEventDate(isBeingEdited ? editStart : e.start),
+        end: parseEventDate(isBeingEdited ? editEnd : e.end),
+        allDay: false,
+        tone: isBeingEdited ? "draft" : e.meetLink ? "meet" : "own",
         editable: isBeingEdited,
-        durationEditable: isBeingEdited,
-        startEditable: isBeingEdited,
-        classNames: isBeingEdited ? ["reglo-draft-event"] : [],
+        clickable: !isBeingEdited,
       }
     }),
-    // Draft event
     ...(draft ? [{
       id: DRAFT_ID,
       title: (draftPreset !== "custom" ? computedTitle : draftTitle) || "(Senza titolo)",
-      start: draft.start,
-      end: draft.end,
+      start: new Date(draft.start),
+      end: new Date(draft.end),
       allDay: false,
-      backgroundColor: "#1a1a2e25",
-      borderColor: "#1a1a2e",
-      textColor: "#1a1a2e",
+      tone: "draft" as const,
       editable: true,
-      durationEditable: true,
-      startEditable: true,
-      classNames: ["reglo-draft-event"],
     }] : []),
-    // Sales overlay events
-    ...Object.entries(salesEvents).flatMap(([userId, evts]) => {
-      const user = salesUsers.find((u) => u.id === userId)
-      const color = user?.color ?? "#929292"
-      return evts.map((e) => ({
+    ...salesUsers.filter((user) => activeSales.has(user.id)).flatMap((user) =>
+      (salesEvents[user.id] ?? []).map((e): CalItem => ({
         id: e.id,
-        title: `${user?.name?.split(" ")[0] ?? "?"} · ${e.title}`,
-        start: e.start,
-        end: e.end,
+        title: `${user.name.split(" ")[0]} · ${e.title}`,
+        start: parseEventDate(e.start),
+        end: parseEventDate(e.end),
         allDay: e.allDay,
-        backgroundColor: color + "30",
-        borderColor: color,
-        textColor: color,
-        editable: false,
-        durationEditable: false,
-        startEditable: false,
+        tone: "colleague",
+        color: user.color ?? "#929292",
       }))
-    }),
+    ),
   ]
 
   // Determine RSVP state for current user on selected event
@@ -596,36 +650,53 @@ export function CalendarioClient({
   const isOrganizer = selectedEvent ? !selfAttendee || (selfAttendee.self && selectedEvent.attendees.length <= 1) : false
   const showRsvp = selectedEvent && selfAttendee && !isOrganizer && !detailEditMode
 
+  if (!mounted) return <CalendarSkeleton />
+
+  const period = view === 0 ? "Settimana" : "Mese"
+  const periodGender = view === 0 ? "a" : "o"
+  const grid = {
+    days,
+    now,
+    items,
+    selectable: !draft,
+    onSelect: handleSelect,
+    onItemClick: handleEventClick,
+    onItemChange: handleEventChange,
+    onItemChangeEnd: handleEventChangeEnd,
+  }
+
   return (
-    <div className="flex h-[calc(100vh)] flex-col">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-border-1 px-7 py-5">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-brand/10">
-            <Calendar className="h-5 w-5 text-brand" />
-          </div>
-          <div>
-            <h1 className="text-[22px] font-bold tracking-[-0.4px] text-ink-900">
-              Calendario
-            </h1>
-            <p className="text-[12.5px] text-ink-400">I tuoi appuntamenti e meeting</p>
-          </div>
+    <div className="flex h-[calc(100dvh-3rem)] flex-col leading-[normal] text-[#222222] md:h-dvh">
+      <div className="flex flex-wrap items-center gap-4 px-7 pt-7 pb-5">
+        <div className="min-w-[220px] flex-1">
+          <h1 className="text-[28px] font-bold tracking-[-0.3px] text-[#111111]">Calendario</h1>
+          <p className="mt-1 text-[15px] text-[#6a6a6a]">I tuoi appuntamenti e meeting</p>
         </div>
-        <div ref={newEventBtnRef} className="relative">
+        <div
+          ref={newEventBtnRef}
+          className="relative"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setShowNewEventMenu(false)
+          }}
+        >
           <button
+            type="button"
+            aria-label="Nuovo evento"
+            title="Nuovo evento"
+            aria-expanded={showNewEventMenu}
             onClick={() => setShowNewEventMenu(!showNewEventMenu)}
-            className="flex h-9 cursor-pointer items-center gap-1.5 rounded-[999px] bg-brand px-4 text-[13px] font-semibold text-white transition-colors hover:bg-brand/90"
+            className={`flex h-[52px] w-[52px] cursor-pointer items-center justify-center rounded-full bg-[#111111] text-white transition-colors duration-150 hover:bg-[#2b2b2b] active:bg-[#444444] ${FOCUS}`}
           >
-            <Plus className="h-4 w-4" />
-            Nuovo evento
+            <Icon path="M12 5v14M5 12h14" size={22} strokeWidth={2.2} />
           </button>
           {showNewEventMenu && (
-            <div className="absolute right-0 top-full z-50 mt-2 w-[200px] rounded-[14px] border border-border-1 bg-surface py-1.5 shadow-xl">
+            <div className={`absolute top-full right-0 z-50 mt-2 w-[220px] origin-top-right rounded-[20px] bg-white p-2 duration-150 animate-in fade-in zoom-in-95 ${RING}`}>
               {EVENT_PRESETS.map((preset) => (
                 <button
                   key={preset.id}
+                  type="button"
                   onClick={() => createDraftWithPreset(preset.id)}
-                  className="flex w-full cursor-pointer items-center gap-2.5 px-4 py-2.5 text-left text-[13px] font-medium text-ink-700 transition-colors hover:bg-surface-2"
+                  className="flex h-10 w-full cursor-pointer items-center rounded-[12px] px-3 text-left text-[14px] font-medium text-[#222222] transition-colors duration-150 hover:bg-[#f0f0f0] focus-visible:bg-[#f0f0f0] focus-visible:outline-none active:bg-[#ebebeb]"
                 >
                   {preset.label}
                 </button>
@@ -635,423 +706,67 @@ export function CalendarioClient({
         </div>
       </div>
 
-      {/* Calendar + sidebar */}
-      <div className="flex min-h-0 flex-1">
-      <div className="flex-1 overflow-hidden bg-white">
-        <style>{`
-          /* ── Base ──────────────────────────────────── */
-          .fc {
-            --fc-border-color: #dddddd;
-            --fc-today-bg-color: transparent;
-            --fc-page-bg-color: white;
-            --fc-neutral-bg-color: white;
-            --fc-list-event-hover-bg-color: #eeeef4;
-            font-family: inherit;
-            height: 100% !important;
-            display: flex !important;
-            flex-direction: column !important;
-          }
-
-          /* ── Toolbar ──────────────────────────────── */
-          .fc .fc-toolbar {
-            margin: 0 !important;
-            padding: 12px 28px !important;
-            border-bottom: 1px solid #f2f2f2;
-            background: white;
-            flex-shrink: 0;
-          }
-          .fc .fc-toolbar-title {
-            font-size: 15px !important;
-            font-weight: 700 !important;
-            color: #222222;
-            letter-spacing: -0.3px;
-          }
-
-          /* ── Buttons ──────────────────────────────── */
-          .fc .fc-button {
-            font-size: 12px !important;
-            font-weight: 600 !important;
-            border-radius: 999px !important;
-            padding: 5px 14px !important;
-            text-transform: capitalize !important;
-            transition: all 150ms ease !important;
-            box-shadow: none !important;
-          }
-          .fc .fc-button:focus {
-            box-shadow: 0 0 0 2px #1a1a2e30 !important;
-          }
-          .fc .fc-button-primary {
-            background-color: #FFFFFF !important;
-            border: 1px solid #dddddd !important;
-            color: #334155 !important;
-          }
-          .fc .fc-button-primary:hover {
-            background-color: #f7f7f7 !important;
-            border-color: #dddddd !important;
-          }
-          .fc .fc-button-primary:disabled {
-            opacity: 0.5 !important;
-          }
-          .fc .fc-button-primary.fc-button-active,
-          .fc .fc-button-primary:active {
-            background-color: #eeeef4 !important;
-            border-color: #1a1a2e !important;
-            color: #1a1a2e !important;
-          }
-          .fc .fc-prev-button,
-          .fc .fc-next-button {
-            padding: 5px 8px !important;
-          }
-
-          /* ── Scrollgrid: make it fill remaining space ── */
-          .fc .fc-view-harness {
-            flex: 1 !important;
-            overflow: hidden !important;
-          }
-          .fc .fc-scrollgrid {
-            border: none !important;
-          }
-          .fc .fc-scrollgrid td,
-          .fc .fc-scrollgrid th {
-            border-color: #f2f2f2 !important;
-          }
-          .fc .fc-scroller {
-            overflow: auto !important;
-          }
-          .fc .fc-scroller-liquid-absolute {
-            position: absolute !important;
-            inset: 0 !important;
-          }
-
-          /* ── Sticky column headers ─────────────────── */
-          .fc .fc-col-header {
-            position: sticky !important;
-            top: 0 !important;
-            z-index: 3 !important;
-            background: white !important;
-          }
-          .fc .fc-col-header-cell {
-            background-color: white !important;
-            border-bottom: 1px solid #dddddd !important;
-            border-left: none !important;
-            border-right: none !important;
-          }
-          .fc .fc-col-header-cell-cushion {
-            font-size: 11px !important;
-            font-weight: 600 !important;
-            text-transform: uppercase !important;
-            letter-spacing: 0.5px !important;
-            color: #929292 !important;
-            padding: 8px 0 !important;
-            text-decoration: none !important;
-          }
-
-          /* ── Compact time slots (10px per 15min = 40px/hour) ── */
-          .fc .fc-timegrid-slot {
-            height: 10px !important;
-            border-bottom: none !important;
-          }
-          .fc .fc-timegrid-slot-label {
-            vertical-align: top !important;
-          }
-          .fc .fc-timegrid-slot-label-cushion {
-            font-size: 10px !important;
-            font-weight: 500 !important;
-            color: #929292 !important;
-            padding: 2px 8px 0 0 !important;
-          }
-          /* Only show lines on :00 and :30 */
-          .fc .fc-timegrid-slot-lane {
-            border-color: transparent !important;
-            cursor: crosshair;
-          }
-          .fc tr[data-time$=":00:00"] > .fc-timegrid-slot-lane {
-            border-top: 1px solid #f2f2f2 !important;
-          }
-          .fc tr[data-time$=":30:00"] > .fc-timegrid-slot-lane {
-            border-top: 1px dashed #f7f7f7 !important;
-          }
-          /* Only show labels for :00 */
-          .fc .fc-timegrid-slot-label-frame {
-            text-align: right;
-          }
-          .fc tr[data-time$=":15:00"] .fc-timegrid-slot-label-cushion,
-          .fc tr[data-time$=":30:00"] .fc-timegrid-slot-label-cushion,
-          .fc tr[data-time$=":45:00"] .fc-timegrid-slot-label-cushion {
-            visibility: hidden;
-          }
-
-          .fc .fc-timegrid-divider {
-            display: none;
-          }
-
-          /* ── Today column ─────────────────────────── */
-          .fc .fc-day-today {
-            background-color: transparent !important;
-          }
-          .fc td, .fc th {
-            background-color: transparent !important;
-          }
-          .fc .fc-timegrid-col.fc-day-today {
-            background-color: transparent !important;
-          }
-          .fc .fc-col-header-cell.fc-day-today .fc-col-header-cell-cushion {
-            color: #1a1a2e !important;
-          }
-
-          /* ── Now indicator ────────────────────────── */
-          .fc .fc-timegrid-col {
-            overflow: visible !important;
-          }
-          .fc .fc-timegrid-now-indicator-line {
-            border: none !important;
-            height: 2px !important;
-            background: linear-gradient(90deg, #1a1a2e 0%, #1a1a2e60 70%, transparent 100%) !important;
-            z-index: 4 !important;
-            overflow: visible !important;
-          }
-          .fc .fc-timegrid-now-indicator-line::before {
-            content: "";
-            position: absolute;
-            left: 0;
-            top: 50%;
-            transform: translate(-50%, -50%);
-            width: 10px;
-            height: 10px;
-            border-radius: 50%;
-            background-color: #1a1a2e;
-            box-shadow: 0 0 0 3px #1a1a2e25, 0 0 8px #1a1a2e40;
-          }
-          .fc .fc-timegrid-now-indicator-arrow {
-            display: none !important;
-          }
-
-          /* ── Events ───────────────────────────────── */
-          .fc .fc-event {
-            border-radius: 6px !important;
-            border: none !important;
-            border-left: 3px solid rgba(255,255,255,0.4) !important;
-            font-size: 11px !important;
-            font-weight: 500 !important;
-            padding: 1px 4px !important;
-            cursor: pointer !important;
-            transition: opacity 150ms ease !important;
-            box-shadow: 0 1px 2px rgba(0,0,0,0.06) !important;
-          }
-          .fc .fc-event:hover {
-            opacity: 0.9;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.1) !important;
-          }
-          .fc .fc-event .fc-event-time {
-            font-size: 10px !important;
-            font-weight: 600 !important;
-            opacity: 0.8;
-          }
-          .fc .fc-event .fc-event-title {
-            font-weight: 600 !important;
-          }
-          .fc .fc-timegrid-event-harness {
-            margin-right: 2px !important;
-          }
-
-          /* ── Draft event ───────────────────────────── */
-          .fc .reglo-draft-event {
-            background-color: #eeeef4 !important;
-            border: 2px dashed #1a1a2e !important;
-            border-left: 2px dashed #1a1a2e !important;
-            border-radius: 6px !important;
-            box-shadow: 0 2px 12px #1a1a2e20 !important;
-            cursor: move !important;
-          }
-          .fc .reglo-draft-event .fc-event-time,
-          .fc .reglo-draft-event .fc-event-title {
-            color: #1a1a2e !important;
-            font-weight: 600 !important;
-            font-size: 10px !important;
-          }
-          .fc .reglo-draft-event .fc-event-resizer {
-            opacity: 1 !important;
-          }
-          .fc .reglo-draft-event .fc-event-resizer-end::after {
-            content: "";
-            position: absolute;
-            left: 50%;
-            bottom: 2px;
-            transform: translateX(-50%);
-            width: 20px;
-            height: 3px;
-            border-radius: 2px;
-            background-color: #1a1a2e;
-            opacity: 0.5;
-          }
-
-          /* ── Select highlight ──────────────────────── */
-          .fc .fc-highlight {
-            background-color: #1a1a2e10 !important;
-            border: none !important;
-          }
-
-          /* ── All-day events ───────────────────────── */
-          .fc .fc-daygrid-event {
-            border-radius: 4px !important;
-            padding: 0 4px !important;
-            font-size: 11px !important;
-          }
-
-          /* ── Day grid (month view) ────────────────── */
-          .fc .fc-daygrid-day-number {
-            font-size: 12px !important;
-            font-weight: 600 !important;
-            color: #334155 !important;
-            padding: 6px 8px !important;
-            text-decoration: none !important;
-          }
-          .fc .fc-daygrid-day.fc-day-today .fc-daygrid-day-number {
-            color: #1a1a2e !important;
-          }
-          .fc .fc-daygrid-day-frame {
-            min-height: 80px !important;
-            cursor: crosshair;
-          }
-
-          /* ── Axis & column borders ─────────────────── */
-          .fc .fc-timegrid-axis {
-            border-color: #f2f2f2 !important;
-            width: 52px !important;
-          }
-          .fc .fc-timegrid-col {
-            border-color: #f2f2f2 !important;
-          }
-          .fc .fc-timegrid-axis-cushion {
-            font-size: 10px !important;
-            color: #929292 !important;
-            font-weight: 500 !important;
-          }
-        `}</style>
-        <FullCalendar
-          ref={calRef}
-          plugins={[dayGridPlugin, timeGridPlugin, interactionPlugin]}
-          initialView="timeGridWeek"
-          headerToolbar={{
-            left: "prev,next today",
-            center: "title",
-            right: "timeGridWeek,dayGridMonth",
-          }}
-          locale="it"
-          firstDay={1}
-          slotMinTime="07:00:00"
-          slotMaxTime="21:00:00"
-          slotDuration="00:15:00"
-          snapDuration="00:15:00"
-          allDaySlot={false}
-          height="100%"
-          stickyHeaderDates={true}
-          events={fcEvents}
-          eventClick={handleEventClick}
-          eventChange={handleEventChange}
-          datesSet={handleDatesSet}
-          selectable={!draft}
-          selectMirror={true}
-          select={handleSelect}
-          nowIndicator={true}
-          expandRows={true}
-          dayHeaderFormat={{ weekday: "short", day: "2-digit", month: "2-digit" }}
-          eventDataTransform={(data) => {
-            // Tag events with data-event-id so we can find the draft in DOM
-            return { ...data, extendedProps: { ...data.extendedProps, dataEventId: data.id } }
-          }}
-          eventDidMount={(info) => {
-            info.el.setAttribute("data-event-id", info.event.id)
-          }}
-          buttonText={{
-            today: "Oggi",
-            week: "Settimana",
-            month: "Mese",
-          }}
-        />
+      <div className="flex flex-wrap items-center gap-2.5 px-7 pb-4">
+        <button
+          type="button"
+          aria-label={`${period} precedente`}
+          onClick={() => setAnchor(shiftAnchor(view, anchor, -1))}
+          className={`w-10 ${NAV_BUTTON}`}
+        >
+          <Icon path="M15 6l-6 6l6 6" />
+        </button>
+        <button
+          type="button"
+          aria-label={`${period} successiv${periodGender}`}
+          onClick={() => setAnchor(shiftAnchor(view, anchor, 1))}
+          className={`w-10 ${NAV_BUTTON}`}
+        >
+          <Icon path="M9 6l6 6l-6 6" />
+        </button>
+        <button type="button" onClick={() => setAnchor(new Date())} className={`px-[18px] text-[14px] font-semibold ${NAV_BUTTON}`}>
+          Oggi
+        </button>
+        <h2 aria-live="polite" className="ml-2 text-[18px] font-semibold text-[#111111]">
+          {rangeLabel(view, anchor)}
+        </h2>
+        <div className="flex-1" />
+        <CalendarViewTabs view={view} onChange={setView} />
       </div>
 
-      {/* Sales sidebar */}
-      {(salesUsers.length > 0 || currentUser) && (
-        <div className="w-[200px] shrink-0 border-l border-border-1 bg-surface p-4">
-          <h3 className="mb-3 text-[11px] font-semibold tracking-wider text-ink-400 uppercase">
+      <div className="flex min-h-0 flex-1 border-t border-[#efefef] max-md:flex-col">
+        {view === 0 ? <WeekGrid {...grid} /> : <MonthGrid {...grid} month={anchor.getMonth()} />}
+
+        {/* Sul telefono i calendari stanno in una riga sotto la griglia */}
+        <aside className="w-60 shrink-0 overflow-y-auto border-l border-[#efefef] px-4 py-5 max-md:flex max-md:w-full max-md:overflow-x-auto max-md:border-t max-md:border-l-0 max-md:py-1.5">
+          <div className="px-2 pb-2.5 text-[12px] font-semibold tracking-[0.4px] text-[#6a6a6a] uppercase max-md:sr-only">
             Calendari
-          </h3>
-          <div className="space-y-1">
-            {/* Current user */}
-            {currentUser && (
-              <button
-                onClick={() => setShowMyCalendar((v) => !v)}
-                className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors hover:bg-surface-2"
-                style={{ backgroundColor: showMyCalendar ? "#1a1a2e10" : undefined }}
-              >
-                <span
-                  className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border-2 transition-colors"
-                  style={{
-                    borderColor: "#1a1a2e",
-                    backgroundColor: showMyCalendar ? "#1a1a2e" : "transparent",
-                  }}
-                >
-                  {showMyCalendar && (
-                    <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
-                      <path d="M1 4L3.5 6.5L9 1" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  )}
-                </span>
-                <span className="truncate text-[12.5px] font-semibold text-ink-900">
-                  {currentUser.name} <span className="font-normal text-ink-400">(tu)</span>
-                </span>
-              </button>
-            )}
-
-            {salesUsers.length > 0 && currentUser && (
-              <div className="my-1.5 h-px bg-border-1" />
-            )}
-
-            {salesUsers.map((user) => {
-              const isActive = activeSales.has(user.id)
-              const isLoading = loadingSales.has(user.id)
-              const color = user.color ?? "#929292"
-              return (
-                <button
-                  key={user.id}
-                  onClick={() => toggleSales(user.id)}
-                  disabled={isLoading}
-                  className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left transition-colors hover:bg-surface-2 disabled:opacity-60"
-                  style={{ backgroundColor: isActive ? color + "10" : undefined }}
-                >
-                  <span
-                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border-2 transition-colors"
-                    style={{
-                      borderColor: color,
-                      backgroundColor: isActive ? color : "transparent",
-                    }}
-                  >
-                    {isActive && (
-                      <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
-                        <path d="M1 4L3.5 6.5L9 1" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    )}
-                  </span>
-                  <span className="truncate text-[12.5px] font-medium text-ink-700">
-                    {user.name}
-                  </span>
-                  {isLoading && (
-                    <span className="ml-auto h-3 w-3 animate-spin rounded-full border-2 border-ink-300 border-t-transparent" />
-                  )}
-                </button>
-              )
-            })}
           </div>
-        </div>
-      )}
+          {currentUser && (
+            <CalendarToggle
+              name={`${currentUser.name} (tu)`}
+              color={OWN_COLOR}
+              on={showMyCalendar}
+              onToggle={() => setShowMyCalendar((v) => !v)}
+            />
+          )}
+          {salesUsers.map((user) => (
+            <CalendarToggle
+              key={user.id}
+              name={user.name}
+              color={user.color ?? "#929292"}
+              on={activeSales.has(user.id)}
+              loading={loadingSales.has(user.id)}
+              onToggle={() => toggleSales(user.id)}
+            />
+          ))}
+        </aside>
       </div>
 
       {/* Event detail popover */}
       {selectedEvent && popoverPos && (
         <div
           ref={detailPopoverRef}
-          className={`fixed z-50 rounded-[20px] border border-border-1 bg-surface shadow-xl ${detailEditMode ? "w-[400px]" : "w-[340px]"}`}
+          className={`fixed z-50 max-w-[calc(100vw-16px)] rounded-[20px] border border-border-1 bg-surface shadow-xl ${detailEditMode ? "w-[400px]" : "w-[340px]"}`}
           style={{
             top: Math.max(8, Math.min(
               (detailDragOffset?.y ?? 0) + popoverPos.top,
@@ -1109,7 +824,7 @@ export function CalendarioClient({
                     setEditDescription(selectedEvent.description ?? "")
                     setDetailEditMode(true)
                   }}
-                  className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-md transition-colors ${detailEditMode ? "bg-brand/10 text-brand" : "text-ink-400 hover:bg-surface-2 hover:text-ink-600"}`}
+                  className={`flex h-7 w-7 cursor-pointer items-center justify-center rounded-md transition-colors ${detailEditMode ? "bg-[#111111]/10 text-[#111111]" : "text-ink-400 hover:bg-surface-2 hover:text-ink-600"}`}
                   title="Modifica"
                 >
                   <Pencil className="h-3.5 w-3.5" />
@@ -1144,7 +859,7 @@ export function CalendarioClient({
                   <input
                     value={editTitle}
                     onChange={(e) => setEditTitle(e.target.value)}
-                    className="h-[38px] w-full rounded-[10px] border border-border-1 bg-surface px-3 text-[13px] text-ink-900 outline-none placeholder:text-ink-400 focus:border-brand focus:ring-2 focus:ring-brand/20"
+                    className="h-[38px] w-full rounded-[10px] border border-border-1 bg-surface px-3 text-[13px] text-ink-900 outline-none placeholder:text-ink-400 focus:border-[#111111] focus:ring-2 focus:ring-[#111111]/20"
                     autoFocus
                   />
                 </div>
@@ -1211,7 +926,7 @@ export function CalendarioClient({
                     onChange={(e) => setEditDescription(e.target.value)}
                     placeholder="Aggiungi dettagli…"
                     rows={3}
-                    className="w-full resize-none rounded-[10px] border border-border-1 bg-surface p-3 text-[13px] text-ink-900 outline-none placeholder:text-ink-400 focus:border-brand focus:ring-2 focus:ring-brand/20"
+                    className="w-full resize-none rounded-[10px] border border-border-1 bg-surface p-3 text-[13px] text-ink-900 outline-none placeholder:text-ink-400 focus:border-[#111111] focus:ring-2 focus:ring-[#111111]/20"
                   />
                 </div>
 
@@ -1238,7 +953,7 @@ export function CalendarioClient({
                         refreshEvents()
                       })
                     }}
-                    className="flex h-9 cursor-pointer items-center gap-1.5 rounded-[999px] bg-brand px-5 text-[13px] font-semibold text-white transition-colors hover:bg-brand/90 disabled:opacity-50"
+                    className="flex h-9 cursor-pointer items-center gap-1.5 rounded-[999px] bg-[#111111] px-5 text-[13px] font-semibold text-white transition-colors hover:bg-[#111111]/90 disabled:opacity-50"
                   >
                     {isSavingEdit ? "Salvataggio..." : "Salva modifiche"}
                   </button>
@@ -1282,7 +997,7 @@ export function CalendarioClient({
                     </div>
                     <Link
                       href={`/autoscuola/${selectedEvent.autoscuola.id}`}
-                      className="flex items-center gap-2 rounded-[8px] bg-surface-2 px-3 py-2 text-[13px] font-medium text-brand transition-colors hover:bg-brand/10"
+                      className="flex items-center gap-2 rounded-[8px] bg-surface-2 px-3 py-2 text-[13px] font-medium text-[#111111] transition-colors hover:bg-[#111111]/10"
                     >
                       <Building className="h-3.5 w-3.5" />
                       {selectedEvent.autoscuola.name}
@@ -1340,7 +1055,7 @@ export function CalendarioClient({
                 <div className="flex items-center gap-2">
                   {selectedEvent.meetLink && (
                     <a href={selectedEvent.meetLink} target="_blank" rel="noopener noreferrer"
-                      className="flex h-8 cursor-pointer items-center gap-1.5 rounded-[999px] bg-brand px-3.5 text-[12px] font-semibold text-white transition-colors hover:bg-brand/90">
+                      className="flex h-8 cursor-pointer items-center gap-1.5 rounded-[999px] bg-[#111111] px-3.5 text-[12px] font-semibold text-white transition-colors hover:bg-[#111111]/90">
                       <Video className="h-3.5 w-3.5" /> Partecipa
                     </a>
                   )}
@@ -1363,7 +1078,7 @@ export function CalendarioClient({
         return (
         <div
           ref={draftPopoverRef}
-          className="fixed z-50 w-[400px] rounded-[20px] border border-border-1 bg-surface shadow-xl"
+          className="fixed z-50 w-[400px] max-w-[calc(100vw-16px)] [@media(max-height:785px)]:max-h-[calc(100dvh-16px)] [@media(max-height:785px)]:overflow-y-auto rounded-[20px] border border-border-1 bg-surface shadow-xl"
           style={{
             top: popoverTop,
             left: Math.max(8, Math.min(
@@ -1425,7 +1140,7 @@ export function CalendarioClient({
                     onClick={() => setDraftForUser(null)}
                     className="rounded-[999px] px-2.5 py-1 text-[11.5px] font-semibold transition-colors"
                     style={{
-                      backgroundColor: !draftForUser ? "#1a1a2e" : "#f7f7f7",
+                      backgroundColor: !draftForUser ? "#111111" : "#f7f7f7",
                       color: !draftForUser ? "white" : "#6a6a6a",
                     }}
                   >
@@ -1459,7 +1174,7 @@ export function CalendarioClient({
                     onClick={() => applyPreset(preset.id, draft)}
                     className={`h-7 cursor-pointer rounded-[999px] border px-3 text-[11.5px] font-semibold transition-all ${
                       draftPreset === preset.id
-                        ? "border-brand bg-brand/10 text-brand"
+                        ? "border-[#111111] bg-[#111111]/10 text-[#111111]"
                         : "border-border-1 text-ink-500 hover:bg-surface-2"
                     }`}
                   >
@@ -1479,12 +1194,12 @@ export function CalendarioClient({
                   onChange={(e) => handleAutoscuolaTextChange(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !showAutoscuolaDropdown) handleDraftSubmit() }}
                   placeholder="Nome autoscuola (facoltativo)"
-                  className={`h-[38px] w-full rounded-[10px] border bg-surface pl-9 pr-3 text-[13px] text-ink-900 outline-none placeholder:text-ink-400 focus:border-brand focus:ring-2 focus:ring-brand/20 ${
-                    draftAutoscuola ? "border-brand/40" : "border-border-1"
+                  className={`h-[38px] w-full rounded-[10px] border bg-surface pl-9 pr-3 text-[13px] text-ink-900 outline-none placeholder:text-ink-400 focus:border-[#111111] focus:ring-2 focus:ring-[#111111]/20 ${
+                    draftAutoscuola ? "border-[#111111]/40" : "border-border-1"
                   }`}
                 />
                 {draftAutoscuola && (
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 rounded-[4px] bg-brand/10 px-1.5 py-0.5 text-[10px] font-semibold text-brand">
+                  <span className="absolute right-3 top-1/2 -translate-y-1/2 rounded-[4px] bg-[#111111]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#111111]">
                     Collegata
                   </span>
                 )}
@@ -1518,7 +1233,7 @@ export function CalendarioClient({
                   onChange={(e) => setDraftTitle(e.target.value)}
                   onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) handleDraftSubmit() }}
                   placeholder="Meeting con…"
-                  className="h-[38px] w-full rounded-[10px] border border-border-1 bg-surface px-3 text-[13px] text-ink-900 outline-none placeholder:text-ink-400 focus:border-brand focus:ring-2 focus:ring-brand/20"
+                  className="h-[38px] w-full rounded-[10px] border border-border-1 bg-surface px-3 text-[13px] text-ink-900 outline-none placeholder:text-ink-400 focus:border-[#111111] focus:ring-2 focus:ring-[#111111]/20"
                 />
               </div>
             )}
@@ -1600,7 +1315,7 @@ export function CalendarioClient({
                 <div
                   onClick={() => setDraftMeetLink(!draftMeetLink)}
                   className="flex h-5 w-9 items-center rounded-full p-0.5 transition-colors"
-                  style={{ backgroundColor: draftMeetLink ? "#1a1a2e" : "#dddddd" }}
+                  style={{ backgroundColor: draftMeetLink ? "#111111" : "#dddddd" }}
                 >
                   <div
                     className="h-4 w-4 rounded-full bg-white shadow transition-transform"
@@ -1623,7 +1338,7 @@ export function CalendarioClient({
                   onChange={(e) => setDraftNotes(e.target.value)}
                   placeholder="Aggiungi dettagli…"
                   rows={3}
-                  className="w-full resize-none rounded-[10px] border border-border-1 bg-surface p-3 text-[13px] text-ink-900 outline-none placeholder:text-ink-400 focus:border-brand focus:ring-2 focus:ring-brand/20"
+                  className="w-full resize-none rounded-[10px] border border-border-1 bg-surface p-3 text-[13px] text-ink-900 outline-none placeholder:text-ink-400 focus:border-[#111111] focus:ring-2 focus:ring-[#111111]/20"
                 />
               </div>
             )}
@@ -1639,7 +1354,7 @@ export function CalendarioClient({
               <button
                 onClick={handleDraftSubmit}
                 disabled={isPending || (draftPreset === "follow_up" && !draftAutoscuola)}
-                className="flex h-9 cursor-pointer items-center gap-1.5 rounded-[999px] bg-brand px-5 text-[13px] font-semibold text-white transition-colors hover:bg-brand/90 disabled:opacity-50"
+                className="flex h-9 cursor-pointer items-center gap-1.5 rounded-[999px] bg-[#111111] px-5 text-[13px] font-semibold text-white transition-colors hover:bg-[#111111]/90 disabled:opacity-50"
               >
                 {isPending ? "Creazione..." : draftPreset === "follow_up" ? "Crea follow-up" : "Crea evento"}
               </button>

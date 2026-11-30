@@ -80,6 +80,7 @@ There is no client-side data fetching library (no SWR/React Query). Mutations us
 - Removed from navigation but still in the code (routes redirect to `/pipeline`, tables and data untouched): Home, Bacheca/Gestione news, Gestione sales, Contratti, Commissioni/Metriche page, Risorse, Gestione risorse, Gestione home. To restore one: drop its redirect in `next.config.ts` and re-add the sidebar item.
 - The «Contratto» tab in the autoscuola page is hidden behind `CONTRATTO_TAB_ENABLED` in `components/pages/autoscuola-client.tsx`.
 - Mappa territorio (`components/pages/map-client.tsx`): full-bleed Google Map (Map ID + AdvancedMarker + supercluster, unchanged) with floating chrome on top — bottom bar (search with results list, Filtri, Territori toggle), zoom and legend buttons top-right. Filters use the in-file `FilterMenu` (no native selects); the marker hover card replaces Google's InfoWindow and flips/shifts to stay inside the map.
+- Calendario (`components/pages/calendario-client.tsx`, grids in `calendario-grid.tsx`): design file 1:1, custom week/month grids (no FullCalendar). Events come from Google Calendar (own + colleagues toggled in the «Calendari» column), never from the DB; own events are black with a Meet link, purple without; colleagues use `users.color`. Day range is 7–21. Grids render only after mount (browser time zone).
 - Attività (`components/pages/attivita-client.tsx`): data is **Google Tasks** (not the DB). Four draggable views (Da fare, Completate, Scadute, Tutte), groups Scadute / In programma / Completate, in-file due-date picker. The view tabs and the «new task» bar are two layers of one 56px capsule that morphs when + is pressed (`morphLayer`). Due dates are day-only: compare the `YYYY-MM-DD` part against today in Europe/Rome.
 - Calcolatore (`/calcolatore`, `components/pages/calcolatore-client.tsx`): reverse funnel from the net income goal to the calls to make. Pure client-side, no DB: formulas and fixed values live in `lib/calcolatore.ts` (design file's, NOT `COMMISSION_TIERS`, which is the old flat scheme). Styles are the design file's CSS 1:1 (`calcolatore.module.css`, Figtree; only change: 34px between photo and title on wide layouts); breakpoints are container queries because of the sidebar. Chosen workdays are kept in `localStorage` (`reglo-rfm-giorni`).
 - Accesso (`app/(auth)/sign-in/page.tsx`; `/login` redirects there) and Profilo (`components/pages/profilo-client.tsx`) use their design files' sizes 1:1, except Profilo's password section: new password and confirmation share a row (stacked under `sm`) and margins are slightly tighter, so «Salva password» is visible at 1440×900 without scrolling.
@@ -125,7 +126,7 @@ Trial flow (REG-414): entering `in_prova` sets `autoscuole.trial_start_at` (in `
 - **Google Maps** (`@vis.gl/react-google-maps` + `supercluster`): Territory map with marker clustering and region polygons from `lib/region-boundaries.json`
 - **Cloudflare R2**: Document uploads, editor images, contract PDFs via `lib/storage/r2.ts`
 - **Tiptap v3**: Rich text editor in news/resources admin pages, with image upload to R2 and table support
-- **FullCalendar v6**: Calendar view synced with Google Calendar
+- **FullCalendar v6**: no longer used (packages still in `package.json`); the calendar grids are custom, see Calendario above
 - **@hello-pangea/dnd**: Kanban drag-and-drop in pipeline view
 
 ### Design tokens
@@ -134,7 +135,7 @@ Airbnb-style navy palette, aligned with the live tokens of the sister repo `regl
 
 ### Notable custom components
 
-- `DateTimePicker` (`components/date-time-picker.tsx`) — Calendar grid + optional time picker, supports `dateOnly` mode
+- `DateTimePicker` (`components/date-time-picker.tsx`) — Calendar grid + optional time picker (custom lists, no native selects), supports `dateOnly` mode; opens upwards when there is no room below
 - `MeetingDialog` (`components/meeting-dialog.tsx`) — Google Calendar event creation modal
 - `StageChip` (`components/ui/stage-chip.tsx`) — Pipeline stage pill badge
 - `AppSidebar` (`components/layout/app-sidebar.tsx`) — Collapsible sidebar with nav, admin section, count badges; drawer under `md`

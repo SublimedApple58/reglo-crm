@@ -167,23 +167,32 @@ export function ThreeColSkeleton() {
 }
 
 // ── Calendario (toolbar + griglia + sidebar) ─────────────────────────
+// Stesse misure di components/pages/calendario-client.tsx, così la pagina non salta.
 export function CalendarSkeleton() {
   return (
-    <div className="flex h-screen flex-col">
-      <div className="flex shrink-0 items-center justify-between border-b border-border-1 px-5 py-3">
-        <Skeleton className="h-7 w-56" />
-        <div className="flex gap-2">
-          <Skeleton className="h-8 w-24 rounded-[999px]" />
-          <Skeleton className="h-8 w-32 rounded-[999px]" />
+    <div className="flex h-[calc(100dvh-3rem)] flex-col md:h-dvh">
+      <div className="flex items-center justify-between px-7 pt-7 pb-5">
+        <div>
+          <Skeleton className="h-9 w-40" />
+          <Skeleton className="mt-1 h-[19px] w-56" />
         </div>
+        <Skeleton className="h-[52px] w-[52px] rounded-full" />
       </div>
-      <div className="grid min-h-0 flex-1 grid-cols-[1fr_260px]">
-        <div className="p-4">
+      <div className="flex flex-wrap items-center gap-2.5 px-7 pb-4">
+        <Skeleton className="h-10 w-10 rounded-full" />
+        <Skeleton className="h-10 w-10 rounded-full" />
+        <Skeleton className="h-10 w-[70px] rounded-full" />
+        <Skeleton className="ml-2 h-6 w-40" />
+        <div className="flex-1" />
+        <Skeleton className="h-11 w-[248px] rounded-full" />
+      </div>
+      <div className="flex min-h-0 flex-1 border-t border-[#efefef] max-md:flex-col">
+        <div className="min-h-0 flex-1 p-4">
           <Skeleton className="h-full w-full rounded-[14px]" />
         </div>
-        <div className="flex flex-col gap-2 border-l border-border-1 p-4">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <Skeleton key={i} className="h-10 w-full rounded-[10px]" />
+        <div className="flex w-60 shrink-0 flex-col gap-1 border-l border-[#efefef] px-4 py-5 max-md:hidden">
+          {Array.from({ length: 5 }).map((_, i) => (
+            <Skeleton key={i} className="h-10 w-full rounded-[12px]" />
           ))}
         </div>
       </div>
