@@ -20,6 +20,8 @@ const ROUND_BUTTON = `relative h-9 w-9 shrink-0 cursor-pointer items-center just
 const MENU_ITEM =
   "flex h-10 w-full cursor-pointer items-center gap-3 rounded-[12px] px-3 text-left text-[14px] font-medium transition-colors duration-150 focus-visible:bg-[#f0f0f0] focus-visible:outline-none active:bg-[#ebebeb]"
 
+const NOTE = "rounded-full px-2 py-[3px] text-[11px] font-semibold tracking-[0.2px] whitespace-nowrap text-[#6a6a6a]"
+
 function Icon({ paths, size = 20 }: { paths: string[]; size?: number }) {
   return (
     <svg
@@ -65,6 +67,16 @@ const ICONS = {
     "M4 11h16",
   ],
   attivita: ["M9 11l3 3l8 -8", "M20 12v6a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h9"],
+  calcolatore: [
+    "M4 5a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z",
+    "M8 8a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1v1a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1z",
+    "M8 14v.01",
+    "M12 14v.01",
+    "M16 14v.01",
+    "M8 17v.01",
+    "M12 17v.01",
+    "M16 17v.01",
+  ],
   profilo: ["M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0", "M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2"],
   assegnazioni: ["M7 10h14l-4 -4", "M17 14h-14l4 4"],
   altro: [
@@ -96,6 +108,7 @@ const navItems: NavItem[] = [
   { label: "Metriche", href: "/commissioni", icon: ICONS.metriche, disabled: true, note: "Coming soon" },
   { label: "Calendario", href: "/calendario", icon: ICONS.calendario },
   { label: "Attività", href: "/attivita", icon: ICONS.attivita, badgeKey: "pendingTasks" },
+  { label: "Calcolatore", href: "/calcolatore", icon: ICONS.calcolatore, note: "NEW" },
 ]
 
 const adminItems: NavItem[] = [
@@ -341,13 +354,7 @@ function NavRow({
       <div title={`${item.label}, in arrivo`} aria-disabled="true" className={`${row} cursor-default font-medium text-[#a3a3a3] select-none`}>
         <Icon paths={item.icon} />
         <span className={`flex-1 whitespace-nowrap ${hideCollapsed}`}>{item.label}</span>
-        {item.note && (
-          <span
-            className={`rounded-full bg-[#f0f0f0] px-2 py-[3px] text-[11px] font-semibold tracking-[0.2px] whitespace-nowrap text-[#6a6a6a] ${hideCollapsed}`}
-          >
-            {item.note}
-          </span>
-        )}
+        {item.note && <span className={`${NOTE} bg-[#f0f0f0] ${hideCollapsed}`}>{item.note}</span>}
       </div>
     )
   }
@@ -366,6 +373,8 @@ function NavRow({
       {badgeValue !== undefined && badgeValue > 0 && (
         <span className={`text-[12px] font-medium text-[#6a6a6a] ${hideCollapsed}`}>{formatCount(badgeValue)}</span>
       )}
+      {/* Sulla voce attiva, che è già grigia, la pillola diventa bianca */}
+      {item.note && <span className={`${NOTE} ${isActive ? "bg-white" : "bg-[#f0f0f0]"} ${hideCollapsed}`}>{item.note}</span>}
     </Link>
   )
 }
