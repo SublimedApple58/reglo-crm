@@ -1,8 +1,28 @@
 "use client"
 
-import { Suspense, useState } from "react"
+import { Suspense, useEffect, useState } from "react"
 import { signIn } from "next-auth/react"
 import { useRouter, useSearchParams } from "next/navigation"
+
+// Misure del design (accesso.dc.html) × 0,75, per stare alla scala del CRM.
+// Testi mai sotto 10,5px. Colori, forme e disposizione sono quelli del design.
+const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+const INPUT =
+  "h-8.25 w-full rounded-[10.5px] bg-white px-3 text-[11.25px] font-normal text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] outline-none transition-shadow duration-150 placeholder:text-[#9a9a9a] hover:shadow-[inset_0_0_0_1px_#b5b5b5] focus:shadow-[inset_0_0_0_1.5px_#111111]"
+
+function LoadingDots() {
+  return (
+    <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center gap-0.75">
+      {[0, 150, 300].map((delay) => (
+        <span
+          key={delay}
+          className="h-[4.5px] w-[4.5px] animate-pulse rounded-full bg-current"
+          style={{ animationDelay: `${delay}ms`, animationDuration: "900ms" }}
+        />
+      ))}
+    </span>
+  )
+}
 
 function SignInForm() {
   const router = useRouter()
@@ -11,6 +31,7 @@ function SignInForm() {
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
   const [loading, setLoading] = useState(false)
+  const [googleLoading, setGoogleLoading] = useState(false)
 
   const urlError = searchParams.get("error")
 
@@ -35,83 +56,91 @@ function SignInForm() {
   }
 
   function handleGoogleSignIn() {
+    setGoogleLoading(true)
     signIn("google", { callbackUrl: "/pipeline" })
   }
 
-  return (
-    <div className="rounded-[20px] border border-border-1 bg-surface p-7 shadow-[var(--shadow)]">
-      <h1 className="mb-1 text-[18px] font-semibold text-ink-900">Accedi</h1>
-      <p className="mb-6 text-[13px] text-ink-500">Inserisci le tue credenziali per continuare</p>
+  // Tornando indietro da Google il browser può ripristinare la pagina com'era:
+  // il pulsante deve tornare cliccabile.
+  useEffect(() => {
+    function onPageShow(e: PageTransitionEvent) {
+      if (e.persisted) setGoogleLoading(false)
+    }
+    window.addEventListener("pageshow", onPageShow)
+    return () => window.removeEventListener("pageshow", onPageShow)
+  }, [])
 
+  return (
+    <div className="mt-6 w-full">
       {(error || urlError) && (
-        <p className="mb-4 rounded-[10px] bg-red-50 px-3 py-2 text-[12.5px] font-medium text-red-600">
+        <p
+          role="alert"
+          className="mb-3 rounded-[10.5px] bg-[#fde8e8] px-3 py-2 text-[11.25px] font-medium text-[#c11a1a] duration-150 animate-in fade-in"
+        >
           {error || "Account Google non autorizzato. Contatta l'admin."}
         </p>
       )}
 
       {/* Google SSO */}
       <button
+        type="button"
         onClick={handleGoogleSignIn}
-        className="flex h-[38px] w-full items-center justify-center gap-2.5 rounded-[999px] border border-border-1 bg-white text-[13px] font-semibold text-ink-700 transition-colors hover:bg-surface-2"
+        disabled={googleLoading}
+        aria-busy={googleLoading}
+        className={`relative flex h-9 w-full cursor-pointer items-center justify-center rounded-full bg-white text-[11.25px] font-semibold text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] transition-colors duration-150 enabled:hover:bg-[#f7f7f7] enabled:active:bg-[#ebebeb] disabled:cursor-default ${FOCUS}`}
       >
-        <svg className="h-[18px] w-[18px]" viewBox="0 0 24 24">
-          <path
-            d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"
-            fill="#4285F4"
-          />
-          <path
-            d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-            fill="#34A853"
-          />
-          <path
-            d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"
-            fill="#FBBC05"
-          />
-          <path
-            d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"
-            fill="#EA4335"
-          />
-        </svg>
-        Accedi con Google
+        {googleLoading && <LoadingDots />}
+        <span className={`flex items-center gap-[7.5px] ${googleLoading ? "opacity-0" : ""}`}>
+          <svg className="h-[13.5px] w-[13.5px] overflow-visible" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.7z" />
+            <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.1 0-5.8-2.1-6.7-5H1.3v3.1A12 12 0 0 0 12 24z" />
+            <path fill="#FBBC05" d="M5.3 14.3a7.2 7.2 0 0 1 0-4.6V6.6h-4a12 12 0 0 0 0 10.8z" />
+            <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c.9-2.9 3.6-4.9 6.7-4.9z" />
+          </svg>
+          Accedi con Google
+        </span>
       </button>
 
       {/* Separator */}
-      <div className="my-5 flex items-center gap-3">
-        <div className="h-px flex-1 bg-border-1" />
-        <span className="text-[11.5px] font-medium text-ink-400">oppure</span>
-        <div className="h-px flex-1 bg-border-1" />
+      <div className="my-4.5 flex items-center gap-2.25">
+        <span className="h-px flex-1 bg-[#efefef]" />
+        <span className="text-[10.5px] text-[#6a6a6a]">oppure</span>
+        <span className="h-px flex-1 bg-[#efefef]" />
       </div>
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <div>
-          <label className="mb-1.5 block text-[12.5px] font-medium text-ink-700">Email</label>
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+        <label className="flex flex-col gap-1.5 text-[10.5px] font-semibold text-[#222222]">
+          Email
           <input
             type="email"
+            autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="nome@reglo.it"
-            className="h-[38px] w-full rounded-[10px] border border-border-1 bg-surface px-3 text-[13px] text-ink-900 outline-none placeholder:text-ink-400 focus:border-brand focus:ring-2 focus:ring-brand/20"
+            className={INPUT}
             required
           />
-        </div>
-        <div>
-          <label className="mb-1.5 block text-[12.5px] font-medium text-ink-700">Password</label>
+        </label>
+        <label className="flex flex-col gap-1.5 text-[10.5px] font-semibold text-[#222222]">
+          Password
           <input
             type="password"
+            autoComplete="current-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
-            className="h-[38px] w-full rounded-[10px] border border-border-1 bg-surface px-3 text-[13px] text-ink-900 outline-none placeholder:text-ink-400 focus:border-brand focus:ring-2 focus:ring-brand/20"
+            className={INPUT}
             required
           />
-        </div>
+        </label>
 
         <button
           type="submit"
           disabled={loading}
-          className="mt-1 h-[38px] rounded-[999px] bg-brand text-[13px] font-semibold text-white transition-colors hover:bg-brand/90 disabled:opacity-50"
+          aria-busy={loading}
+          className={`relative mt-1.5 h-9 cursor-pointer rounded-full bg-[#111111] text-[11.25px] font-semibold text-white transition-colors duration-150 enabled:hover:bg-[#2b2b2b] enabled:active:bg-[#444444] disabled:cursor-default disabled:bg-[#6a6a6a] ${FOCUS}`}
         >
-          {loading ? "Accesso in corso…" : "Accedi"}
+          {loading && <LoadingDots />}
+          <span className={loading ? "opacity-0" : ""}>Accedi</span>
         </button>
       </form>
     </div>
@@ -120,24 +149,20 @@ function SignInForm() {
 
 export default function SignInPage() {
   return (
-    <div className="w-full max-w-[400px] px-6">
-      <div className="mb-8 text-center">
-        <div className="mb-2 flex items-center justify-center gap-1">
-          <img src="/reglo-logo.png" alt="Reglo" className="h-9 w-9 rounded-[10px]" />
-          <span className="text-[22px] font-bold tracking-tight text-ink-900">
-            reglo<span className="text-brand">.</span>
-          </span>
+    <div className="flex w-full flex-col items-center px-3 py-6 leading-[normal]">
+      <div className="flex w-full max-w-[285px] flex-col items-center">
+        <div className="flex h-12 w-12 items-center justify-center rounded-[12px] bg-[#111111]">
+          <img src="/reglo-logo.png" alt="Reglo" className="h-[30px] w-[30px] object-contain invert" />
         </div>
-        <p className="text-[13px] font-medium text-ink-500">CRM Sales</p>
+        <h1 className="mt-3.75 text-center text-[21px] font-bold tracking-[-0.225px] text-[#111111]">Accedi al CRM Sales</h1>
+        <p className="mt-[4.5px] text-center text-[11.25px] text-[#6a6a6a]">Usa il tuo account Reglo</p>
+
+        <Suspense>
+          <SignInForm />
+        </Suspense>
       </div>
 
-      <Suspense>
-        <SignInForm />
-      </Suspense>
-
-      <p className="mt-6 text-center text-[11.5px] text-ink-400">
-        © 2026 Reglo · Tutti i diritti riservati
-      </p>
+      <p className="mt-9 text-[10.5px] text-[#6a6a6a]">© 2026 Reglo</p>
     </div>
   )
 }
