@@ -756,10 +756,8 @@ function CoverImageBtn({ coverImage, onChange }: { coverImage: string | null; on
 const CRM_PAGES = [
   { label: "Pipeline", href: "/pipeline", icon: Kanban },
   { label: "Mappa territorio", href: "/pipeline/mappa", icon: Building },
-  { label: "Commissioni", href: "/commissioni", icon: DollarSign },
+  { label: "Metriche", href: "/commissioni", icon: DollarSign },
   { label: "Risorse", href: "/risorse", icon: BookOpen },
-  { label: "Bacheca news", href: "/bacheca", icon: FileText },
-  { label: "Gestione Sales", href: "/admin/gestione-sales", icon: Users },
 ]
 
 function InternalLinkDialog({

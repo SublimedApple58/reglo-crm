@@ -1,31 +1,13 @@
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
-import { getCommissions, getCommissionLines } from "@/lib/actions/data"
-import { getUser } from "@/lib/actions/users"
-import { CommissioniClient } from "@/components/pages/commissioni-client"
+import { MetricheClient } from "@/components/pages/metriche-client"
 
-export default async function CommissioniPage() {
+// «Commissioni» è diventata «Metriche» (30/11/2026): finché i founder non definiscono i
+// numeri la pagina mostra solo un segnaposto sfocato. Nessun dato reale viene letto né
+// inviato al browser. La vecchia pagina è in components/pages/commissioni-client.tsx.
+export default async function MetrichePage() {
   const session = await auth()
   if (!session?.user) redirect("/sign-in")
 
-  const [commissions, user] = await Promise.all([
-    getCommissions(session.user.id),
-    getUser(session.user.id),
-  ])
-
-  const currentMonth = commissions[commissions.length - 1]
-
-  let lines: Awaited<ReturnType<typeof getCommissionLines>> = []
-  if (currentMonth) {
-    lines = await getCommissionLines(currentMonth.id)
-  }
-
-  return (
-    <CommissioniClient
-      commissions={commissions}
-      currentMonth={currentMonth ?? null}
-      lines={lines}
-      quota={user?.quota ?? 5750}
-    />
-  )
+  return <MetricheClient />
 }

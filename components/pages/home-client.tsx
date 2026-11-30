@@ -319,6 +319,8 @@ function padHull(hull: { lat: number; lng: number }[], pad: number) {
   })
 }
 
+const REMOVED_ROUTES = ["/bacheca", "/admin/gestione-news", "/admin/gestione-sales", "/admin/gestione-contratti"]
+
 type HomeCardData = { title: string; icon: string | null; link: string | null }
 type UpcomingEvent = { title: string; start: string; meetLink: string | null; location: string | null }
 
@@ -344,8 +346,12 @@ export function HomeClient({
   taskPhoneMap?: Record<string, { name: string; phone: string | null }>
 }) {
   const firstName = userName.split(" ")[0]
-  const shortcuts = homeCards && homeCards.length > 0
-    ? homeCards.map((c) => ({ label: c.title, emoji: c.icon ?? "📋", href: c.link ?? "#" }))
+  // Le card che puntano a sezioni tolte dal CRM non si mostrano (i dati restano nel DB).
+  const visibleCards = (homeCards ?? []).filter(
+    (c) => !REMOVED_ROUTES.some((r) => c.link === r || c.link?.startsWith(`${r}/`) || c.link?.startsWith(`${r}?`))
+  )
+  const shortcuts = visibleCards.length > 0
+    ? visibleCards.map((c) => ({ label: c.title, emoji: c.icon ?? "📋", href: c.link ?? "#" }))
     : DEFAULT_SHORTCUTS
 
   const territoryHulls = useMemo(() => {

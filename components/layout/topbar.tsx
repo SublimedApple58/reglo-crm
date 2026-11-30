@@ -9,20 +9,17 @@ import { STAGES } from "@/lib/constants"
 
 const BREADCRUMB_MAP: Record<string, { label: string; href?: string }[]> = {
   "/": [{ label: "Home" }],
-  "/bacheca": [{ label: "Bacheca news" }],
   "/pipeline": [{ label: "Vendite", href: "/pipeline" }, { label: "Pipeline" }],
   "/pipeline/mappa": [
     { label: "Vendite", href: "/pipeline" },
     { label: "Pipeline", href: "/pipeline" },
     { label: "Mappa territorio" },
   ],
-  "/commissioni": [{ label: "Vendite", href: "/pipeline" }, { label: "Commissioni" }],
+  "/commissioni": [{ label: "Vendite", href: "/pipeline" }, { label: "Metriche" }],
   "/risorse": [{ label: "Vendite", href: "/pipeline" }, { label: "Risorse" }],
   "/profilo": [{ label: "Profilo" }],
-  "/admin/gestione-sales": [{ label: "Admin" }, { label: "Gestione Sales" }],
   "/admin/assegnazioni": [{ label: "Admin" }, { label: "Assegnazioni" }],
   "/admin/gestione-risorse": [{ label: "Admin" }, { label: "Gestione Risorse" }],
-  "/admin/gestione-news": [{ label: "Admin" }, { label: "Gestione News" }],
 }
 
 type ActivityResult = {
@@ -475,7 +472,7 @@ function CommandPalette({ onClose }: { onClose: () => void }) {
                 <button
                   key={u.id}
                   onClick={() => {
-                    router.push("/admin/gestione-sales")
+                    router.push(`/admin/assegnazioni/${u.id}`)
                     onClose()
                   }}
                   className="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-2"

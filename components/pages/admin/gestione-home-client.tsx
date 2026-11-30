@@ -131,9 +131,8 @@ export function GestioneHomeClient({ cards: initial, resources = [] }: { cards: 
 const LINK_PAGES = [
   { value: "/pipeline", label: "Pipeline" },
   { value: "/pipeline/mappa", label: "Mappa territorio" },
-  { value: "/bacheca", label: "Bacheca news" },
   { value: "/risorse", label: "Risorse" },
-  { value: "/commissioni", label: "Commissioni" },
+  { value: "/commissioni", label: "Metriche" },
   { value: "/calendario", label: "Calendario" },
   { value: "/attivita", label: "Attività" },
 ]

@@ -251,3 +251,30 @@
 .reglo-links a:not([href^="/"]):hover {
   color: #2563EB;
 }
+
+/* ── Metriche: velo «contenuto sensibile» ─────────────────────────────
+   Animazioni volutamente NON legate a prefers-reduced-motion. */
+.metriche-veil {
+  filter: blur(22px) saturate(0);
+  transform: scale(1.04);
+  animation: metriche-veil-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.metriche-bar {
+  transform-origin: bottom;
+  animation: metriche-bar-breathe 2600ms ease-in-out infinite alternate;
+}
+.metriche-note {
+  animation: metriche-note-in 380ms cubic-bezier(0.22, 1, 0.36, 1) 120ms both;
+}
+@keyframes metriche-veil-in {
+  from { opacity: 0; filter: blur(6px) saturate(0); }
+  to { opacity: 1; filter: blur(22px) saturate(0); }
+}
+@keyframes metriche-bar-breathe {
+  from { transform: scaleY(0.82); }
+  to { transform: scaleY(1.06); }
+}
+@keyframes metriche-note-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}

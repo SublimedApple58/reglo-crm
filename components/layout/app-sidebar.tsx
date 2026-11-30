@@ -6,34 +6,30 @@ import { usePathname } from "next/navigation"
 import { useSession, signOut } from "next-auth/react"
 import {
   Home,
-  Newspaper,
   Kanban,
   Map,
-  DollarSign,
+  BarChart3,
   BookOpen,
   Calendar,
   CheckSquare,
-  Users,
   ArrowLeftRight,
   FileEdit,
   User,
   MoreHorizontal,
   LogOut,
-  Megaphone,
   LayoutGrid,
-  FileSignature,
+  Menu,
+  X,
 } from "lucide-react"
 import { getPipelineCounts } from "@/lib/actions/autoscuole"
-import { getAdminStats, getUnreadNewsCount } from "@/lib/actions/data"
-import { getPendingContractRequestsCount } from "@/lib/actions/contracts"
+import { getAdminStats } from "@/lib/actions/data"
 import { getGoogleTasks } from "@/lib/actions/calendar"
 
 const navItems = [
   { label: "Home", href: "/", icon: Home },
-  { label: "Bacheca news", href: "/bacheca", icon: Newspaper, badgeKey: "unreadNews" as const },
   { label: "Pipeline", href: "/pipeline", icon: Kanban, badgeKey: "pipeline" as const },
   { label: "Mappa territorio", href: "/pipeline/mappa", icon: Map },
-  { label: "Commissioni", href: "/commissioni", icon: DollarSign },
+  { label: "Metriche", href: "/commissioni", icon: BarChart3 },
   { label: "Risorse", href: "/risorse", icon: BookOpen },
   { label: "Calendario", href: "/calendario", icon: Calendar },
   { label: "Attività", href: "/attivita", icon: CheckSquare, badgeKey: "pendingTasks" as const },
@@ -41,19 +37,14 @@ const navItems = [
 ]
 
 const adminItems = [
-  { label: "Gestione sales", href: "/admin/gestione-sales", icon: Users },
   { label: "Assegnazioni", href: "/admin/assegnazioni", icon: ArrowLeftRight, badgeKey: "unassigned" as const },
   { label: "Gestione risorse", href: "/admin/gestione-risorse", icon: FileEdit },
-  { label: "Gestione news", href: "/admin/gestione-news", icon: Megaphone },
   { label: "Gestione home", href: "/admin/gestione-home", icon: LayoutGrid },
-  { label: "Contratti", href: "/admin/gestione-contratti", icon: FileSignature, badgeKey: "pendingContracts" as const },
 ]
 
 type BadgeCounts = {
   pipeline: number
   unassigned: number
-  unreadNews: number
-  pendingContracts: number
   pendingTasks: number
 }
 
@@ -61,7 +52,8 @@ export function AppSidebar() {
   const pathname = usePathname()
   const { data: session } = useSession()
   const [userMenuOpen, setUserMenuOpen] = useState(false)
-  const [badges, setBadges] = useState<BadgeCounts>({ pipeline: 0, unassigned: 0, unreadNews: 0, pendingContracts: 0, pendingTasks: 0 })
+  const [badges, setBadges] = useState<BadgeCounts>({ pipeline: 0, unassigned: 0, pendingTasks: 0 })
+  const [mobileOpen, setMobileOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
   const role = (session?.user as Record<string, unknown>)?.role as string | undefined
@@ -74,10 +66,10 @@ export function AppSidebar() {
   useEffect(() => {
     async function loadBadges() {
       try {
-        const [counts, stats, unread, pendingContracts, tasks] = await Promise.all([getPipelineCounts(), getAdminStats(), getUnreadNewsCount(), getPendingContractRequestsCount(), getGoogleTasks()])
+        const [counts, stats, tasks] = await Promise.all([getPipelineCounts(), getAdminStats(), getGoogleTasks()])
         const total = counts.reduce((sum, c) => sum + c.count, 0)
         const pendingTasks = tasks.filter((t) => t.status === "needsAction").length
-        setBadges({ pipeline: total, unassigned: stats.unassigned, unreadNews: unread, pendingContracts, pendingTasks })
+        setBadges({ pipeline: total, unassigned: stats.unassigned, pendingTasks })
       } catch {
         // ignore
       }
@@ -102,13 +94,40 @@ export function AppSidebar() {
     return pathname.startsWith(href)
   }
 
-  function getBadgeValue(key: "pipeline" | "unassigned" | "unreadNews" | "pendingContracts" | "pendingTasks") {
+  function getBadgeValue(key: keyof BadgeCounts) {
     return badges[key] || 0
   }
 
   return (
     <>
-      <aside className="flex w-[248px] shrink-0 flex-col border-r border-border-1 bg-bg">
+      {/* Barra mobile: sotto md la sidebar diventa un cassetto */}
+      <div className="fixed inset-x-0 top-0 z-30 flex h-12 items-center gap-2 border-b border-border-1 bg-bg px-2 md:hidden">
+        <button
+          type="button"
+          aria-label="Apri il menu"
+          onClick={() => setMobileOpen(true)}
+          className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] text-ink-900 transition-colors duration-150 hover:bg-surface-2"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+        <span className="text-[15px] font-semibold tracking-tight text-ink-900">REGLO</span>
+      </div>
+      <div
+        aria-hidden
+        onClick={() => setMobileOpen(false)}
+        className={`fixed inset-0 z-40 bg-black/30 transition-opacity duration-200 md:hidden ${mobileOpen ? "opacity-100" : "pointer-events-none opacity-0"}`}
+      />
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-[248px] shrink-0 flex-col border-r border-border-1 bg-bg transition-transform duration-200 ease-out md:static md:z-auto md:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
+      >
+        <button
+          type="button"
+          aria-label="Chiudi il menu"
+          onClick={() => setMobileOpen(false)}
+          className="absolute top-3 right-2 flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] text-ink-900 transition-colors duration-150 hover:bg-surface-2 md:hidden"
+        >
+          <X className="h-5 w-5" />
+        </button>
         {/* Brand */}
         <div className="flex items-center gap-2 px-4 pt-5 pb-4">
           <img src="/reglo-logo.png" alt="Reglo" className="h-8 w-8 rounded-[8px]" />
@@ -128,6 +147,7 @@ export function AppSidebar() {
             <NavRow
               key={item.href}
               item={item}
+              onNavigate={() => setMobileOpen(false)}
               isActive={isActive(item.href)}
               badgeValue={"badgeKey" in item && item.badgeKey ? getBadgeValue(item.badgeKey) : undefined}
               badgeDot={false}
@@ -144,6 +164,7 @@ export function AppSidebar() {
                 <NavRow
                   key={item.href}
                   item={item}
+                  onNavigate={() => setMobileOpen(false)}
                   isActive={isActive(item.href)}
                   badgeValue={item.badgeKey ? getBadgeValue(item.badgeKey) : undefined}
                 />
@@ -204,6 +225,7 @@ function NavRow({
   isActive,
   badgeValue,
   badgeDot,
+  onNavigate,
 }: {
   item: {
     label: string
@@ -214,6 +236,7 @@ function NavRow({
   isActive: boolean
   badgeValue?: number
   badgeDot?: boolean
+  onNavigate?: () => void
 }) {
   const Icon = item.icon
   const depth = item.depth ?? 0
@@ -222,6 +245,7 @@ function NavRow({
   return (
     <Link
       href={item.href}
+      onClick={onNavigate}
       className="flex items-center gap-2 rounded-[999px] py-[7px] pr-[10px] text-[13px] font-medium transition-colors"
       style={{
         paddingLeft,
