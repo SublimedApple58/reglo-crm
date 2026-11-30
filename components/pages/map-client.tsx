@@ -9,9 +9,7 @@ import {
   APIProvider,
   Map,
   AdvancedMarker,
-  InfoWindow,
   Polygon,
-  useAdvancedMarkerRef,
   useMap,
 } from "@vis.gl/react-google-maps"
 import { STAGES, REGIONI_PROVINCE } from "@/lib/constants"
@@ -41,7 +39,40 @@ const GOOGLE_MAPS_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ""
 // fallback ufficiale Google che abilita gli Advanced Markers senza registrazione.
 const GOOGLE_MAPS_MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID ?? "DEMO_MAP_ID"
 
-// ── Individual marker with hover InfoWindow ──────────────────────────
+// ── Contorno della mappa (barra, pannelli, pulsanti) ────────────────
+// Superfici flottanti del design: bianco, bordo interno #dddddd, nessuna ombra.
+const RING = "shadow-[inset_0_0_0_1px_#dddddd]"
+const BAR_BUTTON =
+  "relative flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-white px-[18px] text-[14px] font-semibold text-ink-900 transition-[background-color,box-shadow] duration-150 hover:bg-surface-2 active:bg-[#ebebeb] aria-expanded:shadow-[inset_0_0_0_1.5px_#111111] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111] max-sm:w-11 max-sm:justify-center max-sm:px-0"
+const ROUND_BUTTON = `flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white text-ink-900 transition-[background-color,box-shadow] duration-150 hover:bg-surface-2 active:bg-[#ebebeb] aria-expanded:shadow-[inset_0_0_0_1.5px_#111111] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111] ${RING}`
+const POPOVER = `rounded-[28px] bg-white ${RING} animate-in fade-in zoom-in-95 duration-150`
+const POPOVER_TITLE = "text-[12px] font-semibold tracking-[0.4px] text-ink-500 uppercase"
+const SELECT = `h-11 w-full cursor-pointer appearance-none rounded-[14px] bg-white pr-9 pl-3.5 text-[14px] font-medium text-ink-900 transition-[background-color,box-shadow] duration-150 hover:bg-surface-2 active:bg-[#ebebeb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]`
+
+function Icon({ children, size = 18, strokeWidth = 1.9 }: { children: React.ReactNode; size?: number; strokeWidth?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      {children}
+    </svg>
+  )
+}
+
+function displayName(name: string) {
+  return name.replace("Autoscuola ", "")
+}
+
+// ── Individual marker with hover card ──────────────────────────
 function AutoscuolaMarker({
   a,
   isHovered,
@@ -56,12 +87,9 @@ function AutoscuolaMarker({
   isAdmin: boolean
 }) {
   const router = useRouter()
-  const [markerRef, marker] = useAdvancedMarkerRef()
-
   return (
     <>
       <AdvancedMarker
-        ref={markerRef}
         position={{ lat: a.lat!, lng: a.lng! }}
         onClick={() => router.push(`/autoscuola/${a.id}`)}
         onMouseEnter={() => onHover(a.id)}
@@ -83,45 +111,24 @@ function AutoscuolaMarker({
             transition: "transform 150ms ease, box-shadow 150ms ease",
           }}
         />
+        {isHovered && (
+          <div
+            className={`pointer-events-none absolute bottom-[calc(100%+12px)] left-1/2 flex w-max max-w-[280px] -translate-x-1/2 gap-3 rounded-[20px] bg-white px-4 py-3.5 text-left font-sans animate-in fade-in zoom-in-95 duration-150 ${RING}`}
+          >
+            <span aria-hidden="true" className="mt-[7px] h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: a.stageColor }} />
+            <span className="flex min-w-0 flex-col gap-[3px]">
+              <span className="text-[15px] font-semibold text-[#111111]">{a.name.replace("Autoscuola ", "")}</span>
+              <span className="text-[13px] leading-[1.4] text-ink-500">
+                {a.stageLabel} · {a.town}, {formatProvince(a.province)}
+              </span>
+              {isAdmin && a.salesName && (
+                <span className="text-[13px] leading-[1.4] text-ink-500">Assegnata a {a.salesName}</span>
+              )}
+            </span>
+          </div>
+        )}
       </AdvancedMarker>
 
-      {isHovered && marker && (
-        <InfoWindow
-          anchor={marker}
-          shouldFocus={false}
-          headerContent={null}
-          pixelOffset={[0, -2]}
-          onCloseClick={onLeave}
-        >
-          <div style={{ padding: 4, minWidth: 120 }}>
-            <p
-              style={{
-                fontSize: "12.5px",
-                fontWeight: 600,
-                color: "#222222",
-                margin: 0,
-              }}
-            >
-              {a.name.replace("Autoscuola ", "")}
-            </p>
-            <p
-              style={{
-                fontSize: "11px",
-                color: "#929292",
-                margin: "2px 0 6px",
-              }}
-            >
-              {a.town}, {formatProvince(a.province)}
-            </p>
-            <StageChip stageId={a.stageId} size="sm" />
-            {isAdmin && a.salesName && (
-              <p style={{ fontSize: "10.5px", color: "#929292", marginTop: 4 }}>
-                Assegnata a {a.salesName}
-              </p>
-            )}
-          </div>
-        </InfoWindow>
-      )}
     </>
   )
 }
@@ -363,39 +370,6 @@ function CssFallbackMap({
   )
 }
 
-// ── Contorno della mappa (barra, pannelli, pulsanti) ────────────────
-// Superfici flottanti del design: bianco, bordo interno #dddddd, nessuna ombra.
-const RING = "shadow-[inset_0_0_0_1px_#dddddd]"
-const BAR_BUTTON =
-  "relative flex h-11 shrink-0 cursor-pointer items-center gap-2 rounded-full bg-white px-[18px] text-[14px] font-semibold text-ink-900 transition-[background-color,box-shadow] duration-150 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111] max-sm:w-11 max-sm:justify-center max-sm:px-0"
-const ROUND_BUTTON = `flex h-10 w-10 cursor-pointer items-center justify-center rounded-full bg-white text-ink-900 transition-colors duration-150 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111] ${RING}`
-const POPOVER = `rounded-[28px] bg-white ${RING} animate-in fade-in zoom-in-95 duration-150`
-const POPOVER_TITLE = "text-[12px] font-semibold tracking-[0.4px] text-ink-500 uppercase"
-const SELECT = `h-11 w-full cursor-pointer appearance-none rounded-[14px] bg-white pr-9 pl-3.5 text-[14px] font-medium text-ink-900 outline-none transition-shadow duration-150 focus-visible:shadow-[inset_0_0_0_1.5px_#111111] ${RING}`
-
-function Icon({ children, size = 18, strokeWidth = 1.9 }: { children: React.ReactNode; size?: number; strokeWidth?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={strokeWidth}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      {children}
-    </svg>
-  )
-}
-
-function displayName(name: string) {
-  return name.replace("Autoscuola ", "")
-}
-
 // Reverse lookup: province code → region name
 const PROVINCE_TO_REGIONE: Record<string, string> = {}
 for (const [regione, provs] of Object.entries(REGIONI_PROVINCE)) {
@@ -461,7 +435,11 @@ function SelectField({
   return (
     <label className={`relative block ${className}`}>
       <span className="sr-only">{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className={SELECT}>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={`${SELECT} ${value ? "shadow-[inset_0_0_0_1.5px_#111111]" : RING}`}
+      >
         {children}
       </select>
       <span className="pointer-events-none absolute top-3.5 right-3.5 text-ink-500">
@@ -540,10 +518,7 @@ export function MapClient({ autoscuole, isAdmin = false, salesTerritories = [] }
 
   const filterCount = (selectedRegione ? 1 : 0) + (selectedProvince ? 1 : 0) + (selectedStage ? 1 : 0)
   const hasFilters = filterCount > 0
-  const isUnfiltered = !hasFilters && !search
-  const countLabel = isUnfiltered
-    ? `${autoscuole.length.toLocaleString("it-IT")} autoscuole`
-    : `${filtered.length.toLocaleString("it-IT")} ${filtered.length === 1 ? "risultato" : "risultati"}`
+  const resultsLabel = filtered.length === 1 ? "1 risultato" : `${filtered.length.toLocaleString("it-IT")} risultati`
 
   // Territory polygons — based on where autoscuole are, using real region boundaries
   const territoryPolygons = useMemo(() => {
@@ -658,7 +633,7 @@ export function MapClient({ autoscuole, isAdmin = false, salesTerritories = [] }
       <div className="absolute bottom-6 left-1/2 z-20 w-max max-w-[calc(100%-32px)] -translate-x-1/2">
         <div ref={barRef} className={`relative flex items-center gap-1.5 rounded-full bg-white p-1.5 whitespace-nowrap ${RING}`}>
           <label
-            className={`flex h-11 w-[280px] min-w-0 items-center gap-2 rounded-full bg-white px-4 text-ink-500 transition-shadow duration-150 focus-within:shadow-[inset_0_0_0_1.5px_#111111] max-sm:w-auto max-sm:flex-1 ${RING}`}
+            className={`flex h-11 w-[280px] min-w-0 items-center gap-2 rounded-full bg-white px-4 text-ink-500 max-sm:w-auto max-sm:flex-1 ${RING}`}
           >
             <Icon>
               <path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" />
@@ -674,7 +649,7 @@ export function MapClient({ autoscuole, isAdmin = false, salesTerritories = [] }
               onFocus={() => setPanel("results")}
               placeholder="Cerca autoscuola o città"
               aria-label="Cerca autoscuola o città"
-              className="min-w-0 flex-1 border-0 bg-transparent text-[14px] text-ink-900 outline-none placeholder:text-ink-500 [&::-webkit-search-cancel-button]:appearance-none"
+              className="min-w-0 flex-1 border-0 bg-transparent text-[14px] text-ink-900 outline-none placeholder:text-ink-500 [&::-webkit-search-cancel-button]:cursor-pointer [&::-webkit-search-cancel-button]:brightness-[0.15] [&::-webkit-search-cancel-button]:grayscale"
             />
           </label>
 
@@ -697,45 +672,54 @@ export function MapClient({ autoscuole, isAdmin = false, salesTerritories = [] }
 
           <button
             type="button"
-            onClick={() => setShowTerritories((v) => !v)}
-            aria-pressed={showTerritories}
-            className={`${BAR_BUTTON} ${showTerritories ? "shadow-[inset_0_0_0_1.5px_#111111]" : RING}`}
+            role="switch"
+            aria-checked={showTerritories}
+            aria-label="Territori"
+            onClick={() => {
+              setShowTerritories((v) => !v)
+              setPanel(null)
+            }}
+            className={`flex h-11 shrink-0 cursor-pointer items-center gap-2.5 rounded-full bg-white pr-3 pl-[18px] text-[14px] font-semibold text-ink-900 transition-colors duration-150 hover:bg-surface-2 active:bg-[#ebebeb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111] max-sm:pl-3 ${RING}`}
           >
-            <Icon>
-              <path d="M3 7l6 -3l6 3l6 -3v13l-6 3l-6 -3l-6 3v-13" />
-              <path d="M9 4v13" />
-              <path d="M15 7v13" />
-            </Icon>
-            <span className="max-sm:sr-only">Territori</span>
+            <span className="max-sm:hidden">Territori</span>
+            <span
+              aria-hidden="true"
+              className="flex h-6 w-[38px] rounded-full p-[3px] transition-colors duration-200"
+              style={{ backgroundColor: showTerritories ? "#111111" : "#d4d4d4" }}
+            >
+              <span
+                className="h-[18px] w-[18px] rounded-full bg-white transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]"
+                style={{ transform: showTerritories ? "translateX(14px)" : "translateX(0)" }}
+              />
+            </span>
           </button>
 
           {/* Elenco autoscuole: si apre dalla ricerca */}
-          {panel === "results" && (
+          {panel === "results" && search.trim() !== "" && (
             <div
-              className={`absolute bottom-[calc(100%+12px)] left-0 flex max-h-[min(440px,calc(100dvh-220px))] w-[360px] max-w-full origin-bottom-left flex-col p-2 ${POPOVER}`}
+              className={`absolute bottom-[calc(100%+12px)] left-0 z-30 flex max-h-[min(440px,calc(100dvh-220px))] w-[420px] max-w-full origin-bottom-left flex-col overflow-hidden whitespace-normal ${POPOVER}`}
             >
-              <div className={`px-3 pt-3 pb-2 ${POPOVER_TITLE}`}>{countLabel}</div>
-              <div className="min-h-0 flex-1 overflow-y-auto whitespace-normal">
+              <div className="px-5 pt-[18px] pb-2 text-[13px] text-ink-500">{resultsLabel}</div>
+              <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
                 {filtered.slice(0, 40).map((a) => (
                   <Link
                     key={a.id}
                     href={`/autoscuola/${a.id}`}
-                    className="flex items-start gap-3 rounded-[16px] px-3 py-2.5 text-ink-900 transition-colors duration-150 hover:bg-surface-2 focus-visible:bg-surface-2 focus-visible:outline-none"
+                    className="flex gap-3 rounded-[16px] p-3 transition-colors duration-[120ms] hover:bg-[#f0f0f0] focus-visible:bg-[#f0f0f0] focus-visible:outline-none active:bg-[#e6e6e6]"
                     onMouseEnter={() => setHoveredId(a.id)}
                     onMouseLeave={() => setHoveredId(null)}
                   >
-                    <span aria-hidden="true" className="mt-[6px] h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: a.stageColor }} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14px] font-semibold">{displayName(a.name)}</span>
-                      <span className="block truncate text-[13px] text-ink-500">
-                        {a.town}, {formatProvince(a.province)}
+                    <span aria-hidden="true" className="mt-[7px] h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: a.stageColor }} />
+                    <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+                      <span className="text-[15px] font-semibold text-[#111111]">{displayName(a.name)}</span>
+                      <span className="text-[13px] leading-[1.4] text-ink-500">
+                        {a.stageLabel} · {a.town} ({a.province.toUpperCase()})
                         {isAdmin && a.salesName && <> · {a.salesName}</>}
                       </span>
                     </span>
-                    <span className="shrink-0 pt-px text-[13px] text-ink-500">{a.stageLabel}</span>
                   </Link>
                 ))}
-                {filtered.length === 0 && <p className="px-3 py-4 text-[14px] text-ink-500">Nessuna autoscuola trovata.</p>}
+                {filtered.length === 0 && <p className="m-0 p-3 text-[14px] text-ink-500">Nessuna autoscuola trovata.</p>}
               </div>
             </div>
           )}
@@ -751,7 +735,7 @@ export function MapClient({ autoscuole, isAdmin = false, salesTerritories = [] }
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="cursor-pointer text-[13px] font-medium text-ink-900 underline underline-offset-2 transition-colors duration-150 hover:text-ink-500"
+                    className="cursor-pointer text-[13px] font-medium text-ink-900 underline underline-offset-2 transition-colors duration-150 hover:text-ink-500 active:text-ink-400"
                   >
                     Azzera
                   </button>
@@ -809,13 +793,13 @@ export function MapClient({ autoscuole, isAdmin = false, salesTerritories = [] }
       <div className="absolute top-5 right-5 z-20 flex flex-col gap-2">
         {hasGoogleMaps && (
           <>
-            <button type="button" aria-label="Ingrandisci" onClick={() => map?.setZoom((map.getZoom() ?? 8) + 1)} className={ROUND_BUTTON}>
+            <button type="button" aria-label="Ingrandisci" onClick={() => { setPanel(null); map?.setZoom((map.getZoom() ?? 8) + 1) }} className={ROUND_BUTTON}>
               <Icon strokeWidth={2}>
                 <path d="M12 5v14" />
                 <path d="M5 12h14" />
               </Icon>
             </button>
-            <button type="button" aria-label="Riduci" onClick={() => map?.setZoom((map.getZoom() ?? 8) - 1)} className={ROUND_BUTTON}>
+            <button type="button" aria-label="Riduci" onClick={() => { setPanel(null); map?.setZoom((map.getZoom() ?? 8) - 1) }} className={ROUND_BUTTON}>
               <Icon strokeWidth={2}>
                 <path d="M5 12h14" />
               </Icon>
@@ -838,11 +822,11 @@ export function MapClient({ autoscuole, isAdmin = false, salesTerritories = [] }
             </Icon>
           </button>
           {panel === "legend" && (
-            <div className={`absolute top-0 right-[calc(100%+12px)] w-[300px] max-w-[calc(100vw-92px)] origin-top-right p-5 ${POPOVER}`}>
+            <div className={`absolute top-0 right-[calc(100%+12px)] w-[360px] max-w-[calc(100vw-92px)] origin-top-right p-5 ${POPOVER}`}>
               <div className={POPOVER_TITLE}>Stati</div>
               <div className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2">
                 {STAGES.map((s) => (
-                  <span key={s.id} className="flex items-center gap-2 text-[13px] text-ink-900">
+                  <span key={s.id} className="flex items-center gap-2 text-[13px] text-ink-900 sm:whitespace-nowrap">
                     <span aria-hidden="true" className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
                     {s.label}
                   </span>
