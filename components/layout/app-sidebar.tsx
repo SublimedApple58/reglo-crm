@@ -20,7 +20,12 @@ const ROUND_BUTTON = `relative h-9 w-9 shrink-0 cursor-pointer items-center just
 const MENU_ITEM =
   "flex h-10 w-full cursor-pointer items-center gap-3 rounded-[12px] px-3 text-left text-[14px] font-medium transition-colors duration-150 focus-visible:bg-[#f0f0f0] focus-visible:outline-none active:bg-[#ebebeb]"
 
-const NOTE = "rounded-full px-2 py-[3px] text-[11px] font-semibold tracking-[0.2px] whitespace-nowrap text-[#6a6a6a]"
+const NOTE = "rounded-full px-2 py-[3px] text-[11px] font-semibold tracking-[0.2px] whitespace-nowrap"
+// Colori chiesti da Gabriele: blu per SOON, lime per NEW
+const NOTE_COLORS = {
+  SOON: "bg-[#dbeafe] text-[#1e40af]",
+  NEW: "bg-[#d9f99d] text-[#3f6212]",
+}
 
 function Icon({ paths, size = 20 }: { paths: string[]; size?: number }) {
   return (
@@ -99,13 +104,13 @@ type NavItem = {
   badgeKey?: keyof BadgeCounts
   /** Voce visibile ma non cliccabile, senza pagina collegata. */
   disabled?: boolean
-  note?: string
+  note?: keyof typeof NOTE_COLORS
 }
 
 const navItems: NavItem[] = [
   { label: "Pipeline", href: "/pipeline", icon: ICONS.pipeline, badgeKey: "pipeline" },
   { label: "Mappa territorio", href: "/pipeline/mappa", icon: ICONS.mappa },
-  { label: "Metriche", href: "/commissioni", icon: ICONS.metriche, disabled: true, note: "Coming soon" },
+  { label: "Metriche", href: "/commissioni", icon: ICONS.metriche, disabled: true, note: "SOON" },
   { label: "Calendario", href: "/calendario", icon: ICONS.calendario },
   { label: "Attività", href: "/attivita", icon: ICONS.attivita, badgeKey: "pendingTasks" },
   { label: "Calcolatore", href: "/calcolatore", icon: ICONS.calcolatore, note: "NEW" },
@@ -354,7 +359,7 @@ function NavRow({
       <div title={`${item.label}, in arrivo`} aria-disabled="true" className={`${row} cursor-default font-medium text-[#a3a3a3] select-none`}>
         <Icon paths={item.icon} />
         <span className={`flex-1 whitespace-nowrap ${hideCollapsed}`}>{item.label}</span>
-        {item.note && <span className={`${NOTE} bg-[#f0f0f0] ${hideCollapsed}`}>{item.note}</span>}
+        {item.note && <span className={`${NOTE} ${NOTE_COLORS[item.note]} ${hideCollapsed}`}>{item.note}</span>}
       </div>
     )
   }
@@ -373,8 +378,7 @@ function NavRow({
       {badgeValue !== undefined && badgeValue > 0 && (
         <span className={`text-[12px] font-medium text-[#6a6a6a] ${hideCollapsed}`}>{formatCount(badgeValue)}</span>
       )}
-      {/* Sulla voce attiva, che è già grigia, la pillola diventa bianca */}
-      {item.note && <span className={`${NOTE} ${isActive ? "bg-white" : "bg-[#f0f0f0]"} ${hideCollapsed}`}>{item.note}</span>}
+      {item.note && <span className={`${NOTE} ${NOTE_COLORS[item.note]} ${hideCollapsed}`}>{item.note}</span>}
     </Link>
   )
 }
