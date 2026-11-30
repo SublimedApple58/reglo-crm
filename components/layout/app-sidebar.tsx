@@ -96,7 +96,6 @@ const navItems: NavItem[] = [
   { label: "Metriche", href: "/commissioni", icon: ICONS.metriche, disabled: true, note: "Coming soon" },
   { label: "Calendario", href: "/calendario", icon: ICONS.calendario },
   { label: "Attività", href: "/attivita", icon: ICONS.attivita, badgeKey: "pendingTasks" },
-  { label: "Profilo", href: "/profilo", icon: ICONS.profilo },
 ]
 
 const adminItems: NavItem[] = [
