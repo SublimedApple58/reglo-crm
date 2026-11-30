@@ -79,7 +79,8 @@ There is no client-side data fetching library (no SWR/React Query). Mutations us
 - Sidebar: Pipeline, Mappa territorio, Metriche (disabled, "Coming soon"), Calendario, Attività, Profilo; Admin: Assegnazioni. It can be collapsed; the state lives in the `crm_sidebar` cookie, read server-side in `app/(dashboard)/layout.tsx`.
 - Removed from navigation but still in the code (routes redirect to `/pipeline`, tables and data untouched): Home, Bacheca/Gestione news, Gestione sales, Contratti, Commissioni/Metriche page, Risorse, Gestione risorse, Gestione home. To restore one: drop its redirect in `next.config.ts` and re-add the sidebar item.
 - The «Contratto» tab in the autoscuola page is hidden behind `CONTRATTO_TAB_ENABLED` in `components/pages/autoscuola-client.tsx`.
-- Mappa territorio (`components/pages/map-client.tsx`): full-bleed Google Map (Map ID + AdvancedMarker + supercluster, unchanged) with floating chrome on top — bottom bar (search with results list, Filtri, Territori toggle), zoom and legend buttons top-right.
+- Mappa territorio (`components/pages/map-client.tsx`): full-bleed Google Map (Map ID + AdvancedMarker + supercluster, unchanged) with floating chrome on top — bottom bar (search with results list, Filtri, Territori toggle), zoom and legend buttons top-right. Filters use the in-file `FilterMenu` (no native selects); the marker hover card replaces Google's InfoWindow and flips/shifts to stay inside the map.
+- Attività (`components/pages/attivita-client.tsx`): data is **Google Tasks** (not the DB). Four draggable views (Da fare, Completate, Scadute, Tutte), groups Scadute / In programma / Completate, in-file due-date picker. Due dates are day-only: compare the `YYYY-MM-DD` part against today in Europe/Rome.
 
 ### Route groups
 
