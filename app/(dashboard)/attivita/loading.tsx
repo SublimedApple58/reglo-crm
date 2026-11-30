@@ -8,7 +8,7 @@ export default function Loading() {
         <Skeleton className="h-9 w-56" />
         <Skeleton className="-my-2 h-[52px] w-[52px] rounded-full" />
       </div>
-      <Skeleton className="mt-7 h-[52px] w-full rounded-full" />
+      <Skeleton className="mt-7 h-14 w-full rounded-full" />
       <Skeleton className="mt-8 mb-2 h-[22px] w-28" />
       {Array.from({ length: 5 }, (_, i) => (
         <div key={i} className="flex items-start gap-[18px] py-3.5 sm:pl-6">

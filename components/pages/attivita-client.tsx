@@ -17,6 +17,22 @@ const WEEKDAYS = ["L", "M", "M", "G", "V", "S", "D"]
 const RING = "shadow-[inset_0_0_0_1px_#dddddd]"
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
 
+// Trasformazione selettore ↔ barra «nuova attività» (attivita-morph.html): i due strati stanno
+// nella stessa capsula. Chi esce parte subito, chi entra aspetta 140ms.
+const EASE = "cubic-bezier(0.22, 1, 0.36, 1)"
+
+function morphLayer(visible: boolean, fade: number): React.CSSProperties {
+  const delay = visible ? 140 : 0
+  return {
+    opacity: visible ? 1 : 0,
+    transform: visible ? "none" : "scale(0.98)",
+    filter: visible ? "blur(0)" : "blur(4px)",
+    pointerEvents: visible ? "auto" : "none",
+    transition: `opacity ${fade}ms ease ${delay}ms, transform 450ms ${EASE}, filter ${fade}ms ease ${delay}ms`,
+    willChange: "opacity, transform, filter",
+  }
+}
+
 // ── Date «YYYY-MM-DD», senza fusi orari ──────────────────────────────
 // Google Tasks salva solo il giorno della scadenza (mezzanotte UTC).
 function todayInRome() {
@@ -120,7 +136,12 @@ function DuePicker({ value, today, onChange }: { value: string; today: string; o
   return (
     <div
       ref={rootRef}
-      className="relative"
+      // Sotto sm il calendario si allinea alla barra intera, così resta nello schermo
+      className="sm:relative"
+      onBlur={(e) => {
+        // Uscendo con Tab il calendario si chiude, così non riappare alla prossima apertura
+        if (isOpen && e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setStatus("closing")
+      }}
       onKeyDown={(e) => {
         if (e.key !== "Escape" || !isOpen) return
         // Esc chiude solo il calendario, non tutto il modulo
@@ -138,9 +159,9 @@ function DuePicker({ value, today, onChange }: { value: string; today: string; o
           setMonth(parts(value))
           setStatus("open")
         }}
-        className={`flex h-11 cursor-pointer items-center gap-2 rounded-full bg-[#f5f5f5] pr-[18px] pl-4 text-[15px] font-medium whitespace-nowrap text-[#222222] transition-[background-color,box-shadow] duration-150 hover:bg-[#ebebeb] active:bg-[#e0e0e0] aria-expanded:shadow-[inset_0_0_0_1.5px_#111111] ${FOCUS}`}
+        className={`flex h-11 cursor-pointer items-center gap-2 rounded-full bg-[#f5f5f5] px-3.5 text-[15px] font-medium whitespace-nowrap sm:pr-[18px] sm:pl-4 text-[#222222] transition-[background-color,box-shadow] duration-150 hover:bg-[#ebebeb] active:bg-[#e0e0e0] aria-expanded:shadow-[inset_0_0_0_1.5px_#111111] ${FOCUS}`}
       >
-        <span className="text-[#6a6a6a]">
+        <span className="text-[#6a6a6a] max-sm:hidden">
           <Icon>
             <path d="M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z" />
             <path d="M16 3v4" />
@@ -159,7 +180,7 @@ function DuePicker({ value, today, onChange }: { value: string; today: string; o
           onAnimationEnd={(e) => {
             if (e.target === e.currentTarget && status === "closing") setStatus("closed")
           }}
-          className={`absolute top-[calc(100%+12px)] left-0 z-20 w-[320px] max-w-[calc(100vw-72px)] origin-top-left rounded-[28px] bg-white p-4 duration-150 ease-out sm:right-0 sm:left-auto sm:origin-top-right ${RING} ${isOpen ? "animate-in fade-in zoom-in-95" : "pointer-events-none animate-out fade-out zoom-out-95 fill-mode-forwards"}`}
+          className={`absolute top-[calc(100%+12px)] right-0 z-20 w-[320px] max-w-[calc(100vw-72px)] origin-top-right rounded-[28px] bg-white p-4 duration-150 ease-out ${RING} ${isOpen ? "animate-in fade-in zoom-in-95" : "pointer-events-none animate-out fade-out zoom-out-95 fill-mode-forwards"}`}
         >
           <div className="mb-3.5 flex gap-1.5">
             {quick.map((q) => (
@@ -227,7 +248,7 @@ function DuePicker({ value, today, onChange }: { value: string; today: string; o
 }
 
 // ── Selettore della vista: si tocca o si trascina ────────────────────
-function ViewTabs({ view, onChange }: { view: number; onChange: (view: number) => void }) {
+function ViewTabs({ view, visible, onChange }: { view: number; visible: boolean; onChange: (view: number) => void }) {
   const [drag, setDrag] = useState<number | null>(null)
   const start = useRef<{ x: number; moved: boolean } | null>(null)
   const count = VIEWS.length
@@ -248,6 +269,8 @@ function ViewTabs({ view, onChange }: { view: number; onChange: (view: number) =
     <div
       role="tablist"
       aria-label="Vista attività"
+      inert={!visible}
+      style={morphLayer(visible, 260)}
       onPointerDown={(e) => {
         start.current = { x: e.clientX, moved: false }
       }}
@@ -285,7 +308,7 @@ function ViewTabs({ view, onChange }: { view: number; onChange: (view: number) =
         onChange(clamp(next))
         e.currentTarget.querySelectorAll<HTMLElement>('[role="tab"]')[clamp(next)]?.focus()
       }}
-      className={`relative mt-7 grid touch-pan-y grid-cols-4 rounded-full bg-[#f5f5f5] p-[5px] select-none ${drag === null ? "cursor-grab" : "cursor-grabbing"}`}
+      className={`absolute inset-0 grid touch-pan-y grid-cols-4 rounded-full p-[5px] select-none ${drag === null ? "cursor-grab" : "cursor-grabbing"}`}
     >
       <span
         aria-hidden="true"
@@ -293,7 +316,7 @@ function ViewTabs({ view, onChange }: { view: number; onChange: (view: number) =
         style={{
           left: `calc(5px + (100% - 10px) * ${position})`,
           width: `calc((100% - 10px) / ${count})`,
-          transition: drag === null ? "left 250ms cubic-bezier(0.33, 1, 0.68, 1)" : "none",
+          transition: drag === null ? `left 350ms ${EASE}` : "none",
         }}
       />
       {VIEWS.map((label, i) => (
@@ -306,7 +329,7 @@ function ViewTabs({ view, onChange }: { view: number; onChange: (view: number) =
           aria-controls="elenco-attivita"
           tabIndex={i === view ? 0 : -1}
           onClick={() => onChange(i)}
-          className={`relative z-[1] h-[42px] cursor-[inherit] rounded-full text-[13px] transition-colors duration-200 sm:text-[15px] ${FOCUS} ${i === live ? "font-semibold text-[#111111]" : "font-medium text-[#8a8a8a] hover:text-[#222222]"}`}
+          className={`relative z-[1] h-[46px] cursor-[inherit] rounded-full text-[13px] transition-colors duration-200 sm:text-[15px] ${FOCUS} ${i === live ? "font-semibold text-[#111111]" : "font-medium text-[#8a8a8a] hover:text-[#222222]"}`}
         >
           {label}
         </button>
@@ -423,6 +446,13 @@ export function AttivitaClient({
   const [newDue, setNewDue] = useState(today)
   const [createError, setCreateError] = useState(false)
   const plusRef = useRef<HTMLButtonElement>(null)
+  const titleRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (!showForm) return
+    const timer = setTimeout(() => titleRef.current?.focus({ preventScroll: true }), 340)
+    return () => clearTimeout(timer)
+  }, [showForm])
 
   const groups = useMemo(() => {
     const tasks = initialTasks.map((t) => ({ ...t, status: toggledIds.get(t.id) ?? t.status }))
@@ -438,11 +468,13 @@ export function AttivitaClient({
     return byView[view].filter((g) => g.tasks.length > 0)
   }, [initialTasks, toggledIds, view, today])
 
-  function resetForm(open: boolean) {
+  // Si svuota all'apertura: in chiusura il testo svanisce insieme alla barra
+  function toggleForm(open: boolean) {
     setShowForm(open)
+    setCreateError(false)
+    if (!open) return
     setNewTitle("")
     setNewDue(today)
-    setCreateError(false)
   }
 
   function handleCreate() {
@@ -453,7 +485,7 @@ export function AttivitaClient({
       try {
         const id = await createGoogleTask({ title, dueDate: new Date(`${newDue}T09:00:00`).toISOString() })
         if (!id) throw new Error("Attività non creata")
-        resetForm(false)
+        toggleForm(false)
         setView(0)
         router.refresh()
       } catch {
@@ -513,10 +545,10 @@ export function AttivitaClient({
           aria-expanded={showForm}
           aria-label={plusLabel}
           title={plusLabel}
-          onClick={() => resetForm(!showForm)}
+          onClick={() => toggleForm(!showForm)}
           className={`-my-2 flex h-[52px] w-[52px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#111111] text-white transition-colors duration-150 hover:bg-[#2b2b2b] active:bg-[#444444] ${FOCUS}`}
         >
-          <span className={`transition-transform duration-200 ease-[cubic-bezier(0.33,1,0.68,1)] ${showForm ? "rotate-45" : ""}`}>
+          <span style={{ transform: showForm ? "rotate(45deg)" : "none", transition: `transform 450ms ${EASE}` }}>
             <Icon size={22} strokeWidth={2.2}>
               <path d="M12 5v14" />
               <path d="M5 12h14" />
@@ -525,24 +557,35 @@ export function AttivitaClient({
         </button>
       </div>
 
-      {showForm && (
+      <div
+        className="relative z-10 mt-7 h-14 shrink-0 rounded-full"
+        style={{
+          background: showForm ? "#ffffff" : "#f5f5f5",
+          boxShadow: `inset 0 0 0 1px ${showForm ? "#dddddd" : "rgba(221, 221, 221, 0)"}`,
+          transition: `background 450ms ${EASE}, box-shadow 450ms ${EASE}`,
+        }}
+      >
+        <ViewTabs view={view} visible={!showForm} onChange={setView} />
         <form
           onSubmit={(e) => {
             e.preventDefault()
             handleCreate()
           }}
           onKeyDown={(e) => {
-            if (e.key !== "Escape") return
-            resetForm(false)
+            if (e.key !== "Escape" || !showForm) return
+            toggleForm(false)
             plusRef.current?.focus()
           }}
-          className={`relative z-10 mt-7 flex flex-wrap items-center gap-2 rounded-[30px] bg-white p-2 duration-150 ease-out animate-in fade-in slide-in-from-top-2 ${RING}`}
+          inert={!showForm}
+          aria-hidden={!showForm}
+          style={morphLayer(showForm, 300)}
+          className="absolute inset-0 flex items-center gap-2 p-1.5"
         >
-          <label className="flex h-11 min-w-0 flex-[1_1_100%] items-center sm:flex-[1_1_260px] rounded-full bg-[#f5f5f5] px-[18px] transition-shadow duration-150 focus-within:shadow-[inset_0_0_0_1.5px_#111111]">
+          <label className="flex h-11 min-w-0 flex-1 items-center rounded-full bg-[#f5f5f5] px-3.5 sm:px-[18px] transition-shadow duration-150 focus-within:shadow-[inset_0_0_0_1.5px_#111111]">
             <span className="sr-only">Titolo attività</span>
             <input
+              ref={titleRef}
               type="text"
-              autoFocus
               value={newTitle}
               onChange={(e) => setNewTitle(e.target.value)}
               placeholder="Cosa devi fare?"
@@ -554,7 +597,7 @@ export function AttivitaClient({
             type="submit"
             disabled={!canCreate || isCreating}
             aria-busy={isCreating}
-            className={`relative h-11 rounded-full px-6 text-[15px] font-semibold text-white transition-colors duration-150 max-sm:ml-auto ${FOCUS} ${canCreate ? "bg-[#111111] enabled:cursor-pointer enabled:hover:bg-[#2b2b2b] enabled:active:bg-[#444444]" : "cursor-default bg-[#d4d4d4]"}`}
+            className={`relative h-11 shrink-0 rounded-full px-4 sm:px-6 text-[15px] font-semibold text-white transition-colors duration-150 ${FOCUS} ${canCreate ? "bg-[#111111] enabled:cursor-pointer enabled:hover:bg-[#2b2b2b] enabled:active:bg-[#444444]" : "cursor-default bg-[#d4d4d4]"}`}
           >
             <span className={isCreating ? "opacity-0" : ""}>Crea</span>
             {isCreating && (
@@ -570,14 +613,12 @@ export function AttivitaClient({
             )}
           </button>
         </form>
-      )}
+      </div>
       {createError && (
         <p role="alert" className="mt-3 px-[26px] text-[15px] text-[#c11a1a]">
           Attività non creata. Riprova.
         </p>
       )}
-
-      <ViewTabs view={view} onChange={setView} />
 
       <div id="elenco-attivita" role="tabpanel" aria-labelledby={`vista-${view}`} className="flex flex-1 flex-col">
         {groups.map((group) => (

@@ -258,16 +258,27 @@ export function AppSidebar({ defaultCollapsed = false }: { defaultCollapsed?: bo
           ref={menuRef}
           className={`relative flex shrink-0 items-center gap-2.5 border-t border-[#efefef] p-3 transition-[padding] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] ${collapsed ? "md:pl-[17.5px]" : ""}`}
         >
-          {avatar ? (
-            <img src={avatar} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" />
-          ) : (
-            <div
-              aria-hidden="true"
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#111111] text-[13px] font-semibold text-white"
-            >
-              {userName.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)}
-            </div>
-          )}
+          <div className="relative h-9 w-9 shrink-0">
+            {avatar ? (
+              <img src={avatar} alt="" className="h-9 w-9 rounded-full object-cover" />
+            ) : (
+              <div
+                aria-hidden="true"
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-[#111111] text-[13px] font-semibold text-white"
+              >
+                {userName.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)}
+              </div>
+            )}
+            {/* Da chiusa i tre puntini non ci sono: al profilo si va dalla foto */}
+            {collapsed && (
+              <Link
+                href="/profilo"
+                title="Profilo"
+                aria-label="Profilo"
+                className={`absolute inset-0 hidden rounded-full transition-colors duration-150 after:absolute after:-inset-1 hover:bg-white/20 active:bg-white/30 md:block ${FOCUS}`}
+              />
+            )}
+          </div>
           <div className={`min-w-0 flex-1 truncate text-[14px] font-semibold ${collapsed ? "md:hidden" : ""}`}>{userName}</div>
           <button
             type="button"
