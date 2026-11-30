@@ -9,7 +9,7 @@ export default async function AssegnazioniPage() {
   if (!session?.user) redirect("/sign-in")
 
   const role = (session.user as Record<string, unknown>).role as string
-  if (role !== "admin" && role !== "both") redirect("/")
+  if (role !== "admin" && role !== "both") redirect("/pipeline")
 
   const [results, team] = await Promise.all([getAutoscuole(), getSalesTeam()])
 

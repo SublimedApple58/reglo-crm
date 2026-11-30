@@ -29,13 +29,13 @@ function SignInForm() {
       setError("Credenziali non valide")
       setLoading(false)
     } else {
-      router.push("/")
+      router.push("/pipeline")
       router.refresh()
     }
   }
 
   function handleGoogleSignIn() {
-    signIn("google", { callbackUrl: "/" })
+    signIn("google", { callbackUrl: "/pipeline" })
   }
 
   return (

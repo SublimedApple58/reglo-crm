@@ -12,7 +12,7 @@ export default {
         if (isLoggedIn) return true
         return false // Redirect to sign-in
       } else if (isLoggedIn) {
-        return Response.redirect(new URL("/", nextUrl))
+        return Response.redirect(new URL("/pipeline", nextUrl))
       }
       return true
     },

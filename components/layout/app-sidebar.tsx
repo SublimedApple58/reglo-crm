@@ -5,41 +5,49 @@ import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { useSession, signOut } from "next-auth/react"
 import {
-  Home,
   Kanban,
   Map,
   BarChart3,
-  BookOpen,
   Calendar,
   CheckSquare,
   ArrowLeftRight,
-  FileEdit,
   User,
   MoreHorizontal,
   LogOut,
-  LayoutGrid,
   Menu,
   X,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react"
 import { getPipelineCounts } from "@/lib/actions/autoscuole"
 import { getAdminStats } from "@/lib/actions/data"
 import { getGoogleTasks } from "@/lib/actions/calendar"
 
-const navItems = [
-  { label: "Home", href: "/", icon: Home },
-  { label: "Pipeline", href: "/pipeline", icon: Kanban, badgeKey: "pipeline" as const },
+// Cookie letto lato server in app/(dashboard)/layout.tsx: la sidebar nasce già
+// aperta o chiusa, senza sfarfallio al caricamento.
+export const SIDEBAR_COOKIE = "crm_sidebar"
+
+type NavItem = {
+  label: string
+  href: string
+  icon: React.ComponentType<{ className?: string }>
+  badgeKey?: keyof BadgeCounts
+  /** Voce visibile ma non cliccabile, senza pagina collegata. */
+  disabled?: boolean
+  note?: string
+}
+
+const navItems: NavItem[] = [
+  { label: "Pipeline", href: "/pipeline", icon: Kanban, badgeKey: "pipeline" },
   { label: "Mappa territorio", href: "/pipeline/mappa", icon: Map },
-  { label: "Metriche", href: "/commissioni", icon: BarChart3 },
-  { label: "Risorse", href: "/risorse", icon: BookOpen },
+  { label: "Metriche", href: "/commissioni", icon: BarChart3, disabled: true, note: "Coming soon" },
   { label: "Calendario", href: "/calendario", icon: Calendar },
-  { label: "Attività", href: "/attivita", icon: CheckSquare, badgeKey: "pendingTasks" as const },
+  { label: "Attività", href: "/attivita", icon: CheckSquare, badgeKey: "pendingTasks" },
   { label: "Profilo", href: "/profilo", icon: User },
 ]
 
-const adminItems = [
-  { label: "Assegnazioni", href: "/admin/assegnazioni", icon: ArrowLeftRight, badgeKey: "unassigned" as const },
-  { label: "Gestione risorse", href: "/admin/gestione-risorse", icon: FileEdit },
-  { label: "Gestione home", href: "/admin/gestione-home", icon: LayoutGrid },
+const adminItems: NavItem[] = [
+  { label: "Assegnazioni", href: "/admin/assegnazioni", icon: ArrowLeftRight, badgeKey: "unassigned" },
 ]
 
 type BadgeCounts = {
@@ -48,12 +56,13 @@ type BadgeCounts = {
   pendingTasks: number
 }
 
-export function AppSidebar() {
+export function AppSidebar({ defaultCollapsed = false }: { defaultCollapsed?: boolean }) {
   const pathname = usePathname()
   const { data: session } = useSession()
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [badges, setBadges] = useState<BadgeCounts>({ pipeline: 0, unassigned: 0, pendingTasks: 0 })
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(defaultCollapsed)
   const menuRef = useRef<HTMLDivElement>(null)
 
   const role = (session?.user as Record<string, unknown>)?.role as string | undefined
@@ -89,8 +98,12 @@ export function AppSidebar() {
   }, [])
 
 
+  function toggleCollapsed(next: boolean) {
+    setCollapsed(next)
+    document.cookie = `${SIDEBAR_COOKIE}=${next ? "closed" : "open"}; path=/; max-age=31536000; samesite=lax`
+  }
+
   function isActive(href: string) {
-    if (href === "/") return pathname === "/"
     return pathname.startsWith(href)
   }
 
@@ -118,38 +131,52 @@ export function AppSidebar() {
         className={`fixed inset-0 z-40 bg-black/30 transition-opacity duration-200 md:hidden ${mobileOpen ? "opacity-100" : "pointer-events-none opacity-0"}`}
       />
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-[248px] shrink-0 flex-col border-r border-border-1 bg-bg transition-transform duration-200 ease-out md:static md:z-auto md:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-50 w-[248px] shrink-0 overflow-hidden border-r border-border-1 bg-bg transition-[width,translate] duration-[240ms] ease-[cubic-bezier(0.22,1,0.36,1)] md:relative md:z-auto md:translate-x-0 ${mobileOpen ? "translate-x-0" : "-translate-x-full"} ${collapsed ? "md:w-[52px]" : "md:w-[248px]"}`}
       >
+        {/* Da chiusa (solo desktop) resta la striscia con il pulsante per riaprirla */}
         <button
           type="button"
-          aria-label="Chiudi il menu"
-          onClick={() => setMobileOpen(false)}
-          className="absolute top-3 right-2 flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] text-ink-900 transition-colors duration-150 hover:bg-surface-2 md:hidden"
+          aria-label="Apri la barra laterale"
+          title="Apri la barra laterale"
+          onClick={() => toggleCollapsed(false)}
+          className={`absolute top-[10px] left-[8px] z-10 hidden h-9 w-9 cursor-pointer items-center justify-center rounded-[10px] text-ink-600 transition-[opacity,visibility,background-color,color] duration-200 hover:bg-surface-2 hover:text-ink-900 md:flex ${collapsed ? "visible opacity-100" : "invisible opacity-0"}`}
         >
-          <X className="h-5 w-5" />
+          <PanelLeftOpen className="h-[18px] w-[18px]" />
         </button>
-        {/* Brand */}
-        <div className="flex items-center gap-2 px-4 pt-5 pb-4">
-          <img src="/reglo-logo.png" alt="Reglo" className="h-8 w-8 rounded-[8px]" />
-          <div>
-            <div className="text-[16px] font-bold leading-none tracking-tight text-ink-900">
-              REGLO<span className="text-brand">.</span>
-            </div>
-            <div className="text-[10.5px] font-medium tracking-[0.5px] text-ink-400 uppercase">
-              CRM Sales
-            </div>
-          </div>
+
+        <div
+          className={`flex h-full w-[248px] flex-col transition-[opacity,visibility] duration-200 ${collapsed ? "md:invisible md:opacity-0" : ""}`}
+        >
+        {/* Intestazione: solo il pulsante che chiude la colonna */}
+        <div className="flex h-14 shrink-0 items-center justify-end px-2">
+          <button
+            type="button"
+            aria-label="Chiudi il menu"
+            onClick={() => setMobileOpen(false)}
+            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-[10px] text-ink-900 transition-colors duration-150 hover:bg-surface-2 md:hidden"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <button
+            type="button"
+            aria-label="Chiudi la barra laterale"
+            title="Chiudi la barra laterale"
+            onClick={() => toggleCollapsed(true)}
+            className="hidden h-9 w-9 cursor-pointer items-center justify-center rounded-[10px] text-ink-600 transition-colors duration-150 hover:bg-surface-2 hover:text-ink-900 md:flex"
+          >
+            <PanelLeftClose className="h-[18px] w-[18px]" />
+          </button>
         </div>
 
         {/* Navigation */}
         <nav className="flex-1 overflow-y-auto px-3 pb-3">
           {navItems.map((item) => (
             <NavRow
-              key={item.href}
+              key={item.label}
               item={item}
               onNavigate={() => setMobileOpen(false)}
               isActive={isActive(item.href)}
-              badgeValue={"badgeKey" in item && item.badgeKey ? getBadgeValue(item.badgeKey) : undefined}
+              badgeValue={item.badgeKey ? getBadgeValue(item.badgeKey) : undefined}
               badgeDot={false}
             />
           ))}
@@ -214,6 +241,7 @@ export function AppSidebar() {
             </div>
           )}
         </div>
+        </div>
       </aside>
 
     </>
@@ -227,20 +255,32 @@ function NavRow({
   badgeDot,
   onNavigate,
 }: {
-  item: {
-    label: string
-    href: string
-    icon: React.ComponentType<{ className?: string }>
-    depth?: number
-  }
+  item: NavItem
   isActive: boolean
   badgeValue?: number
   badgeDot?: boolean
   onNavigate?: () => void
 }) {
   const Icon = item.icon
-  const depth = item.depth ?? 0
-  const paddingLeft = 10 + depth * 14
+  const paddingLeft = 10
+
+  if (item.disabled) {
+    return (
+      <div
+        aria-disabled="true"
+        className="flex cursor-default items-center gap-2 rounded-[999px] py-[7px] pr-[10px] text-[13px] font-medium text-[#a8a8a8] select-none"
+        style={{ paddingLeft }}
+      >
+        <Icon className="h-[16px] w-[16px] shrink-0" />
+        <span className="flex-1">{item.label}</span>
+        {item.note && (
+          <span className="rounded-[5px] border border-border-1 px-[5px] py-px text-[10px] leading-[14px] font-medium whitespace-nowrap text-ink-400">
+            {item.note}
+          </span>
+        )}
+      </div>
+    )
+  }
 
   return (
     <Link

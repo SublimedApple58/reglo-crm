@@ -1,19 +1,29 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  // Sezioni tolte dal CRM sales (richiesta founder, 30/11/2026): le pagine restano nel
-  // codice ma non sono più raggiungibili. Per riattivarle: togli il redirect e rimetti
-  // la voce in components/layout/app-sidebar.tsx.
+  // Sezioni tolte dal CRM sales (richieste founder, 30/11/2026): le pagine restano nel
+  // codice ma non sono più raggiungibili. Pipeline è la pagina di atterraggio.
+  // Per riattivarne una: togli il redirect e rimetti la voce in
+  // components/layout/app-sidebar.tsx.
   async redirects() {
+    const landing = "/pipeline"
     return [
-      "/bacheca",
-      "/admin/gestione-news",
-      "/admin/gestione-sales",
-      "/admin/gestione-contratti",
-    ].flatMap((source) => [
-      { source, destination: "/", permanent: false },
-      { source: `${source}/:path*`, destination: "/", permanent: false },
-    ])
+      { source: "/", destination: landing, permanent: false },
+      ...[
+        "/bacheca",
+        "/commissioni",
+        "/metriche",
+        "/risorse",
+        "/admin/gestione-news",
+        "/admin/gestione-sales",
+        "/admin/gestione-contratti",
+        "/admin/gestione-risorse",
+        "/admin/gestione-home",
+      ].flatMap((source) => [
+        { source, destination: landing, permanent: false },
+        { source: `${source}/:path*`, destination: landing, permanent: false },
+      ]),
+    ]
   },
 };
 

@@ -12,7 +12,7 @@ export default async function SalesDetailPage({ params }: { params: Promise<{ sa
   if (!session?.user) redirect("/sign-in")
 
   const role = (session.user as Record<string, unknown>).role as string
-  if (role !== "admin" && role !== "both") redirect("/")
+  if (role !== "admin" && role !== "both") redirect("/pipeline")
 
   const { salesId } = await params
 
