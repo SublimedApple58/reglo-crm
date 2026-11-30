@@ -81,6 +81,7 @@ There is no client-side data fetching library (no SWR/React Query). Mutations us
 - The «Contratto» tab in the autoscuola page is hidden behind `CONTRATTO_TAB_ENABLED` in `components/pages/autoscuola-client.tsx`.
 - Mappa territorio (`components/pages/map-client.tsx`): full-bleed Google Map (Map ID + AdvancedMarker + supercluster, unchanged) with floating chrome on top — bottom bar (search with results list, Filtri, Territori toggle), zoom and legend buttons top-right. Filters use the in-file `FilterMenu` (no native selects); the marker hover card replaces Google's InfoWindow and flips/shifts to stay inside the map.
 - Attività (`components/pages/attivita-client.tsx`): data is **Google Tasks** (not the DB). Four draggable views (Da fare, Completate, Scadute, Tutte), groups Scadute / In programma / Completate, in-file due-date picker. Sizes are the design file's values × 0.75 (text never below 10.5px) to match the CRM scale; layout, colors and shapes are the design's. Due dates are day-only: compare the `YYYY-MM-DD` part against today in Europe/Rome.
+- Accesso (`app/(auth)/sign-in/page.tsx`; `/login` redirects there) and Profilo (`components/pages/profilo-client.tsx`) follow the same rule as Attività: design file sizes × 0.75, text never below 10.5px. When a page must match the CRM scale, scale sizes only — never change components, layout, colors or shapes.
 
 ### Route groups
 
