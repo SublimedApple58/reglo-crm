@@ -5,7 +5,7 @@ import { users } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import { getSalesTerritories, getAutoscuoleBySales } from "@/lib/actions/autoscuole"
 import { SalesDetailClient } from "@/components/pages/admin/sales-detail-client"
-import { REGIONI_PROVINCE } from "@/lib/constants"
+import { REGIONI_PROVINCE, getStage } from "@/lib/constants"
 
 export default async function SalesDetailPage({ params }: { params: Promise<{ salesId: string }> }) {
   const session = await auth()
@@ -30,8 +30,8 @@ export default async function SalesDetailPage({ params }: { params: Promise<{ sa
     town: r.autoscuola.town,
     province: r.autoscuola.province,
     stageId: r.autoscuola.stageId,
-    stageLabel: r.stage.label,
-    stageColor: r.stage.color,
+    stageLabel: getStage(r.autoscuola.stageId).label,
+    stageColor: getStage(r.autoscuola.stageId).color,
   }))
 
   const assignedRegions = territories.map((t) => t.region)

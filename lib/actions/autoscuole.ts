@@ -3,7 +3,7 @@
 import { db } from "@/lib/db"
 import { autoscuole, pipelineStages, activities, users, commissionLines, documents, salesTerritories, contractRequests } from "@/lib/db/schema"
 import { eq, and, ilike, or, desc, asc, sql, inArray } from "drizzle-orm"
-import { REGIONI_PROVINCE } from "@/lib/constants"
+import { PROVINCE_NAMES, REGIONI_PROVINCE } from "@/lib/constants"
 import { auth } from "@/lib/auth"
 import { revalidatePath } from "next/cache"
 
@@ -156,6 +156,10 @@ export async function createAutoscuola(data: {
   const session = await auth()
   if (!session?.user) throw new Error("Non autorizzato")
 
+  // Una provincia sconosciuta non appartiene a nessuna regione: l'autoscuola resterebbe fuori da Assegnazioni
+  data = { ...data, province: data.province.trim().toUpperCase() }
+  if (!PROVINCE_NAMES[data.province]) throw new Error("Provincia non riconosciuta")
+
   const id = `as_${Date.now()}`
 
   // Auto-assign: check if the province belongs to a region assigned to a sales
@@ -244,13 +248,20 @@ export async function updateActivity(id: number, text: string) {
   revalidatePath(`/autoscuola/${activity.autoscuolaId}`)
 }
 
+// Come la Pipeline: gli admin contano tutte le autoscuole, i sales solo le proprie
 export async function getPipelineCounts() {
+  const session = await auth()
+  if (!session?.user) return []
+  const role = (session.user as Record<string, unknown>).role
+  const isAdmin = role === "admin" || role === "both"
+
   const result = await db
     .select({
       stageId: autoscuole.stageId,
       count: sql<number>`count(*)::int`,
     })
     .from(autoscuole)
+    .where(isAdmin ? undefined : eq(autoscuole.assignedTo, session.user.id!))
     .groupBy(autoscuole.stageId)
 
   return result

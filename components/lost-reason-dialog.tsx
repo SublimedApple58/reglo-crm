@@ -1,7 +1,7 @@
 "use client"
 
-import { useState } from "react"
-import { X } from "lucide-react"
+import { useId, useState } from "react"
+import { CloseButton, Dialog, FOCUS, Pending } from "@/components/sales-ui"
 
 export function LostReasonDialog({
   autoscuolaName,
@@ -14,53 +14,60 @@ export function LostReasonDialog({
   onClose: () => void
   isPending?: boolean
 }) {
+  const titleId = useId()
   const [reason, setReason] = useState("")
-  const canConfirm = reason.trim().length > 0 && !isPending
+  const canConfirm = reason.trim().length > 0
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
-      <div
-        className="w-[460px] rounded-[20px] border border-border-1 bg-surface p-6 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-[18px] font-bold text-ink-900">Sposta in &ldquo;Non chiuso&rdquo;</h2>
-          <button onClick={onClose} className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-400 hover:bg-surface-2">
-            <X className="h-4 w-4" />
-          </button>
+    <Dialog labelledBy={titleId} onClose={onClose} locked={isPending} className="w-[480px]">
+      <div className="flex flex-col gap-5">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 id={titleId} className="text-[22px] font-bold tracking-[-0.2px] text-[#111111]">
+              Sposta in «Non chiuso»
+            </h2>
+            <p className="mt-1.5 text-[14px] leading-[1.5] text-[#6a6a6a]">
+              Scrivi perché <span className="font-semibold text-[#222222]">{autoscuolaName}</span> non ha chiuso: il
+              motivo resta visibile nella scheda.
+            </p>
+          </div>
+          <CloseButton onClick={onClose} disabled={isPending} />
         </div>
-
-        <p className="mb-4 text-[13px] leading-relaxed text-ink-600">
-          Stai spostando <span className="font-semibold text-ink-900">{autoscuolaName.replace("Autoscuola ", "")}</span> in
-          &ldquo;Non chiuso&rdquo;. Inserisci la motivazione: serve per analizzare i motivi di perdita e resterà visibile nella scheda.
-        </p>
-
-        <label className="mb-1.5 block text-[12.5px] font-medium text-ink-700">Motivazione *</label>
-        <textarea
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          rows={4}
-          autoFocus
-          placeholder="Es. ha scelto un altro gestionale, prezzo troppo alto, tempistiche…"
-          className="w-full resize-y rounded-[10px] border border-border-1 bg-surface px-3 py-2.5 text-[13px] leading-relaxed text-ink-900 outline-none placeholder:text-ink-400 focus:border-brand focus:ring-2 focus:ring-brand/20"
-        />
-
-        <div className="mt-5 flex justify-end gap-2.5">
+        <label className="flex flex-col gap-2 text-[14px] font-semibold text-[#222222]">
+          <span>
+            Motivo <span className="text-[#c13515]">*</span>
+          </span>
+          <textarea
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            rows={4}
+            autoFocus
+            placeholder="Es. ha scelto un altro gestionale, prezzo troppo alto, tempistiche…"
+            className="w-full resize-none rounded-[14px] bg-white px-4 py-3 text-[15px] leading-[1.5] font-normal text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] transition-shadow duration-150 outline-none placeholder:text-[#9a9a9a] focus:shadow-[inset_0_0_0_1.5px_#111111]"
+          />
+        </label>
+        <div className="flex justify-end gap-2">
           <button
+            type="button"
             onClick={onClose}
-            className="h-9 rounded-[999px] px-4 text-[12.5px] font-semibold text-ink-500 transition-colors hover:bg-surface-2"
+            disabled={isPending}
+            className={`h-12 cursor-pointer rounded-full bg-white px-[22px] text-[15px] font-semibold text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] transition-colors duration-150 hover:bg-[#f0f0f0] disabled:cursor-default ${FOCUS}`}
           >
             Annulla
           </button>
           <button
-            onClick={() => canConfirm && onConfirm(reason.trim())}
-            disabled={!canConfirm}
-            className="h-9 rounded-[999px] bg-brand px-4 text-[12.5px] font-semibold text-white transition-colors hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-50"
+            type="button"
+            onClick={() => onConfirm(reason.trim())}
+            disabled={!canConfirm || isPending}
+            aria-busy={isPending}
+            className={`h-12 rounded-full px-[22px] text-[15px] font-semibold text-white transition-colors duration-150 ${
+              canConfirm ? "cursor-pointer bg-[#111111] hover:bg-[#2b2b2b] disabled:cursor-default" : "cursor-default bg-[#d4d4d4]"
+            } ${FOCUS}`}
           >
-            Conferma
+            <Pending show={isPending}>Conferma</Pending>
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   )
 }

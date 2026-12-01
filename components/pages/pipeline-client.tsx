@@ -1,678 +1,662 @@
 "use client"
 
-import { useState, useCallback, useMemo, useTransition, useEffect } from "react"
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import {
-  Search,
-  Filter,
-  X,
-  Plus,
-  HelpCircle,
-  Clock,
-} from "lucide-react"
-import { DragDropContext, Droppable, Draggable, type DropResult } from "@hello-pangea/dnd"
-import { createAutoscuola } from "@/lib/actions/autoscuole"
-import { STAGES, SALES_COLORS, STAGE_DESCRIPTIONS, REGIONI_PROVINCE, TRIAL_DAYS } from "@/lib/constants"
+import { DragDropContext, Draggable, Droppable, type DropResult } from "@hello-pangea/dnd"
+import { createAutoscuola, updateAutoscuolaStage } from "@/lib/actions/autoscuole"
+import { getStage, PROVINCE_NAMES, REGIONI_PROVINCE, STAGE_DESCRIPTIONS, STAGES, TRIAL_DAYS } from "@/lib/constants"
 import { formatProvince } from "@/lib/utils"
-import { updateAutoscuolaStage } from "@/lib/actions/autoscuole"
 import { LostReasonDialog } from "@/components/lost-reason-dialog"
+import {
+  CloseButton,
+  Dialog,
+  Dot,
+  FIELD,
+  FOCUS,
+  formatCount,
+  Icon,
+  normalizeText,
+  PATHS,
+  Pending,
+  type Person,
+  POPOVER,
+  SalesAvatar,
+  SelectMenu,
+} from "@/components/sales-ui"
 
-type AutoscuolaFlat = {
+// Misure, colori e disposizione del file di design (Main.dc.html), 1:1.
+// In più, perché già c'erano: trascinamento tra stati, filtri Regione/Provincia/Non assegnate,
+// giorni di prova e simbolo del gruppo.
+
+export type PipelineItem = {
   id: string
   name: string
   owner: string | null
   province: string
+  /** Attenzione: nei dati importati contiene spesso la via; la città è dentro address. */
   town: string
+  address: string | null
   phone: string | null
-  email: string | null
   stageId: string
-  pipelineValue: number | null
-  lastContact: number | null
-  followUpAt: Date | null
   trialStartAt: Date | null
   groupId: string | null
-  stageName: string
-  stageColor: string
-  salesName: string | null
   assignedTo: string | null
 }
 
-type StageConfig = {
-  id: string
-  label: string
-  color: string
-  tone: string
-  order: number
+const UNASSIGNED = "__unassigned__"
+const NO_STAGES = "none"
+const PAGE_SIZE = 30
+const MORE_SIZE = 50
+
+type Filters = {
+  hidden: string[]
+  region: string
+  province: string
+  assignedTo: string
 }
 
-type SalesUser = {
-  id: string
-  name: string
+const EMPTY_FILTERS: Filters = { hidden: [], region: "", province: "", assignedTo: "" }
+
+function readFilters(params: URLSearchParams): Filters {
+  const stages = params.get("stages")
+  const visible = stages ? stages.split(",") : null
+  return {
+    hidden: visible ? STAGES.filter((s) => !visible.includes(s.id)).map((s) => s.id) : [],
+    region: params.get("region") ?? "",
+    province: params.get("province") ?? "",
+    assignedTo: params.get("assignedTo") ?? "",
+  }
 }
 
-type ActiveFilters = {
-  stages: string[]
-  region: string | null
-  province: string | null
-  assignedTo: string | null
-}
+const digits = (value: string) => value.replace(/\D/g, "")
+const CHIP = `inline-flex h-9 cursor-pointer items-center gap-2 rounded-full px-3.5 text-[13px] font-semibold ${FOCUS}`
+const chipColors = (on: boolean) =>
+  on ? "bg-[#111111] text-white" : "bg-white text-[#222222] shadow-[inset_0_0_0_1px_#dddddd]"
+const TOOL = `flex h-[52px] cursor-pointer items-center gap-2 rounded-full bg-white px-5 text-[14px] font-semibold text-[#222222] ${FOCUS}`
+const RING = "shadow-[inset_0_0_0_1px_#dddddd]"
+const RING_ON = "shadow-[inset_0_0_0_1.5px_#111111]"
+const SECTION_LABEL = "text-[12px] font-semibold tracking-[0.4px] text-[#6a6a6a] uppercase"
 
 export function PipelineClient({
   autoscuole: initialAutoscuole,
-  stages,
-  salesUsers,
-  isAdmin = false,
+  people,
+  isAdmin,
 }: {
-  autoscuole: AutoscuolaFlat[]
-  stages: StageConfig[]
-  salesUsers: SalesUser[]
-  isAdmin?: boolean
+  autoscuole: PipelineItem[]
+  people: Person[]
+  isAdmin: boolean
 }) {
-  const router = useRouter()
   const searchParams = useSearchParams()
-
   const [search, setSearch] = useState(() => searchParams.get("search") ?? "")
+  const [filters, setFilters] = useState<Filters>(() => readFilters(searchParams))
   const [autoscuole, setAutoscuole] = useState(initialAutoscuole)
+  const [loaded, setLoaded] = useState(initialAutoscuole)
   const [showFilters, setShowFilters] = useState(false)
   const [showLegend, setShowLegend] = useState(false)
-  const [newOppStage, setNewOppStage] = useState<string | null>(null)
-  const [pendingLostMove, setPendingLostMove] = useState<{ id: string; name: string } | null>(null)
+  const [newStage, setNewStage] = useState<string | null>(null)
+  const [pendingLost, setPendingLost] = useState<{ id: string; name: string } | null>(null)
   const [isLostPending, startLostTransition] = useTransition()
-  const [filters, setFilters] = useState<ActiveFilters>(() => ({
-    stages: searchParams.get("stages")?.split(",").filter(Boolean) ?? [],
-    region: searchParams.get("region") || null,
-    province: searchParams.get("province") || null,
-    assignedTo: searchParams.get("assignedTo") || null,
-  }))
+  const [error, setError] = useState("")
+  const filtersRef = useRef<HTMLDivElement>(null)
 
-  // Sync filters to URL
+  // Dati nuovi dal server (es. dopo un cambio in un'altra pagina)
+  if (loaded !== initialAutoscuole) {
+    setLoaded(initialAutoscuole)
+    setAutoscuole(initialAutoscuole)
+  }
+
+  // Filtri nell'indirizzo, senza rileggere le autoscuole dal server a ogni lettera
   useEffect(() => {
     const params = new URLSearchParams()
     if (search) params.set("search", search)
-    if (filters.stages.length > 0) params.set("stages", filters.stages.join(","))
+    if (filters.hidden.length > 0) {
+      const visible = STAGES.filter((s) => !filters.hidden.includes(s.id)).map((s) => s.id)
+      params.set("stages", visible.length > 0 ? visible.join(",") : NO_STAGES)
+    }
     if (filters.region) params.set("region", filters.region)
     if (filters.province) params.set("province", filters.province)
     if (filters.assignedTo) params.set("assignedTo", filters.assignedTo)
     const qs = params.toString()
-    router.replace(qs ? `?${qs}` : "/pipeline", { scroll: false })
-  }, [search, filters, router])
+    const next = qs ? `/pipeline?${qs}` : "/pipeline"
+    if (next !== window.location.pathname + window.location.search) window.history.replaceState(null, "", next)
+  }, [search, filters])
 
-  // Unique provinces
-  const provinces = useMemo(() => {
-    const set = new Set(autoscuole.map((a) => a.province))
-    return Array.from(set).sort()
-  }, [autoscuole])
-
-  const hasActiveFilters = filters.stages.length > 0 || filters.region !== null || filters.province !== null || filters.assignedTo !== null
-
-  const filtered = autoscuole.filter((a) => {
-    if (search) {
-      const q = search.toLowerCase()
-      if (
-        !a.name.toLowerCase().includes(q) &&
-        !a.town.toLowerCase().includes(q) &&
-        !a.province.toLowerCase().includes(q)
-      )
-        return false
+  useEffect(() => {
+    if (!showFilters) return
+    function onPointerDown(e: PointerEvent) {
+      if (!filtersRef.current?.contains(e.target as Node)) setShowFilters(false)
     }
-    if (filters.stages.length > 0 && !filters.stages.includes(a.stageId)) return false
-    if (filters.region && !(REGIONI_PROVINCE[filters.region] ?? []).includes(a.province)) return false
-    if (filters.province && a.province !== filters.province) return false
-    if (filters.assignedTo !== null) {
-      if (filters.assignedTo === "__unassigned__") {
-        if (a.assignedTo !== null) return false
-      } else {
-        if (a.assignedTo !== filters.assignedTo) return false
-      }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== "Escape" || e.defaultPrevented) return
+      setShowFilters(false)
+      filtersRef.current?.querySelector<HTMLElement>("button")?.focus()
     }
-    return true
-  })
+    document.addEventListener("pointerdown", onPointerDown)
+    document.addEventListener("keydown", onKeyDown)
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown)
+      document.removeEventListener("keydown", onKeyDown)
+    }
+  }, [showFilters])
 
-  const applyStageMove = useCallback(
-    (autoscuolaId: string, newStageId: string) => {
-      setAutoscuole((prev) =>
-        prev.map((a) =>
-          a.id === autoscuolaId
-            ? {
-                ...a,
-                stageId: newStageId,
-                stageName: stages.find((s) => s.id === newStageId)?.label ?? a.stageName,
-                stageColor: stages.find((s) => s.id === newStageId)?.color ?? a.stageColor,
-                // Il server setta trial_start_at al primo ingresso in "In prova": rispecchialo subito
-                trialStartAt: newStageId === "in_prova" && !a.trialStartAt ? new Date() : a.trialStartAt,
-              }
-            : a
-        )
-      )
-    },
-    [stages]
+  const peopleById = useMemo(() => new Map(people.map((p) => [p.id, p])), [people])
+  const provinces = useMemo(() => [...new Set(autoscuole.map((a) => a.province))].sort(), [autoscuole])
+
+  const index = useMemo(
+    () =>
+      new Map(
+        autoscuole.map((a) => [
+          a.id,
+          {
+            text: normalizeText(
+              [a.name, a.owner, a.town, a.address, a.province, PROVINCE_NAMES[a.province]].filter(Boolean).join(" ")
+            ),
+            phone: digits(a.phone ?? ""),
+          },
+        ])
+      ),
+    [autoscuole]
   )
 
-  const handleDragEnd = useCallback(
-    async (result: DropResult) => {
-      if (!result.destination) return
-      const { draggableId, destination, source } = result
-      const newStageId = destination.droppableId
-      if (newStageId === source.droppableId) return
-
-      // "Non chiuso" richiede una motivazione: nessun optimistic update finché non confermata
-      if (newStageId === "non_chiuso") {
-        const target = autoscuole.find((a) => a.id === draggableId)
-        setPendingLostMove({ id: draggableId, name: target?.name ?? "" })
-        return
+  const columns = useMemo(() => {
+    const query = normalizeText(search.trim())
+    const queryDigits = /^[\d\s+()./-]+$/.test(query) ? digits(query) : ""
+    const regionProvinces = filters.region ? (REGIONI_PROVINCE[filters.region] ?? []) : null
+    const byStage = new Map<string, PipelineItem[]>(STAGES.map((s) => [s.id, []]))
+    for (const a of autoscuole) {
+      if (filters.hidden.includes(a.stageId)) continue
+      if (regionProvinces && !regionProvinces.includes(a.province)) continue
+      if (filters.province && a.province !== filters.province) continue
+      if (filters.assignedTo === UNASSIGNED ? a.assignedTo : filters.assignedTo && a.assignedTo !== filters.assignedTo)
+        continue
+      if (query) {
+        const entry = index.get(a.id)
+        const found = entry?.text.includes(query) || (queryDigits !== "" && entry?.phone.includes(queryDigits))
+        if (!found) continue
       }
+      byStage.get(a.stageId)?.push(a)
+    }
+    return STAGES.filter((s) => !filters.hidden.includes(s.id)).map((stage) => ({
+      stage,
+      items: byStage.get(stage.id) ?? [],
+    }))
+  }, [autoscuole, index, search, filters])
 
-      applyStageMove(draggableId, newStageId)
-      await updateAutoscuolaStage(draggableId, newStageId)
-    },
-    [autoscuole, applyStageMove]
-  )
+  const shown = columns.reduce((sum, c) => sum + c.items.length, 0)
+  const filterCount =
+    (filters.assignedTo ? 1 : 0) +
+    (filters.hidden.length > 0 ? 1 : 0) +
+    (filters.region ? 1 : 0) +
+    (filters.province ? 1 : 0)
 
-  function handleConfirmLostMove(reason: string) {
-    if (!pendingLostMove) return
-    const { id } = pendingLostMove
+  const applyStage = useCallback((id: string, stageId: string) => {
+    setAutoscuole((prev) =>
+      prev.map((a) =>
+        a.id === id
+          ? {
+              ...a,
+              stageId,
+              // Il server imposta l'inizio della prova al primo ingresso in «In prova»
+              trialStartAt: stageId === "in_prova" && !a.trialStartAt ? new Date() : a.trialStartAt,
+            }
+          : a
+      )
+    )
+  }, [])
+
+  async function handleDragEnd({ draggableId, destination, source }: DropResult) {
+    if (!destination || destination.droppableId === source.droppableId) return
+    const target = autoscuole.find((a) => a.id === draggableId)
+    if (!target) return
+    setError("")
+
+    // «Non chiuso» richiede il motivo: la card si sposta solo dopo la conferma
+    if (destination.droppableId === "non_chiuso") {
+      setPendingLost({ id: target.id, name: target.name })
+      return
+    }
+
+    applyStage(target.id, destination.droppableId)
+    try {
+      await updateAutoscuolaStage(target.id, destination.droppableId)
+    } catch {
+      setAutoscuole((prev) => prev.map((a) => (a.id === target.id ? target : a)))
+      setError(`${target.name}: lo stato non è stato salvato. Riprova.`)
+    }
+  }
+
+  function handleConfirmLost(reason: string) {
+    if (!pendingLost) return
+    const { id, name } = pendingLost
     startLostTransition(async () => {
-      await updateAutoscuolaStage(id, "non_chiuso", { lostReason: reason })
-      applyStageMove(id, "non_chiuso")
-      setPendingLostMove(null)
+      try {
+        await updateAutoscuolaStage(id, "non_chiuso", { lostReason: reason })
+        applyStage(id, "non_chiuso")
+      } catch {
+        setError(`${name}: lo stato non è stato salvato. Riprova.`)
+      }
+      setPendingLost(null)
     })
   }
 
-  function toggleStageFilter(stageId: string) {
-    setFilters((f) => ({
-      ...f,
-      stages: f.stages.includes(stageId)
-        ? f.stages.filter((s) => s !== stageId)
-        : [...f.stages, stageId],
-    }))
-  }
-
-  function clearFilters() {
-    setFilters({ stages: [], region: null, province: null, assignedTo: null })
-  }
-
   return (
-    <div className="flex h-screen max-w-full flex-col">
-      {/* Toolbar */}
-      <div className="relative z-20 flex shrink-0 items-center gap-2.5 border-b border-border-1 bg-surface px-4 py-3">
-        <div className="relative">
-          <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-400" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cerca autoscuola…"
-            className="h-8 w-[220px] rounded-[999px] border border-border-1 bg-surface pl-8 pr-3 text-[12.5px] text-ink-900 outline-none placeholder:text-ink-400 focus:border-brand"
-          />
-        </div>
-
-        <div className="relative">
-          <button
-            onClick={() => setShowFilters(!showFilters)}
-            className="flex h-8 items-center gap-1.5 rounded-[999px] border px-3 text-[12px] font-medium transition-colors"
-            style={{
-              borderColor: hasActiveFilters ? "#1a1a2e" : undefined,
-              color: hasActiveFilters ? "#1a1a2e" : "#4b4b55",
-              backgroundColor: hasActiveFilters ? "#eeeef4" : undefined,
-            }}
+    <div className="flex h-[calc(100dvh-3rem)] flex-col bg-white leading-[normal] text-[#222222] md:h-screen">
+      <div className="flex shrink-0 flex-col items-center gap-4 border-b border-[#efefef] px-4 pt-7 pb-5 sm:px-7">
+        <h1 className="text-center text-[28px] font-bold tracking-[-0.3px] text-[#111111]">
+          {`${formatCount(shown)} ${shown === 1 ? "autoscuola" : "autoscuole"}`}
+        </h1>
+        <div className="flex w-full flex-wrap items-center justify-center gap-2.5">
+          <label
+            className={`flex h-[52px] w-[520px] max-w-full items-center gap-3 rounded-full bg-white px-5 text-[#6a6a6a] transition-shadow duration-150 ${RING} focus-within:shadow-[inset_0_0_0_1.5px_#111111]`}
           >
-            <Filter className="h-3.5 w-3.5" />
-            Filtri
-            {hasActiveFilters && (
-              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-brand text-[9px] font-bold text-white">
-                {filters.stages.length + (filters.region ? 1 : 0) + (filters.province ? 1 : 0) + (filters.assignedTo !== null ? 1 : 0)}
-              </span>
-            )}
-          </button>
-
-          {showFilters && (
-            <FilterPopover
-              stages={stages}
-              provinces={provinces}
-              salesUsers={salesUsers}
-              filters={filters}
-              onToggleStage={toggleStageFilter}
-              onSetRegion={(r) =>
-                setFilters((f) => ({
-                  ...f,
-                  region: r,
-                  // Se la provincia selezionata non appartiene alla nuova regione, azzerala
-                  province: r && f.province && !(REGIONI_PROVINCE[r] ?? []).includes(f.province) ? null : f.province,
-                }))
-              }
-              onSetProvince={(p) => setFilters((f) => ({ ...f, province: p }))}
-              onSetAssignedTo={(a) => setFilters((f) => ({ ...f, assignedTo: a }))}
-              onClose={() => setShowFilters(false)}
+            <Icon paths={PATHS.search} />
+            <input
+              type="search"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Cerca autoscuola, città o telefono"
+              aria-label="Cerca autoscuola"
+              className="min-w-0 flex-1 bg-transparent px-0.5 py-px text-[15px] text-[#222222] outline-none placeholder:text-[#9a9a9a] [&::-webkit-search-cancel-button]:cursor-pointer [&::-webkit-search-cancel-button]:brightness-[0.15] [&::-webkit-search-cancel-button]:grayscale"
             />
-          )}
-        </div>
-
-        {/* Active filter chips */}
-        {hasActiveFilters && (
-          <div className="flex items-center gap-1.5">
-            {filters.stages.map((sid) => {
-              const stage = stages.find((s) => s.id === sid)
-              return (
-                <span
-                  key={sid}
-                  className="flex items-center gap-1 rounded-[999px] px-2 py-0.5 text-[11px] font-medium"
-                  style={{ backgroundColor: (stage?.color ?? "#6a6a6a") + "15", color: stage?.color }}
-                >
-                  {stage?.label}
-                  <button onClick={() => toggleStageFilter(sid)}>
-                    <X className="h-2.5 w-2.5" />
-                  </button>
-                </span>
-              )
-            })}
-            {filters.region && (
-              <span className="flex items-center gap-1 rounded-[999px] bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-600">
-                {filters.region}
-                <button onClick={() => setFilters((f) => ({ ...f, region: null }))}>
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
-            )}
-            {filters.province && (
-              <span className="flex items-center gap-1 rounded-[999px] bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-600">
-                {filters.province}
-                <button onClick={() => setFilters((f) => ({ ...f, province: null }))}>
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
-            )}
-            {filters.assignedTo !== null && (
-              <span className="flex items-center gap-1 rounded-[999px] bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink-600">
-                {filters.assignedTo === "__unassigned__"
-                  ? "Non assegnate"
-                  : salesUsers.find((u) => u.id === filters.assignedTo)?.name ?? "Sales"}
-                <button onClick={() => setFilters((f) => ({ ...f, assignedTo: null }))}>
-                  <X className="h-2.5 w-2.5" />
-                </button>
-              </span>
-            )}
-            <button
-              onClick={clearFilters}
-              className="ml-1 text-[11px] font-medium text-brand hover:underline"
-            >
-              Resetta
-            </button>
-          </div>
-        )}
-
-        <div className="ml-auto flex items-center gap-3">
-          <span className="text-[12px] font-medium text-ink-400">
-            {filtered.length} autoscuole
-          </span>
+          </label>
           <button
-            onClick={() => setShowLegend(true)}
-            className="flex h-8 items-center gap-1.5 rounded-[999px] border border-border-1 px-3 text-[12px] font-medium text-ink-600 transition-colors hover:bg-surface-2"
+            type="button"
+            onClick={() => setNewStage(STAGES[0].id)}
+            aria-label="Nuova opportunità"
+            title="Nuova opportunità"
+            className={`flex h-[52px] w-[52px] cursor-pointer items-center justify-center rounded-full bg-[#111111] text-white transition-colors duration-150 hover:bg-[#2b2b2b] ${FOCUS}`}
           >
-            <HelpCircle className="h-3.5 w-3.5" />
+            <Icon paths={PATHS.plus} size={22} stroke={2.2} />
+          </button>
+          <div ref={filtersRef} className="sm:relative">
+            <button
+              type="button"
+              onClick={() => setShowFilters((v) => !v)}
+              aria-haspopup="dialog"
+              aria-expanded={showFilters}
+              className={`${TOOL} ${showFilters || filterCount > 0 ? RING_ON : RING}`}
+            >
+              <Icon
+                size={18}
+                paths={["M4 4h16v2.2a2 2 0 0 1 -.6 1.4l-4.4 4.4v7l-6 2v-8.5l-4.5 -4.9a2 2 0 0 1 -.5 -1.3z"]}
+              />
+              Filtri
+              {filterCount > 0 && (
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#111111] px-1.5 text-[12px] text-white">
+                  {filterCount}
+                </span>
+              )}
+            </button>
+            {showFilters && (
+              <FiltersPanel
+                filters={filters}
+                provinces={provinces}
+                people={people}
+                isAdmin={isAdmin}
+                shown={shown}
+                active={filterCount > 0}
+                onChange={setFilters}
+                onClose={() => setShowFilters(false)}
+              />
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setShowFilters(false)
+              setShowLegend(true)
+            }}
+            className={`${TOOL} ${RING}`}
+          >
+            <Icon size={18} paths={["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 9h.01", "M11 12h1v4h1"]} />
             Legenda
           </button>
-          <button
-            onClick={() => setNewOppStage("da_chiamare")}
-            className="flex h-8 items-center gap-1.5 rounded-[999px] bg-brand px-3.5 text-[12.5px] font-semibold text-white transition-colors hover:bg-brand/90"
-          >
-            <Plus className="h-3.5 w-3.5" />
-            Nuova opp.
-          </button>
         </div>
+        {error && (
+          <p role="alert" className="text-center text-[14px] font-medium text-[#c13515]">
+            {error}
+          </p>
+        )}
       </div>
 
-      {/* Content — isolated scroll container */}
-      <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
-        <KanbanView autoscuole={filtered} stages={stages} onDragEnd={handleDragEnd} onAddToStage={(stageId) => setNewOppStage(stageId)} isAdmin={isAdmin} salesUsers={salesUsers} />
+      <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-4 pt-5 sm:px-7">
+        <DragDropContext onDragEnd={handleDragEnd}>
+          <div className="flex h-full items-stretch gap-4">
+            {columns.map(({ stage, items }) => (
+              <Column
+                key={stage.id}
+                stage={stage}
+                items={items}
+                peopleById={peopleById}
+                onAdd={setNewStage}
+              />
+            ))}
+          </div>
+        </DragDropContext>
       </div>
 
-      {/* New opportunity dialog */}
-      {newOppStage && (
-        <NewOppDialog defaultStage={newOppStage} onClose={() => setNewOppStage(null)} />
-      )}
-
-      {/* Legend dialog */}
-      {showLegend && <LegendDialog onClose={() => setShowLegend(false)} />}
-
-      {/* Lost reason dialog — obbligatorio per "Non chiuso" */}
-      {pendingLostMove && (
+      {newStage && <NewOpportunity stageId={newStage} onClose={() => setNewStage(null)} />}
+      {showLegend && <Legend onClose={() => setShowLegend(false)} />}
+      {pendingLost && (
         <LostReasonDialog
-          autoscuolaName={pendingLostMove.name}
+          autoscuolaName={pendingLost.name}
           isPending={isLostPending}
-          onConfirm={handleConfirmLostMove}
-          onClose={() => setPendingLostMove(null)}
+          onConfirm={handleConfirmLost}
+          onClose={() => setPendingLost(null)}
         />
       )}
     </div>
   )
 }
 
-function FilterPopover({
-  stages,
-  provinces,
-  salesUsers,
+function FiltersPanel({
   filters,
-  onToggleStage,
-  onSetRegion,
-  onSetProvince,
-  onSetAssignedTo,
+  provinces,
+  people,
+  isAdmin,
+  shown,
+  active,
+  onChange,
   onClose,
 }: {
-  stages: StageConfig[]
+  filters: Filters
   provinces: string[]
-  salesUsers: SalesUser[]
-  filters: ActiveFilters
-  onToggleStage: (stageId: string) => void
-  onSetRegion: (r: string | null) => void
-  onSetProvince: (p: string | null) => void
-  onSetAssignedTo: (a: string | null) => void
+  people: Person[]
+  isAdmin: boolean
+  shown: number
+  active: boolean
+  onChange: (filters: Filters) => void
   onClose: () => void
 }) {
-  // Solo le regioni con almeno un'autoscuola nei dati caricati
-  const regions = Object.keys(REGIONI_PROVINCE).filter((r) =>
-    REGIONI_PROVINCE[r].some((p) => provinces.includes(p))
-  )
-  // La regione selezionata restringe le opzioni Provincia
+  const regions = Object.keys(REGIONI_PROVINCE).filter((r) => REGIONI_PROVINCE[r].some((p) => provinces.includes(p)))
   const visibleProvinces = filters.region
-    ? provinces.filter((p) => (REGIONI_PROVINCE[filters.region!] ?? []).includes(p))
+    ? provinces.filter((p) => REGIONI_PROVINCE[filters.region]?.includes(p))
     : provinces
 
+  const salesChip = (value: string, label: string, person?: Person | null) => (
+    <button
+      key={value}
+      type="button"
+      aria-pressed={filters.assignedTo === value}
+      onClick={() => onChange({ ...filters, assignedTo: value })}
+      className={`${CHIP} ${chipColors(filters.assignedTo === value)}`}
+    >
+      {person && (
+        <span className="-ml-1.5 flex rounded-full shadow-[0_0_0_1.5px_#ffffff]">
+          <SalesAvatar person={person} size={20} />
+        </span>
+      )}
+      {label}
+    </button>
+  )
+
   return (
-    <div className="absolute left-0 top-full z-50 mt-2 w-[280px] rounded-[14px] border border-border-1 bg-surface p-4 shadow-lg">
-      {/* Stage filters */}
-      <div className="mb-4">
-        <h4 className="mb-2 text-[11px] font-semibold tracking-wider text-ink-400 uppercase">Stage</h4>
+    <div
+      role="dialog"
+      aria-label="Filtri"
+      className={`fixed inset-x-4 bottom-4 z-40 flex max-h-[calc(100dvh-5rem)] flex-col gap-[18px] overflow-y-auto rounded-[28px] p-5 text-left duration-150 animate-in fade-in sm:absolute sm:inset-x-auto sm:top-full sm:bottom-auto sm:left-1/2 sm:mt-2.5 sm:max-h-[calc(100dvh-200px)] sm:w-[420px] sm:-translate-x-1/2 ${POPOVER}`}
+    >
+      {isAdmin && (
+        <div className="flex flex-col gap-2.5">
+          <span className={SECTION_LABEL}>Sales</span>
+          <div className="flex flex-wrap gap-1.5">
+            {salesChip("", "Tutti")}
+            {people.map((p) => salesChip(p.id, p.name, p))}
+            {salesChip(UNASSIGNED, "Non assegnate")}
+          </div>
+        </div>
+      )}
+      <div className="flex flex-col gap-2.5">
+        <span className={SECTION_LABEL}>Stati da mostrare</span>
         <div className="flex flex-wrap gap-1.5">
-          {stages.map((stage) => {
-            const isActive = filters.stages.includes(stage.id)
+          {STAGES.map((s) => {
+            const on = !filters.hidden.includes(s.id)
             return (
               <button
-                key={stage.id}
-                onClick={() => onToggleStage(stage.id)}
-                className="rounded-[999px] px-2.5 py-1 text-[11px] font-semibold transition-colors"
-                style={{
-                  backgroundColor: isActive ? stage.color : "#f7f7f7",
-                  color: isActive ? "white" : "#6a6a6a",
-                }}
+                key={s.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() =>
+                  onChange({
+                    ...filters,
+                    hidden: on ? [...filters.hidden, s.id] : filters.hidden.filter((id) => id !== s.id),
+                  })
+                }
+                className={`${CHIP} ${chipColors(on)}`}
               >
-                {stage.label}
+                {/* Il pallino nero di Cliente sparirebbe sul tasto nero */}
+                <span className={`flex rounded-full ${on && s.id === "cliente" ? "shadow-[0_0_0_1.5px_#ffffff]" : ""}`}>
+                  <Dot color={s.color} />
+                </span>
+                {s.label}
               </button>
             )
           })}
         </div>
       </div>
-
-      {/* Region filter */}
-      <div className="mb-4">
-        <h4 className="mb-2 text-[11px] font-semibold tracking-wider text-ink-400 uppercase">Regione</h4>
-        <select
-          value={filters.region ?? ""}
-          onChange={(e) => onSetRegion(e.target.value || null)}
-          className="h-8 w-full rounded-[8px] border border-border-1 px-2 text-[12px] text-ink-700 outline-none focus:border-brand"
-        >
-          <option value="">Tutte</option>
-          {regions.map((r) => (
-            <option key={r} value={r}>{r}</option>
-          ))}
-        </select>
+      <div className="flex flex-col gap-2.5">
+        <span className={SECTION_LABEL}>Zona</span>
+        <div className="grid grid-cols-2 gap-2">
+          <SelectMenu
+            label="Regione"
+            side="up"
+            value={filters.region}
+            options={[{ value: "", label: "Tutte le regioni" }, ...regions.map((r) => ({ value: r, label: r }))]}
+            onChange={(region) =>
+              onChange({
+                ...filters,
+                region,
+                province:
+                  region && !REGIONI_PROVINCE[region]?.includes(filters.province) ? "" : filters.province,
+              })
+            }
+          />
+          <SelectMenu
+            key={filters.region}
+            label="Provincia"
+            side="up"
+            value={filters.province}
+            options={[
+              { value: "", label: "Tutte le province" },
+              ...visibleProvinces
+                .map((p) => ({ value: p, label: formatProvince(p) }))
+                .sort((a, b) => a.label.localeCompare(b.label, "it")),
+            ]}
+            onChange={(province) => onChange({ ...filters, province })}
+          />
+        </div>
       </div>
-
-      {/* Province filter */}
-      <div className="mb-4">
-        <h4 className="mb-2 text-[11px] font-semibold tracking-wider text-ink-400 uppercase">Provincia</h4>
-        <select
-          value={filters.province ?? ""}
-          onChange={(e) => onSetProvince(e.target.value || null)}
-          className="h-8 w-full rounded-[8px] border border-border-1 px-2 text-[12px] text-ink-700 outline-none focus:border-brand"
+      <div className="flex items-center justify-between gap-3 border-t border-[#efefef] pt-3.5">
+        <button
+          type="button"
+          onClick={() => onChange(EMPTY_FILTERS)}
+          className={`h-10 cursor-pointer rounded-[8px] px-1 text-[14px] font-semibold text-[#6a6a6a] transition-colors duration-150 hover:text-[#111111] ${FOCUS}`}
         >
-          <option value="">Tutte</option>
-          {visibleProvinces.map((p) => (
-            <option key={p} value={p}>{formatProvince(p)}</option>
-          ))}
-        </select>
-      </div>
-
-      {/* Sales filter */}
-      <div className="mb-4">
-        <h4 className="mb-2 text-[11px] font-semibold tracking-wider text-ink-400 uppercase">Sales</h4>
-        <select
-          value={filters.assignedTo ?? ""}
-          onChange={(e) => onSetAssignedTo(e.target.value || null)}
-          className="h-8 w-full rounded-[8px] border border-border-1 px-2 text-[12px] text-ink-700 outline-none focus:border-brand"
+          Azzera filtri
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className={`h-10 cursor-pointer rounded-full bg-[#111111] px-5 text-[14px] font-semibold text-white transition-colors duration-150 hover:bg-[#2b2b2b] ${FOCUS}`}
         >
-          <option value="">Tutti</option>
-          <option value="__unassigned__">Non assegnate</option>
-          {salesUsers.map((u) => (
-            <option key={u.id} value={u.id}>{u.name}</option>
-          ))}
-        </select>
+          {active ? `Mostra ${formatCount(shown)} ${shown === 1 ? "autoscuola" : "autoscuole"}` : "Fatto"}
+        </button>
       </div>
-
-      <button
-        onClick={onClose}
-        className="w-full rounded-[999px] bg-surface-2 py-1.5 text-[12px] font-medium text-ink-600 hover:bg-border-1"
-      >
-        Chiudi
-      </button>
     </div>
   )
 }
 
-function KanbanView({
-  autoscuole,
-  stages,
-  onDragEnd,
-  onAddToStage,
-  isAdmin = false,
-  salesUsers,
-}: {
-  autoscuole: AutoscuolaFlat[]
-  stages: StageConfig[]
-  onDragEnd: (result: DropResult) => void
-  onAddToStage: (stageId: string) => void
-  isAdmin?: boolean
-  salesUsers: SalesUser[]
-}) {
-  return (
-    <DragDropContext onDragEnd={onDragEnd}>
-      <div className="flex h-full gap-3 overflow-x-auto px-4 py-4" style={{ backgroundColor: "#f2f2f2" }}>
-        {stages.map((stage) => (
-          <KanbanColumn
-            key={stage.id}
-            stage={stage}
-            autoscuole={autoscuole.filter((a) => a.stageId === stage.id)}
-            onAddToStage={onAddToStage}
-            isAdmin={isAdmin}
-            salesUsers={salesUsers}
-          />
-        ))}
-      </div>
-    </DragDropContext>
-  )
-}
-
-function getSalesColor(salesName: string | null, salesUsers: SalesUser[]): string {
-  if (!salesName) return "#929292"
-  const idx = salesUsers.findIndex((u) => u.name === salesName)
-  return SALES_COLORS[idx >= 0 ? idx % SALES_COLORS.length : 0]
-}
-
-const INITIAL_VISIBLE = 30
-const LOAD_MORE_COUNT = 50
-
-function KanbanColumn({
+const Column = memo(function Column({
   stage,
-  autoscuole,
-  onAddToStage,
-  isAdmin,
-  salesUsers,
+  items,
+  peopleById,
+  onAdd,
 }: {
-  stage: StageConfig
-  autoscuole: AutoscuolaFlat[]
-  onAddToStage: (stageId: string) => void
-  isAdmin: boolean
-  salesUsers: SalesUser[]
+  stage: (typeof STAGES)[number]
+  items: PipelineItem[]
+  peopleById: Map<string, Person>
+  onAdd: (stageId: string) => void
 }) {
-  const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE)
-  const items = autoscuole.slice(0, visibleCount)
-  const hiddenCount = autoscuole.length - visibleCount
+  const [limit, setLimit] = useState(PAGE_SIZE)
+  const rest = items.length - limit
 
   return (
-    <div className="flex w-[280px] shrink-0 flex-col" style={{ maxHeight: "100%" }}>
-      {/* Column header — Notion style pill */}
-      <div className="mb-2.5 flex items-center gap-2 px-1">
-        <div
-          className="flex items-center gap-1.5 rounded-[999px] px-2.5 py-1"
-          style={{ backgroundColor: stage.color + "18" }}
-        >
-          <span
-            className="inline-block h-[8px] w-[8px] rounded-full"
-            style={{ backgroundColor: stage.color }}
-          />
-          <span
-            className="text-[12px] font-semibold uppercase tracking-[0.3px]"
-            style={{ color: stage.color }}
-          >
-            {stage.label}
-          </span>
-          <span
-            className="text-[12px] font-medium"
-            style={{ color: stage.color, opacity: 0.7 }}
-          >
-            {autoscuole.length}
-          </span>
-        </div>
+    <section
+      aria-label={stage.label}
+      className="flex w-[300px] shrink-0 flex-col rounded-t-[18px] bg-[#f7f7f7]"
+    >
+      <header className="flex items-center gap-2 px-4 pt-4 pb-3">
+        <Dot color={stage.color} />
+        <h2 className="text-[14px] font-semibold text-[#222222]">{stage.label}</h2>
+        <span className="text-[13px] font-medium text-[#6a6a6a]">{formatCount(items.length)}</span>
         <button
-          onClick={() => onAddToStage(stage.id)}
-          className="ml-auto flex h-5 w-5 items-center justify-center rounded text-ink-400 transition-colors hover:bg-white hover:text-ink-600"
+          type="button"
+          onClick={() => onAdd(stage.id)}
+          aria-label={`Aggiungi a ${stage.label}`}
           title={`Aggiungi a ${stage.label}`}
+          className={`relative ml-auto flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[#6a6a6a] transition-colors duration-[120ms] after:absolute after:-inset-1.5 hover:bg-[#ebebeb] hover:text-[#111111] ${FOCUS}`}
         >
-          <Plus className="h-3.5 w-3.5" />
+          <Icon paths={PATHS.plus} size={16} />
         </button>
-      </div>
-
-      {/* Droppable area — scrollable */}
+      </header>
       <Droppable droppableId={stage.id}>
-        {(provided, snapshot) => (
+        {(drop, dropState) => (
           <div
-            ref={provided.innerRef}
-            {...provided.droppableProps}
-            className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-[8px] p-0.5 transition-colors kanban-scroll"
-            style={{
-              backgroundColor: snapshot.isDraggingOver ? stage.color + "0A" : "transparent",
-            }}
+            ref={drop.innerRef}
+            {...drop.droppableProps}
+            className={`kanban-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-1.5 transition-colors duration-150 ${
+              dropState.isDraggingOver ? "bg-[#efefef]" : ""
+            }`}
           >
-            {items.map((item, index) => (
-              <Draggable key={item.id} draggableId={item.id} index={index}>
-                {(provided, snapshot) => (
-                  <Link
-                    href={`/autoscuola/${item.id}`}
-                    ref={provided.innerRef}
-                    {...provided.draggableProps}
-                    {...provided.dragHandleProps}
-                    className="shrink-0 cursor-pointer rounded-[14px] border px-3.5 py-3 transition-shadow hover:shadow-[0_2px_8px_rgba(15,23,42,0.06)]"
-                    style={{
-                      ...provided.draggableProps.style,
-                      backgroundColor: stage.color + "08",
-                      borderColor: stage.color + "20",
-                      boxShadow: snapshot.isDragging
-                        ? "0 8px 24px rgba(15,23,42,0.12)"
-                        : undefined,
-                    }}
+            {items.slice(0, limit).map((item, i) => (
+              <Draggable key={item.id} draggableId={item.id} index={i}>
+                {(drag, dragState) => (
+                  <div
+                    ref={drag.innerRef}
+                    {...drag.draggableProps}
+                    {...drag.dragHandleProps}
+                    role={undefined}
+                    tabIndex={-1}
+                    className="shrink-0 pb-2.5"
                   >
-                    {/* Countdown mese di prova — quanto manca al passaggio automatico a Cliente */}
-                    {item.stageId === "in_prova" && item.trialStartAt && (() => {
-                      const daysLeft = TRIAL_DAYS - Math.floor((Date.now() - new Date(item.trialStartAt).getTime()) / 86400000)
-                      return daysLeft > 0 ? (
-                        <span className="mb-1.5 inline-flex items-center gap-1 rounded-[999px] bg-yellow-50 px-2 py-0.5 text-[10.5px] font-bold text-yellow-600">
-                          <Clock className="h-3 w-3" />
-                          Cliente tra {daysLeft} {daysLeft === 1 ? "giorno" : "giorni"}
-                        </span>
-                      ) : (
-                        <span className="mb-1.5 inline-flex items-center gap-1 rounded-[999px] bg-yellow-50 px-2 py-0.5 text-[10.5px] font-bold text-yellow-600">
-                          <Clock className="h-3 w-3" />
-                          In promozione a Cliente
-                        </span>
-                      )
-                    })()}
-                    {/* Name */}
-                    <p className="mb-0.5 text-[14px] font-bold leading-snug text-ink-900">
-                      {item.name.replace("Autoscuola ", "")}
-                      {item.groupId && (
-                        <span
-                          className="ml-1.5 inline-block rounded-[4px] bg-brand-50 px-1.5 py-0.5 align-middle text-[9.5px] font-bold text-brand"
-                          title="Gruppo multi-sede"
-                        >
-                          ⧉ Gruppo
-                        </span>
-                      )}
-                    </p>
-                    {/* Owner / Town */}
-                    <p className="mb-2.5 text-[12.5px] text-ink-500">
-                      {item.owner || `${item.town}, ${formatProvince(item.province)}`}
-                    </p>
-
-                    {/* Sales assignee */}
-                    {isAdmin && item.salesName && (
-                      <div className="mb-2.5 flex items-center gap-1.5">
-                        <span
-                          className="inline-block h-[10px] w-[10px] rounded-full"
-                          style={{ backgroundColor: getSalesColor(item.salesName, salesUsers) }}
-                        />
-                        <span className="text-[12px] text-ink-600">{item.salesName}</span>
-                      </div>
-                    )}
-
-                    {/* Phone */}
-                    {item.phone && (
-                      <p
-                        className="mb-0.5 text-[13px] font-semibold"
-                        style={{ color: "#0D9488" }}
-                        onClick={(e) => {
-                          e.preventDefault()
-                          e.stopPropagation()
-                          window.location.href = `tel:${item.phone}`
-                        }}
-                      >
-                        {item.phone}
-                      </p>
-                    )}
-                    {/* Email */}
-                    {item.email && (
-                      <p className="mb-2 text-[12px] text-ink-500">{item.email}</p>
-                    )}
-
-                    {/* Footer: pipeline value */}
-                    {item.pipelineValue != null && item.pipelineValue > 0 && (
-                      <div className="pt-1">
-                        <span className="text-[11.5px] font-semibold text-ink-500">
-                          €{item.pipelineValue.toLocaleString("it-IT")}
-                        </span>
-                      </div>
-                    )}
-                  </Link>
+                    <Card
+                      item={item}
+                      person={item.assignedTo ? peopleById.get(item.assignedTo) : null}
+                      dragging={dragState.isDragging}
+                    />
+                  </div>
                 )}
               </Draggable>
             ))}
-            {hiddenCount > 0 && (
+            {drop.placeholder}
+            {rest > 0 && (
               <button
-                onClick={() => setVisibleCount((c) => c + LOAD_MORE_COUNT)}
-                className="shrink-0 rounded-[8px] border border-dashed border-[#dddddd] py-2 text-center text-[11px] font-medium text-ink-400 transition-colors hover:border-ink-400 hover:text-ink-600"
+                type="button"
+                onClick={() => setLimit((n) => n + MORE_SIZE)}
+                className={`mb-2.5 h-11 shrink-0 cursor-pointer rounded-full text-[13px] font-semibold text-[#6a6a6a] transition-colors duration-150 hover:bg-[#ebebeb] hover:text-[#111111] ${FOCUS}`}
               >
-                +{hiddenCount} altre
+                Mostra altre ({formatCount(rest)})
               </button>
             )}
-            {provided.placeholder}
+            {items.length === 0 && !dropState.isDraggingOver && (
+              <p className="mt-2 px-2 py-5 text-center text-[13px] text-[#8a8a8a]">Nessuna autoscuola</p>
+            )}
           </div>
         )}
       </Droppable>
-    </div>
+    </section>
+  )
+})
+
+function trialLabel(start: Date) {
+  const left = TRIAL_DAYS - Math.floor((Date.now() - new Date(start).getTime()) / 86400000)
+  if (left <= 0) return "In passaggio a Cliente"
+  return `Cliente tra ${left} ${left === 1 ? "giorno" : "giorni"}`
+}
+
+const Card = memo(function Card({
+  item,
+  person,
+  dragging,
+}: {
+  item: PipelineItem
+  person: Person | null | undefined
+  dragging: boolean
+}) {
+  return (
+    <Link
+      href={`/autoscuola/${item.id}`}
+      prefetch={false}
+      draggable={false}
+      className={`relative flex cursor-pointer flex-col gap-1.5 rounded-[18px] bg-white px-4 py-3.5 text-[#222222] transition-shadow duration-[120ms] ${
+        dragging
+          ? "shadow-[inset_0_0_0_1.5px_#111111]"
+          : "shadow-[inset_0_0_0_1px_#dddddd] hover:shadow-[inset_0_0_0_1px_#bdbdbd]"
+      } ${FOCUS}`}
+    >
+      <div className="text-[15px] leading-[1.3] font-semibold break-words text-[#111111]">
+        {item.name}
+        {item.groupId && (
+          <span title="Gruppo con più sedi" className="ml-1.5 inline-block align-[-2px] text-[#6a6a6a]">
+            <Icon paths={PATHS.building} size={15} />
+            <span className="sr-only">Gruppo con più sedi</span>
+          </span>
+        )}
+      </div>
+      <div className="text-[13px] leading-[1.35] break-words text-[#6a6a6a]">
+        {item.owner || `${item.town}, ${formatProvince(item.province)}`}
+      </div>
+      {item.stageId === "in_prova" && item.trialStartAt && (
+        <div className="flex items-center gap-1.5 text-[13px] font-medium text-[#7a5d0a]">
+          <Icon paths={PATHS.clock} size={15} />
+          {trialLabel(item.trialStartAt)}
+        </div>
+      )}
+      <div className="mt-1.5 flex items-center justify-between gap-2">
+        <span
+          className={`flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-[#222222] ${item.phone ? "hover:underline" : ""}`}
+          onClick={(e) => {
+            if (!item.phone) return
+            e.preventDefault()
+            window.location.href = `tel:${item.phone.replace(/[^\d+]/g, "")}`
+          }}
+        >
+          <Icon paths={PATHS.phone} size={15} />
+          <span className="truncate">{item.phone || "Nessun numero"}</span>
+        </span>
+        <span title={person?.name ?? "Non assegnata"} className="flex shrink-0">
+          <SalesAvatar person={person} size={26} />
+          <span className="sr-only">{person?.name ?? "Non assegnata"}</span>
+        </span>
+      </div>
+    </Link>
+  )
+})
+
+function Field({
+  label,
+  required = false,
+  className = "",
+  ...input
+}: { label: string; required?: boolean } & React.ComponentProps<"input">) {
+  return (
+    <label className={`flex min-w-0 flex-col gap-2 ${className}`}>
+      <span className="text-[14px] font-semibold text-[#222222]">
+        {label} {required && <span className="text-[#c13515]">*</span>}
+      </span>
+      <input {...input} required={required} className={FIELD} />
+    </label>
   )
 }
 
-function NewOppDialog({ defaultStage, onClose }: { defaultStage: string; onClose: () => void }) {
+const STAGE_OPTIONS = STAGES.map((s) => ({ value: s.id as string, label: s.label, leading: <Dot color={s.color} /> }))
+
+function NewOpportunity({ stageId, onClose }: { stageId: string; onClose: () => void }) {
   const router = useRouter()
+  const titleId = useId()
   const [isPending, startTransition] = useTransition()
+  const [error, setError] = useState("")
   const [form, setForm] = useState({
     name: "",
     owner: "",
@@ -680,178 +664,133 @@ function NewOppDialog({ defaultStage, onClose }: { defaultStage: string; onClose
     town: "",
     phone: "",
     email: "",
-    stageId: defaultStage,
+    stageId: getStage(stageId).id as string,
   })
+  const set = (key: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setError("")
+    setForm((prev) => ({ ...prev, [key]: e.target.value }))
+  }
+  const valid = Boolean(form.name.trim() && form.province.trim() && form.town.trim())
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!form.name || !form.province || !form.town) return
+    if (!valid || isPending) return
+    const province = form.province.trim().toUpperCase()
+    if (!PROVINCE_NAMES[province]) {
+      setError("Provincia non riconosciuta: scrivi la sigla, per esempio RM.")
+      return
+    }
     startTransition(async () => {
-      const id = await createAutoscuola(form)
-      onClose()
-      router.push(`/autoscuola/${id}`)
+      try {
+        const id = await createAutoscuola({
+          ...form,
+          name: form.name.trim(),
+          town: form.town.trim(),
+          province,
+        })
+        router.push(`/autoscuola/${id}`)
+        onClose()
+      } catch {
+        setError("L’autoscuola non è stata creata. Riprova.")
+      }
     })
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
-      <div
-        className="w-[520px] rounded-[20px] border border-border-1 bg-surface p-6 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-5 flex items-center justify-between">
-          <h2 className="text-[18px] font-bold text-ink-900">Nuova opportunità</h2>
-          <button onClick={onClose} className="flex h-7 w-7 items-center justify-center rounded-lg text-ink-400 hover:bg-surface-2">
-            <X className="h-4 w-4" />
+    <Dialog labelledBy={titleId} onClose={onClose} locked={isPending} className="w-[560px]">
+      <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-5">
+        <div className="flex items-center justify-between gap-4">
+          <h2 id={titleId} className="text-[22px] font-bold tracking-[-0.2px] text-[#111111]">
+            Nuova opportunità
+          </h2>
+          <CloseButton onClick={onClose} disabled={isPending} />
+        </div>
+        <Field label="Nome autoscuola" required autoFocus value={form.name} onChange={set("name")} placeholder="Autoscuola XYZ" />
+        <Field label="Titolare" value={form.owner} onChange={set("owner")} placeholder="Mario Rossi" />
+        <div className="grid grid-cols-[120px_minmax(0,1fr)] gap-3">
+          <Field
+            label="Provincia"
+            required
+            maxLength={2}
+            autoCapitalize="characters"
+            value={form.province}
+            onChange={set("province")}
+            placeholder="RM"
+          />
+          <Field label="Città" required value={form.town} onChange={set("town")} placeholder="Roma" />
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <Field label="Telefono" type="tel" value={form.phone} onChange={set("phone")} placeholder="06 1234 5678" />
+          <Field label="Email" type="email" value={form.email} onChange={set("email")} placeholder="info@autoscuola.it" />
+        </div>
+        <div className="relative flex flex-col gap-2">
+          <span className="text-[14px] font-semibold text-[#222222]">Stato iniziale</span>
+          <SelectMenu
+            label="Stato iniziale"
+            anchored={false}
+            side="up"
+            columns={2}
+            value={form.stageId}
+            options={STAGE_OPTIONS}
+            onChange={(value) => setForm((prev) => ({ ...prev, stageId: value }))}
+          />
+        </div>
+        {error && (
+          <p role="alert" className="text-[14px] font-medium text-[#c13515]">
+            {error}
+          </p>
+        )}
+        <div className="mt-1 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isPending}
+            className={`h-12 cursor-pointer rounded-full bg-white px-[22px] text-[15px] font-semibold text-[#222222] transition-colors duration-150 hover:bg-[#f0f0f0] disabled:cursor-default ${RING} ${FOCUS}`}
+          >
+            Annulla
+          </button>
+          <button
+            type="submit"
+            disabled={!valid || isPending}
+            aria-busy={isPending}
+            className={`h-12 rounded-full px-[22px] text-[15px] font-semibold text-white transition-colors duration-150 ${
+              valid ? "cursor-pointer bg-[#111111] hover:bg-[#2b2b2b] disabled:cursor-default" : "cursor-default bg-[#d4d4d4]"
+            } ${FOCUS}`}
+          >
+            <Pending show={isPending}>Crea opportunità</Pending>
           </button>
         </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3.5">
-          <div>
-            <label className="mb-1.5 block text-[12.5px] font-medium text-ink-700">Nome autoscuola *</label>
-            <input
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              className="h-[38px] w-full rounded-[10px] border border-border-1 bg-surface px-3 text-[13px] text-ink-900 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-              placeholder="Autoscuola XYZ"
-              required
-            />
-          </div>
-          <div>
-            <label className="mb-1.5 block text-[12.5px] font-medium text-ink-700">Titolare</label>
-            <input
-              value={form.owner}
-              onChange={(e) => setForm({ ...form, owner: e.target.value })}
-              className="h-[38px] w-full rounded-[10px] border border-border-1 bg-surface px-3 text-[13px] text-ink-900 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-              placeholder="Mario Rossi"
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1.5 block text-[12.5px] font-medium text-ink-700">Provincia *</label>
-              <input
-                value={form.province}
-                onChange={(e) => setForm({ ...form, province: e.target.value.toUpperCase().slice(0, 2) })}
-                className="h-[38px] w-full rounded-[10px] border border-border-1 bg-surface px-3 text-[13px] text-ink-900 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-                placeholder="RM"
-                maxLength={2}
-                required
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-[12.5px] font-medium text-ink-700">Città *</label>
-              <input
-                value={form.town}
-                onChange={(e) => setForm({ ...form, town: e.target.value })}
-                className="h-[38px] w-full rounded-[10px] border border-border-1 bg-surface px-3 text-[13px] text-ink-900 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-                placeholder="Roma"
-                required
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1.5 block text-[12.5px] font-medium text-ink-700">Telefono</label>
-              <input
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                className="h-[38px] w-full rounded-[10px] border border-border-1 bg-surface px-3 text-[13px] text-ink-900 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-                placeholder="+39 06 1234 5678"
-              />
-            </div>
-            <div>
-              <label className="mb-1.5 block text-[12.5px] font-medium text-ink-700">Email</label>
-              <input
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-                className="h-[38px] w-full rounded-[10px] border border-border-1 bg-surface px-3 text-[13px] text-ink-900 outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
-                placeholder="info@autoscuola.it"
-                type="email"
-              />
-            </div>
-          </div>
-          <div>
-            <label className="mb-1.5 block text-[12.5px] font-medium text-ink-700">Stage iniziale</label>
-            <select
-              value={form.stageId}
-              onChange={(e) => setForm({ ...form, stageId: e.target.value })}
-              className="h-[38px] w-full rounded-[10px] border border-border-1 bg-surface px-3 text-[13px] text-ink-900 outline-none focus:border-brand"
-            >
-              {STAGES.map((s) => (
-                <option key={s.id} value={s.id}>{s.label}</option>
-              ))}
-            </select>
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="h-9 rounded-[999px] border border-border-1 px-4 text-[13px] font-medium text-ink-600 hover:bg-surface-2"
-            >
-              Annulla
-            </button>
-            <button
-              type="submit"
-              disabled={isPending}
-              className="h-9 rounded-[999px] bg-brand px-5 text-[13px] font-semibold text-white hover:bg-brand/90 disabled:opacity-50"
-            >
-              {isPending ? "Creazione..." : "Crea opportunità"}
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
+      </form>
+    </Dialog>
   )
 }
 
-function LegendDialog({ onClose }: { onClose: () => void }) {
-  // Split stages into two columns
-  const half = Math.ceil(STAGES.length / 2)
-  const leftStages = STAGES.slice(0, half)
-  const rightStages = STAGES.slice(half)
-
+function Legend({ onClose }: { onClose: () => void }) {
+  const titleId = useId()
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={onClose}>
-      <div
-        className="w-[680px] rounded-[20px] border border-border-1 bg-surface p-8 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-7 flex items-center justify-between">
-          <h2 className="text-[20px] font-bold text-ink-900">Legenda Stati CRM</h2>
-          <button onClick={onClose} className="flex h-8 w-8 items-center justify-center rounded-lg text-ink-400 hover:bg-surface-2">
-            <X className="h-5 w-5" />
-          </button>
+    <Dialog labelledBy={titleId} onClose={onClose} className="w-[760px]">
+      <div className="flex items-center justify-between gap-4">
+        <div>
+          <h2 id={titleId} className="text-[22px] font-bold tracking-[-0.2px] text-[#111111]">
+            Legenda degli stati
+          </h2>
+          <p className="mt-1 text-[14px] text-[#6a6a6a]">Cosa significa ogni colonna della pipeline.</p>
         </div>
-
-        <div className="grid grid-cols-2 gap-x-10 gap-y-5">
-          {[...leftStages, ...rightStages].map((stage, i) => {
-            const isLeft = i < half
-            const col = isLeft ? leftStages : rightStages
-            const idx = isLeft ? i : i - half
-            const s = col[idx]
-            return (
-              <div key={s.id} className="flex items-center gap-4">
-                <span
-                  className="inline-flex shrink-0 items-center gap-[6px] rounded-[999px] px-3 py-1.5 text-[12px] font-bold whitespace-nowrap uppercase tracking-[0.3px]"
-                  style={{
-                    color: s.color,
-                    backgroundColor: s.color + "18",
-                  }}
-                >
-                  <span
-                    className="inline-block h-[7px] w-[7px] rounded-full"
-                    style={{ backgroundColor: s.color }}
-                  />
-                  {s.label}
-                </span>
-                <span className="text-[13px] text-ink-500">
-                  {STAGE_DESCRIPTIONS[s.id] ?? ""}
-                </span>
-              </div>
-            )
-          })}
-        </div>
+        <CloseButton onClick={onClose} />
       </div>
-    </div>
+      <div className="mt-5 grid gap-x-8 sm:grid-cols-2">
+        {STAGES.map((s) => (
+          <div key={s.id} className="flex gap-3 border-b border-[#f0f0f0] py-3.5">
+            <span className="mt-[5px] flex self-start">
+              <Dot color={s.color} size={10} />
+            </span>
+            <span className="flex min-w-0 flex-col gap-[3px]">
+              <span className="text-[15px] font-semibold text-[#111111]">{s.label}</span>
+              <span className="text-[14px] leading-[1.45] text-[#6a6a6a]">{STAGE_DESCRIPTIONS[s.id]}</span>
+            </span>
+          </div>
+        ))}
+      </div>
+    </Dialog>
   )
 }

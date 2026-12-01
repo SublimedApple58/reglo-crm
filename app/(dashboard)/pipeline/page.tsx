@@ -4,7 +4,6 @@ import { redirect } from "next/navigation"
 import { getAutoscuole } from "@/lib/actions/autoscuole"
 import { getSalesTeam } from "@/lib/actions/data"
 import { PipelineClient } from "@/components/pages/pipeline-client"
-import { STAGES } from "@/lib/constants"
 
 export default async function PipelinePage() {
   const session = await auth()
@@ -18,18 +17,29 @@ export default async function PipelinePage() {
   const filters = isAdmin ? undefined : { assignedTo: u.id as string }
   const [results, team] = await Promise.all([getAutoscuole(filters), getSalesTeam()])
 
-  const autoscuoleFlat = results.map((r) => ({
-    ...r.autoscuola,
-    stageName: r.stage.label,
-    stageColor: r.stage.color,
-    salesName: r.salesUser?.name ?? null,
+  const autoscuole = results.map(({ autoscuola: a }) => ({
+    id: a.id,
+    name: a.name,
+    owner: a.owner,
+    province: a.province,
+    town: a.town,
+    address: a.address,
+    phone: a.phone,
+    stageId: a.stageId,
+    trialStartAt: a.trialStartAt,
+    groupId: a.groupId,
+    assignedTo: a.assignedTo,
   }))
 
-  const salesUsers = team.map((t) => ({ id: t.user.id, name: t.user.name }))
+  // Chi non è più attivo resta solo se ha ancora autoscuole
+  const people = team
+    .filter((t) => t.user.active || t.autoscuoleCount > 0)
+    .sort((a, b) => b.autoscuoleCount - a.autoscuoleCount)
+    .map(({ user }) => ({ id: user.id, name: user.name, color: user.color, avatar: user.avatar }))
 
   return (
     <Suspense>
-      <PipelineClient autoscuole={autoscuoleFlat} stages={[...STAGES]} salesUsers={salesUsers} isAdmin={isAdmin} />
+      <PipelineClient autoscuole={autoscuole} people={people} isAdmin={isAdmin} />
     </Suspense>
   )
 }

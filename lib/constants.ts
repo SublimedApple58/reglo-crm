@@ -1,31 +1,39 @@
+// Fonte unica di nomi, colori e ordine degli stati. Le righe di pipeline_stages servono solo
+// al vincolo su autoscuole.stage_id: label e color nel DB possono essere vecchi, non usarli nella UI.
 export const STAGES = [
-  { id: "da_chiamare", label: "Da chiamare", color: "#6a6a6a", tone: "slate", order: 0 },
-  { id: "non_interessato", label: "Non interessato", color: "#c13515", tone: "red", order: 1 },
-  { id: "follow_up", label: "Follow up", color: "#2563EB", tone: "blue", order: 2 },
-  { id: "email", label: "Email", color: "#0E7490", tone: "teal", order: 3 },
-  { id: "in_attesa", label: "In attesa", color: "#7C3AED", tone: "violet", order: 4 },
-  { id: "appuntamento", label: "Appuntamento", color: "#16A34A", tone: "green", order: 5 },
-  { id: "no_show", label: "No show", color: "#D97706", tone: "orange", order: 6 },
-  { id: "in_prova", label: "In prova", color: "#CA8A04", tone: "yellow", order: 7 },
-  { id: "cliente", label: "Cliente", color: "#1a1a2e", tone: "navy", order: 8 },
-  { id: "non_chiuso", label: "Non chiuso", color: "#7f1d1d", tone: "red", order: 9 },
-  { id: "abbandonato", label: "CI hanno abbandonato", color: "#EA580C", tone: "orange", order: 10 },
-  { id: "nuove_features", label: "Nuove features", color: "#A855F7", tone: "violet", order: 11 },
+  { id: "da_chiamare", label: "Da chiamare", color: "#8a8a8a", tone: "slate", order: 0 },
+  { id: "da_richiamare", label: "Da richiamare", color: "#5b7a99", tone: "slate", order: 1 },
+  { id: "non_interessato", label: "Non interessato", color: "#c13515", tone: "red", order: 2 },
+  { id: "follow_up", label: "Follow up", color: "#2f5fc4", tone: "blue", order: 3 },
+  { id: "email", label: "Email", color: "#0f8a72", tone: "teal", order: 4 },
+  { id: "in_attesa", label: "In attesa", color: "#7a52e0", tone: "violet", order: 5 },
+  { id: "appuntamento", label: "Appuntamento", color: "#1f9d55", tone: "green", order: 6 },
+  { id: "no_show", label: "No show", color: "#d9822b", tone: "orange", order: 7 },
+  { id: "in_prova", label: "In prova", color: "#b8901a", tone: "yellow", order: 8 },
+  { id: "cliente", label: "Cliente", color: "#111111", tone: "black", order: 9 },
+  { id: "non_chiuso", label: "Non chiuso", color: "#7a1f1f", tone: "red", order: 10 },
+  { id: "abbandonato", label: "Ci hanno abbandonato", color: "#e0561f", tone: "orange", order: 11 },
+  { id: "nuove_features", label: "Nuove features", color: "#a35ce0", tone: "violet", order: 12 },
 ] as const
 
 export const STAGE_DESCRIPTIONS: Record<string, string> = {
-  da_chiamare: "Nuovi lead inseriti",
-  non_interessato: "Perso o disinteressato",
-  follow_up: "Follow-up telefonico",
-  email: "In attesa di risposta email",
-  in_attesa: "Ha fatto l'appuntamento ma sta aspettando nuove features o deve decidere",
-  appuntamento: "Demo fissata su calendario",
-  no_show: "Non si è presentato all'appuntamento",
-  in_prova: "Mese di prova in corso — passa automaticamente a Cliente allo scadere",
-  cliente: "Contratto e fattura OK",
-  non_chiuso: "Trattativa non andata a buon fine",
-  abbandonato: "Erano clienti ma ci hanno abbandonato (churn)",
-  nuove_features: "Interessati a nuove features non ancora disponibili",
+  da_chiamare: "Nuovi lead inseriti, ancora da contattare.",
+  da_richiamare: "Già chiamati ma senza risposta, o da richiamare più tardi.",
+  non_interessato: "Contattati, non interessati in questo momento.",
+  follow_up: "Da richiamare per un follow up telefonico.",
+  email: "In attesa di risposta a una email.",
+  in_attesa: "Hanno fatto la demo ma aspettano nuove funzioni o devono decidere.",
+  appuntamento: "Demo fissata in calendario.",
+  no_show: "Non si sono presentati all’appuntamento.",
+  in_prova: "Mese di prova in corso, alla scadenza passano a Cliente.",
+  cliente: "Contratto firmato e fattura pagata.",
+  non_chiuso: "Trattativa non andata a buon fine.",
+  abbandonato: "Erano clienti e hanno disdetto.",
+  nuove_features: "Interessati a funzioni non ancora disponibili.",
+}
+
+export function getStage(id: string): (typeof STAGES)[number] {
+  return STAGES.find((s) => s.id === id) ?? STAGES[0]
 }
 
 export type StageId = (typeof STAGES)[number]["id"]

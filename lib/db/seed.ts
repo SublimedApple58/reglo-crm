@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs"
 import * as schema from "./schema"
 import { readFileSync, existsSync } from "fs"
 import { join } from "path"
+import { STAGES } from "../constants"
 
 // Load .env.local
 const envPath = join(process.cwd(), ".env.local")
@@ -40,20 +41,7 @@ async function seed() {
   console.log("✅ Database cleaned")
 
   // 1. Pipeline Stages (structural — always needed)
-  const stages = [
-    { id: "da_chiamare", label: "Da chiamare", color: "#6a6a6a", tone: "slate", order: 0 },
-    { id: "non_interessato", label: "Non interessato", color: "#c13515", tone: "red", order: 1 },
-    { id: "follow_up", label: "Follow up", color: "#2563EB", tone: "blue", order: 2 },
-    { id: "email", label: "Email", color: "#0E7490", tone: "teal", order: 3 },
-    { id: "in_attesa", label: "In attesa", color: "#7C3AED", tone: "violet", order: 4 },
-    { id: "appuntamento", label: "Appuntamento", color: "#16A34A", tone: "green", order: 5 },
-    { id: "no_show", label: "No show", color: "#D97706", tone: "orange", order: 6 },
-    { id: "in_prova", label: "In prova", color: "#CA8A04", tone: "yellow", order: 7 },
-    { id: "cliente", label: "Cliente", color: "#1a1a2e", tone: "navy", order: 8 },
-    { id: "non_chiuso", label: "Non chiuso", color: "#7f1d1d", tone: "red", order: 9 },
-    { id: "abbandonato", label: "CI hanno abbandonato", color: "#EA580C", tone: "orange", order: 10 },
-    { id: "nuove_features", label: "Nuove features", color: "#A855F7", tone: "violet", order: 11 },
-  ]
+  const stages = STAGES.map((stage) => ({ ...stage }))
   await db.insert(schema.pipelineStages).values(stages)
   console.log("✅ Pipeline stages seeded")
 

@@ -11,21 +11,22 @@ function Line({ className = "" }: { className?: string }) {
 // ── Pipeline (toolbar + colonne Kanban) ──────────────────────────────
 export function PipelineSkeleton() {
   return (
-    <div className="flex h-screen max-w-full flex-col">
-      <div className="flex shrink-0 items-center gap-2.5 border-b border-border-1 bg-surface px-4 py-3">
-        <Skeleton className="h-8 w-[220px] rounded-[999px]" />
-        <Skeleton className="h-8 w-24 rounded-[999px]" />
-        <div className="ml-auto flex items-center gap-3">
-          <Skeleton className="h-8 w-24 rounded-[999px]" />
-          <Skeleton className="h-8 w-28 rounded-[999px]" />
+    <div className="flex h-[calc(100dvh-3rem)] flex-col bg-white md:h-screen">
+      <div className="flex shrink-0 flex-col items-center gap-4 border-b border-[#efefef] px-4 pt-7 pb-5 sm:px-7">
+        <Skeleton className="h-9 w-56 rounded-full" />
+        <div className="flex w-full flex-wrap items-center justify-center gap-2.5">
+          <Skeleton className="h-[52px] w-[520px] max-w-full rounded-full" />
+          <Skeleton className="h-[52px] w-[52px] rounded-full" />
+          <Skeleton className="h-[52px] w-[100px] rounded-full" />
+          <Skeleton className="h-[52px] w-[122px] rounded-full" />
         </div>
       </div>
-      <div className="flex min-h-0 flex-1 gap-3 overflow-hidden p-4">
+      <div className="flex min-h-0 flex-1 gap-4 overflow-hidden px-4 pt-5 sm:px-7">
         {Array.from({ length: 6 }).map((_, i) => (
-          <div key={i} className="flex w-[300px] shrink-0 flex-col gap-2">
-            <Skeleton className="h-8 w-full rounded-[10px]" />
+          <div key={i} className="flex w-[300px] shrink-0 flex-col gap-2.5 rounded-t-[18px] bg-[#f7f7f7] px-2.5 pt-4">
+            <Skeleton className="mb-1 ml-1.5 h-8 w-32 rounded-full" />
             {Array.from({ length: 4 - (i % 3) }).map((_, j) => (
-              <Skeleton key={j} className="h-[92px] w-full rounded-[14px]" />
+              <Skeleton key={j} className="h-[104px] w-full rounded-[18px]" />
             ))}
           </div>
         ))}

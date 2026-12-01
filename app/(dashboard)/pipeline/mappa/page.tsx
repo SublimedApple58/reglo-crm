@@ -1,6 +1,7 @@
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { getAutoscuole, getAllSalesTerritories, getSalesTerritories } from "@/lib/actions/autoscuole"
+import { getStage } from "@/lib/constants"
 import { MapClient } from "@/components/pages/map-client"
 
 export default async function MapPage() {
@@ -25,8 +26,8 @@ export default async function MapPage() {
     stageId: r.autoscuola.stageId,
     lat: r.autoscuola.lat,
     lng: r.autoscuola.lng,
-    stageColor: r.stage.color,
-    stageLabel: r.stage.label,
+    stageColor: getStage(r.autoscuola.stageId).color,
+    stageLabel: getStage(r.autoscuola.stageId).label,
     pipelineValue: r.autoscuola.pipelineValue,
     students: r.autoscuola.students,
     salesName: r.salesUser?.name ?? null,
