@@ -11,19 +11,23 @@ pnpm dev              # Start dev server
 pnpm build            # Production build
 pnpm lint             # ESLint
 npx tsc --noEmit      # Type-check without emitting
-npx tsx lib/db/seed.ts          # Seed database
-npx tsx lib/db/migrate.ts       # Run Drizzle migrations
-npx drizzle-kit generate       # Generate migration SQL from schema changes
-npx tsx scripts/<script>.ts     # Run one-off data scripts
+# NEVER run lib/db/seed.ts (deletes users, autoscuole, activities… from the production DB)
+# NEVER run lib/db/migrate.ts (see «Database migration workflow»)
+npx tsx scripts/<script>.ts     # One-off data scripts: they write to PRODUCTION, never run them without explicit approval
 ```
 
 There is no test suite or test runner in this repo. Verification = `npx tsc --noEmit` + `pnpm lint` + manual testing.
 
 ### Database migration workflow
 
+**NEVER run `lib/db/migrate.ts`.** It keeps no record of what was applied and re-executes every file in `drizzle/`, including old data migrations: on today's data `0005_update_pipeline_stages.sql` would move every «In attesa» autoscuola to «Nuove features» (not recoverable without a backup) and `0003_add_users_avatar.sql` would reset everyone's photo. **NEVER run `lib/db/seed.ts` either:** it starts by deleting users, autoscuole, activities, documents, commissions, news, resources and stages. Don't use `drizzle-kit push`.
+
+**The database is the production one and is shared with the Reglo web app** (`../reglo`, Prisma; same Neon host and `public` schema, real customer data). `.env.local` points to it: there is no separate CRM database. Only touch the CRM tables listed in `lib/db/schema.ts` (lowercase snake_case); never the web app ones (PascalCase, `_prisma_migrations`).
+
 1. Edit `lib/db/schema.ts`
-2. Run `npx drizzle-kit generate` → creates a new `.sql` file in `drizzle/`
-3. Run `npx tsx lib/db/migrate.ts` → executes all migrations (skips "already exists" errors, loads `.env.local` itself)
+2. Write **one new** additive, idempotent file in `drizzle/` with the next number (no drops, no rewrites of existing rows). The `drizzle/meta` snapshots stop at 0005, so `drizzle-kit generate` output can't be trusted: write the SQL by hand
+3. Back up first, and rehearse on a local copy
+4. Apply **only that file**, before deploying the code that needs it: `psql "<unpooled url>" -X --single-transaction -v ON_ERROR_STOP=1 -f drizzle/<new file>.sql`, then check the result
 
 ### Environment variables (`.env.local`)
 
@@ -118,7 +122,7 @@ Trial flow (REG-414): entering `in_prova` sets `autoscuole.trial_start_at` (in `
 - Schema in `lib/db/schema.ts`, migrations in `drizzle/`
 - ID generation: `u_${Date.now()}` for users, `as_${Date.now()}` for autoscuole
 - Cascade deletes are manual in server actions (not DB-level)
-- Migrations run via custom `lib/db/migrate.ts`, not `drizzle-kit push`
+- Migrations are applied by hand, one new file at a time: never `lib/db/migrate.ts` nor `drizzle-kit push` (see «Database migration workflow»)
 
 ### Integrations
 
