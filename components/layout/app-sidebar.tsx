@@ -24,10 +24,10 @@ const MENU_ITEM =
   "flex h-10 w-full cursor-pointer items-center gap-3 rounded-[12px] px-3 text-left text-[14px] font-medium transition-colors duration-150 focus-visible:bg-[#f0f0f0] focus-visible:outline-none active:bg-[#ebebeb]"
 
 const NOTE = "rounded-full px-2 py-[3px] text-[11px] font-semibold tracking-[0.2px] whitespace-nowrap"
-// SOON blu (chiesto da Gabriele); NEW grigio, come nel nuovo file della sidebar
+// Colori chiesti da Gabriele: blu per SOON, lime per NEW
 const NOTE_COLORS = {
   SOON: "bg-[#dbeafe] text-[#1e40af]",
-  NEW: "bg-[#e9e9e9] text-[#111111]",
+  NEW: "bg-[#d9f99d] text-[#3f6212]",
 }
 
 function Icon({ paths, size = 20 }: { paths: string[]; size?: number }) {

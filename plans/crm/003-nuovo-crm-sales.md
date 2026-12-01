@@ -180,3 +180,8 @@ Fatto, un gruppo per volta, sempre su `master`:
 1. **Scheda, tipi di evento, sidebar, Disponibilità:** cestino (solo admin, con conferma) al posto del menu ⋯; tipi Demo, Onboarding, Personalizzato, Follow up (il tipo non è salvato nel DB, quindi gli eventi esistenti non cambiano); NEW grigio anche su Disponibilità e Galleria («The Office Gallery» non entra: 116px su 113); totale ore sotto il calendario. Informazioni, Documenti, Note, prova e motivo di «Non chiuso» non si aprono più dalla scheda: codice e dati restano.
 2. **Calcolatore** nuovo, con il test dell'esempio di controllo (`pnpm test`).
 3. **Popup Novità** con `0018_novita_seen.sql` (una colonna facoltativa su `users`), applicata dopo un backup.
+
+### Correzioni di Gabriele dopo il secondo aggiornamento (1/12/2026)
+
+- Scheda: accanto al cestino torna il menu ⋯, solo con «Periodo di prova» e «Perché non ha chiuso», con stile, condizioni e permessi di prima (tutti i ruoli). Se nessuna delle due voci si applica, il pulsante non c'è. Informazioni, Documenti e Note restano fuori.
+- Sidebar: NEW torna lime (`#d9f99d` / `#3f6212`); SOON resta blu.
