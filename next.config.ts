@@ -23,6 +23,8 @@ const nextConfig: NextConfig = {
         { source, destination: landing, permanent: false },
         { source: `${source}/:path*`, destination: landing, permanent: false },
       ]),
+      // Sostituita dalla finestra delle regioni in Assegnazioni (dicembre 2026)
+      { source: "/admin/assegnazioni/:salesId", destination: "/admin/assegnazioni", permanent: false },
     ]
   },
 };

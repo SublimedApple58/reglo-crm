@@ -9,6 +9,7 @@ import {
   serial,
   jsonb,
   primaryKey,
+  uniqueIndex,
 } from "drizzle-orm/pg-core"
 
 export const users = pgTable("users", {
@@ -145,7 +146,21 @@ export const resources = pgTable("resources", {
 export const salesTerritories = pgTable("sales_territories", {
   userId: text("user_id").notNull().references(() => users.id),
   region: text("region").notNull(),
-}, (t) => [primaryKey({ columns: [t.userId, t.region] })])
+}, (t) => [
+  primaryKey({ columns: [t.userId, t.region] }),
+  uniqueIndex("sales_territories_region_unique").on(t.region),
+])
+
+// Passaggi di regione: in previous c'è l'assegnazione precedente di ogni autoscuola cambiata
+export const regionAssignmentLog = pgTable("region_assignment_log", {
+  id: serial("id").primaryKey(),
+  region: text("region").notNull(),
+  fromUserId: text("from_user_id"),
+  toUserId: text("to_user_id"),
+  previous: jsonb("previous").$type<Record<string, string | null>>().notNull(),
+  changedBy: text("changed_by").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+})
 
 // Blocked provinces for territory management
 export const blockedProvinces = pgTable("blocked_provinces", {

@@ -1,6 +1,7 @@
+import { Suspense } from "react"
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
-import { getAutoscuole } from "@/lib/actions/autoscuole"
+import { getAllSalesTerritories, getAssignmentCounts } from "@/lib/actions/autoscuole"
 import { getSalesTeam } from "@/lib/actions/data"
 import { AssegnazioniClient } from "@/components/pages/admin/assegnazioni-client"
 
@@ -11,25 +12,36 @@ export default async function AssegnazioniPage() {
   const role = (session.user as Record<string, unknown>).role as string
   if (role !== "admin" && role !== "both") redirect("/pipeline")
 
-  const [results, team] = await Promise.all([getAutoscuole(), getSalesTeam()])
+  const [counts, territories, team] = await Promise.all([
+    getAssignmentCounts(),
+    getAllSalesTerritories(),
+    getSalesTeam(),
+  ])
 
-  const autoscuoleFlat = results.map((r) => ({
-    id: r.autoscuola.id,
-    name: r.autoscuola.name,
-    province: r.autoscuola.province,
-    town: r.autoscuola.town,
-    stageId: r.autoscuola.stageId,
-    assignedTo: r.autoscuola.assignedTo,
-    salesName: r.salesUser?.name ?? null,
-  }))
+  const owners = Object.fromEntries(territories.map((t) => [t.territory.region, t.territory.userId]))
+  const owning = new Set(Object.values(owners))
 
-  const salesOptions = team.map((t) => ({
-    id: t.user.id,
-    name: t.user.name,
-    territory: t.user.territory ?? "",
-    color: t.user.color,
-    count: t.autoscuoleCount,
-  }))
+  // Ordine fisso: le caselle non si scambiano di posto quando cambiano i numeri
+  const sorted = [...team].sort((a, b) => a.user.createdAt.getTime() - b.user.createdAt.getTime())
+  const toPerson = ({ user }: (typeof team)[number]) => ({
+    id: user.id,
+    name: user.name,
+    color: user.color,
+    avatar: user.avatar,
+  })
+  // Una casella per ogni sales attivo; «both» e non attivi solo se hanno già regioni o autoscuole
+  const cards = sorted.filter(
+    (t) => (t.user.active && t.user.role === "sales") || owning.has(t.user.id) || t.autoscuoleCount > 0
+  )
 
-  return <AssegnazioniClient autoscuole={autoscuoleFlat} salesOptions={salesOptions} />
+  return (
+    <Suspense>
+      <AssegnazioniClient
+        counts={counts}
+        owners={owners}
+        cards={cards.map(toPerson)}
+        people={sorted.map(toPerson)}
+      />
+    </Suspense>
+  )
 }

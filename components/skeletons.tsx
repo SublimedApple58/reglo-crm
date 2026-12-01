@@ -322,3 +322,24 @@ export function AdminTableSkeleton() {
     </div>
   )
 }
+
+// ── Assegnazioni (caselle, mappa ed elenco regioni) ──────────────────
+export function AssegnazioniSkeleton() {
+  return (
+    <div className="@container min-h-full bg-white">
+      <div className="mx-auto max-w-[1180px] px-4 pt-8 pb-12 sm:px-7">
+        <Skeleton className="h-9 w-52 rounded-full" />
+        <Skeleton className="mt-1.5 h-[19px] w-full max-w-[560px] rounded-full" />
+        <div className="mt-6 grid grid-cols-1 gap-3 @[480px]:grid-cols-2 @[900px]:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-[147px] rounded-[20px]" />
+          ))}
+        </div>
+        <div className="mt-3 grid grid-cols-1 gap-3 @[900px]:grid-cols-[minmax(0,1fr)_380px]">
+          <Skeleton className="h-[600px] rounded-[20px]" />
+          <Skeleton className="h-[600px] rounded-[20px]" />
+        </div>
+      </div>
+    </div>
+  )
+}

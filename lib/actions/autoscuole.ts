@@ -128,6 +128,9 @@ export async function updateAutoscuola(
   const session = await auth()
   if (!session?.user) throw new Error("Non autorizzato")
 
+  // Solo gli admin decidono a chi è assegnata un'autoscuola
+  if ("assignedTo" in data) await requireAdmin()
+
   await db.update(autoscuole).set(data).where(eq(autoscuole.id, id))
 
   revalidatePath(`/autoscuola/${id}`)
@@ -268,8 +271,7 @@ export async function getPipelineCounts() {
 }
 
 export async function bulkReassign(autoscuolaIds: string[], newSalesId: string | null) {
-  const session = await auth()
-  if (!session?.user) throw new Error("Non autorizzato")
+  await requireAdmin()
 
   for (const id of autoscuolaIds) {
     await db.update(autoscuole).set({ assignedTo: newSalesId }).where(eq(autoscuole.id, id))
@@ -334,54 +336,110 @@ export async function getAllSalesTerritories() {
     .innerJoin(users, eq(salesTerritories.userId, users.id))
 }
 
-export async function assignRegion(userId: string, region: string) {
-  const session = await auth()
-  if (!session?.user) throw new Error("Non autorizzato")
+/**
+ * Passa una regione a un sales (o la libera, con null) insieme alle sue autoscuole.
+ * - A un sales: passano tutte le autoscuole della regione, anche clienti o assegnate a mano.
+ * - Libera: tornano da assegnare solo quelle del sales che la seguiva.
+ * È un'unica istruzione SQL: regione, autoscuole e registro cambiano insieme o per niente.
+ * Restituisce quante autoscuole sono cambiate.
+ */
+export async function setRegionOwner(region: string, userId: string | null): Promise<number> {
+  const session = await requireAdmin()
 
-  await db.insert(salesTerritories).values({ userId, region }).onConflictDoNothing()
+  const provinces = REGIONI_PROVINCE[region]
+  if (!provinces) throw new Error("Regione non riconosciuta")
 
-  // Auto-assign all unassigned autoscuole in that region's provinces
-  const provinces = REGIONI_PROVINCE[region] ?? []
-  if (provinces.length > 0) {
-    await db
-      .update(autoscuole)
-      .set({ assignedTo: userId })
-      .where(
-        and(
-          inArray(autoscuole.province, provinces),
-          sql`${autoscuole.assignedTo} IS NULL`
-        )
-      )
+  if (userId) {
+    const [target] = await db
+      .select({ role: users.role, active: users.active })
+      .from(users)
+      .where(eq(users.id, userId))
+    if (!target?.active || (target.role !== "sales" && target.role !== "both")) {
+      throw new Error("Questo utente non può seguire una regione")
+    }
   }
 
+  const inRegion = sql`${autoscuole.province} IN (${sql.join(
+    provinces.map((p) => sql`${p}`),
+    sql`, `
+  )})`
+  const to = sql`${userId}::text`
+
+  const result = await db.execute<{ changed: number }>(sql`
+    WITH owner AS (
+      SELECT user_id FROM sales_territories WHERE region = ${region}
+    ), changed AS (
+      SELECT id, assigned_to FROM autoscuole
+      WHERE ${inRegion} AND ${
+        userId ? sql`assigned_to IS DISTINCT FROM ${to}` : sql`assigned_to = (SELECT user_id FROM owner)`
+      }
+      FOR UPDATE
+    ), territory AS (
+      ${
+        userId
+          ? sql`INSERT INTO sales_territories (user_id, region) VALUES (${to}, ${region})
+                ON CONFLICT (region) DO UPDATE SET user_id = EXCLUDED.user_id RETURNING 1`
+          : sql`DELETE FROM sales_territories WHERE region = ${region} RETURNING 1`
+      }
+    ), log AS (
+      INSERT INTO region_assignment_log (region, from_user_id, to_user_id, previous, changed_by)
+      SELECT ${region}, (SELECT user_id FROM owner), ${to},
+        COALESCE((SELECT jsonb_object_agg(id, assigned_to) FROM changed), '{}'::jsonb), ${session.user.id!}
+      RETURNING 1
+    ), updated AS (
+      UPDATE autoscuole SET assigned_to = ${to} FROM changed WHERE autoscuole.id = changed.id RETURNING 1
+    )
+    SELECT count(*)::int AS changed FROM updated
+  `)
+
   revalidatePath("/admin/assegnazioni")
-  revalidatePath("/pipeline")
+  revalidatePath("/pipeline", "layout")
+  return result.rows[0]?.changed ?? 0
+}
+
+// Usate solo dalla vecchia pagina del singolo sales, non più raggiungibile
+export async function assignRegion(userId: string, region: string) {
+  await setRegionOwner(region, userId)
 }
 
 export async function unassignRegion(userId: string, region: string) {
-  const session = await auth()
-  if (!session?.user) throw new Error("Non autorizzato")
+  await requireAdmin()
+  const [owner] = await db
+    .select({ userId: salesTerritories.userId })
+    .from(salesTerritories)
+    .where(eq(salesTerritories.region, region))
+  if (owner?.userId === userId) await setRegionOwner(region, null)
+}
 
-  await db.delete(salesTerritories).where(
-    and(eq(salesTerritories.userId, userId), eq(salesTerritories.region, region))
-  )
+/** Autoscuole per provincia e sales, per i numeri di Assegnazioni. */
+export async function getAssignmentCounts() {
+  await requireAdmin()
+  return db
+    .select({
+      province: autoscuole.province,
+      assignedTo: autoscuole.assignedTo,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(autoscuole)
+    .groupBy(autoscuole.province, autoscuole.assignedTo)
+}
 
-  // Unassign all autoscuole in that region's provinces from this sales
-  const provinces = REGIONI_PROVINCE[region] ?? []
-  if (provinces.length > 0) {
-    await db
-      .update(autoscuole)
-      .set({ assignedTo: null })
-      .where(
-        and(
-          eq(autoscuole.assignedTo, userId),
-          inArray(autoscuole.province, provinces)
-        )
-      )
-  }
-
-  revalidatePath("/admin/assegnazioni")
-  revalidatePath("/pipeline")
+export async function getRegionAutoscuole(region: string) {
+  await requireAdmin()
+  const provinces = REGIONI_PROVINCE[region]
+  if (!provinces) return []
+  return db
+    .select({
+      id: autoscuole.id,
+      name: autoscuole.name,
+      town: autoscuole.town,
+      province: autoscuole.province,
+      address: autoscuole.address,
+      stageId: autoscuole.stageId,
+    })
+    .from(autoscuole)
+    .where(inArray(autoscuole.province, provinces))
+    .orderBy(asc(autoscuole.name))
 }
 
 export async function getAutoscuoleBySales(userId: string) {

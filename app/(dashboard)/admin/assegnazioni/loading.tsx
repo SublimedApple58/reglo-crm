@@ -1,5 +1,5 @@
-import { AdminTableSkeleton } from "@/components/skeletons"
+import { AssegnazioniSkeleton } from "@/components/skeletons"
 
 export default function Loading() {
-  return <AdminTableSkeleton />
+  return <AssegnazioniSkeleton />
 }

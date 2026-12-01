@@ -39,7 +39,7 @@ export default async function SalesDetailPage({ params }: { params: Promise<{ sa
 
   return (
     <SalesDetailClient
-      sales={salesUser}
+      sales={{ ...salesUser, password: null }}
       assignedRegions={assignedRegions}
       allRegions={allRegions}
       autoscuole={autoscuole}

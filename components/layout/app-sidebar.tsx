@@ -13,6 +13,9 @@ import { getGoogleTasks } from "@/lib/actions/calendar"
 // aperta o chiusa, senza sfarfallio al caricamento.
 export const SIDEBAR_COOKIE = "crm_sidebar"
 
+// Chi cambia dei numeri senza cambiare pagina (es. Assegnazioni) lancia questo evento.
+export const COUNTS_EVENT = "crm:counts"
+
 // Misure, colori e icone del file di design (sidebar.dc.html), 1:1.
 // Da chiusa le icone restano ancorate a sinistra, così non saltano mentre la colonna si stringe.
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
@@ -153,6 +156,8 @@ export function AppSidebar({ defaultCollapsed = false }: { defaultCollapsed?: bo
       }
     }
     loadBadges()
+    window.addEventListener(COUNTS_EVENT, loadBadges)
+    return () => window.removeEventListener(COUNTS_EVENT, loadBadges)
   }, [pathname]) // reload on navigation
 
   // Close menu on outside click

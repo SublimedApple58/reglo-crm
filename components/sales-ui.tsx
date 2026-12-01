@@ -93,6 +93,13 @@ export function normalizeText(value: string) {
 
 export type Person = { id: string; name: string; color: string; avatar: string | null }
 
+/** Nome breve per gli elenchi: «Gabriele», oppure «Gabriele T.» se c'è un omonimo. */
+export function shortName(person: Person, all: Person[]) {
+  const [first, ...rest] = person.name.split(" ")
+  const twin = all.some((p) => p.id !== person.id && p.name.split(" ")[0] === first)
+  return twin && rest[0] ? `${first} ${rest[0][0]}.` : first
+}
+
 /** Foto del sales; senza foto le iniziali sul suo colore; senza sales un cerchio vuoto. */
 export function SalesAvatar({ person, size }: { person: Person | null | undefined; size: number }) {
   const style = { width: size, height: size }
