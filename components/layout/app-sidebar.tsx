@@ -94,6 +94,12 @@ const ICONS = {
     "M16 17v.01",
   ],
   profilo: ["M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0", "M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2"],
+  disponibilitaTeam: [
+    "M5 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0",
+    "M3 21v-2a4 4 0 0 1 4 -4h4",
+    "M14 18a4 4 0 1 0 8 0a4 4 0 1 0 -8 0",
+    "M18 16.5v1.5l1 1",
+  ],
   assegnazioni: ["M7 10h14l-4 -4", "M17 14h-14l4 4"],
   altro: [
     "M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
@@ -130,6 +136,7 @@ const navItems: NavItem[] = [
 
 const adminItems: NavItem[] = [
   { label: "Assegnazioni", href: "/admin/assegnazioni", icon: ICONS.assegnazioni, badgeKey: "unassigned" },
+  { label: "Disponibilità team", href: "/admin/disponibilita-team", icon: ICONS.disponibilitaTeam },
 ]
 
 type BadgeCounts = {

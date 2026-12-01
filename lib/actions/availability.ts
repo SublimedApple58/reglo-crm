@@ -1,6 +1,6 @@
 "use server"
 
-import { and, asc, eq, gte, inArray } from "drizzle-orm"
+import { and, asc, eq, gte, inArray, ne } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { auth } from "@/lib/auth"
 import { type Availability, currentWeek, parseAvailability } from "@/lib/availability"
@@ -32,6 +32,21 @@ export async function getMyAvailability() {
     loadAvailability([id]),
   ])
   return { color: user?.color ?? "#111111", availability: data[id] }
+}
+
+/** Disponibilità dei sales attivi, senza chi le guarda. Solo per gli admin. */
+export async function getTeamAvailability() {
+  const session = await auth()
+  const role = (session?.user as Record<string, unknown> | undefined)?.role
+  if (!session?.user?.id || (role !== "admin" && role !== "both")) throw new Error("Operazione riservata agli admin")
+
+  const people = await db
+    .select({ id: users.id, name: users.name, color: users.color, avatar: users.avatar })
+    .from(users)
+    .where(and(eq(users.active, true), inArray(users.role, ["sales", "both"]), ne(users.id, session.user.id)))
+    .orderBy(asc(users.createdAt))
+  const data = await loadAvailability(people.map((p) => p.id))
+  return people.map((person) => ({ person, availability: data[person.id] }))
 }
 
 /**

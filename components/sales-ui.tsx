@@ -93,6 +93,19 @@ export function normalizeText(value: string) {
 
 export type Person = { id: string; name: string; color: string; avatar: string | null }
 
+/** Geist non ha la freccia: come nel file, la disegna il font di sistema. */
+export function ArrowText({ text }: { text: string }) {
+  const [before, ...after] = text.split("→")
+  if (after.length === 0) return text
+  return (
+    <>
+      {before}
+      <span style={{ fontFamily: "system-ui, sans-serif", lineHeight: 0 }}>→</span>
+      {after.join("→")}
+    </>
+  )
+}
+
 /** Nome breve per gli elenchi: «Gabriele», oppure «Gabriele T.» se c'è un omonimo. */
 export function shortName(person: Person, all: Person[]) {
   const [first, ...rest] = person.name.split(" ")

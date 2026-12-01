@@ -29,6 +29,7 @@ import {
   TrialDialog,
 } from "@/components/pages/autoscuola-dialogs"
 import {
+  ArrowText,
   Dot,
   FIELD,
   FOCUS,
@@ -555,19 +556,6 @@ function readableStageChanges(activities: ActivityRow[]) {
   return texts
 }
 
-/** Geist non ha la freccia: come nel file, la disegna il font di sistema. */
-function StageText({ text }: { text: string }) {
-  const [before, ...after] = text.split("→")
-  if (after.length === 0) return text
-  return (
-    <>
-      {before}
-      <span style={{ fontFamily: "system-ui, sans-serif", lineHeight: 0 }}>→</span>
-      {after.join("→")}
-    </>
-  )
-}
-
 function isFollowUp(a: Activity) {
   return a.type === "meeting" && a.title.startsWith("Follow-up con ")
 }
@@ -711,7 +699,7 @@ function FeedItem({
         ) : (
           body && (
             <div className="mt-1 text-[15px] leading-[1.5] break-words whitespace-pre-line text-[#222222]">
-              {a.type === "stage_change" ? <StageText text={body} /> : <Linkify text={body} />}
+              {a.type === "stage_change" ? <ArrowText text={body} /> : <Linkify text={body} />}
             </div>
           )
         )}

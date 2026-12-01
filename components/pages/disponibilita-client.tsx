@@ -211,7 +211,7 @@ export function DisponibilitaClient({
           </div>
           <div className="flex-1" />
           <div className="flex flex-wrap items-center gap-2">
-            <span role="status" className="text-[14px] text-[#6a6a6a]">
+            <span role="status" className="text-[14px] text-[#6a6a6a] max-sm:empty:hidden">
               {clean && slots.length > 0 ? `Salvata · ${hoursLabel(slots.length)}` : ""}
             </span>
             <SegmentedTabs
