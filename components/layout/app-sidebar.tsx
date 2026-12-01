@@ -24,10 +24,10 @@ const MENU_ITEM =
   "flex h-10 w-full cursor-pointer items-center gap-3 rounded-[12px] px-3 text-left text-[14px] font-medium transition-colors duration-150 focus-visible:bg-[#f0f0f0] focus-visible:outline-none active:bg-[#ebebeb]"
 
 const NOTE = "rounded-full px-2 py-[3px] text-[11px] font-semibold tracking-[0.2px] whitespace-nowrap"
-// Colori chiesti da Gabriele: blu per SOON, lime per NEW
+// SOON blu (chiesto da Gabriele); NEW grigio, come nel nuovo file della sidebar
 const NOTE_COLORS = {
   SOON: "bg-[#dbeafe] text-[#1e40af]",
-  NEW: "bg-[#d9f99d] text-[#3f6212]",
+  NEW: "bg-[#e9e9e9] text-[#111111]",
 }
 
 function Icon({ paths, size = 20 }: { paths: string[]; size?: number }) {
@@ -135,10 +135,11 @@ const navItems: NavItem[] = [
   { label: "Mappa territorio", href: "/pipeline/mappa", icon: ICONS.mappa },
   { label: "Metriche", href: "/commissioni", icon: ICONS.metriche, disabled: true, note: "SOON" },
   { label: "Calendario", href: "/calendario", icon: ICONS.calendario },
-  { label: "Disponibilità", href: "/disponibilita", icon: ICONS.disponibilita },
+  { label: "Disponibilità", href: "/disponibilita", icon: ICONS.disponibilita, note: "NEW" },
   { label: "Attività", href: "/attivita", icon: ICONS.attivita, badgeKey: "pendingTasks" },
   { label: "Calcolatore", href: "/calcolatore", icon: ICONS.calcolatore, note: "NEW" },
-  { label: "The Office Gallery", href: "/galleria", icon: ICONS.galleria },
+  // «The Office Gallery» con NEW non entra nei 248px
+  { label: "Galleria", href: "/galleria", icon: ICONS.galleria, note: "NEW" },
 ]
 
 const adminItems: NavItem[] = [

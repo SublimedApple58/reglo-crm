@@ -1,7 +1,6 @@
 import { auth } from "@/lib/auth"
 import { redirect, notFound } from "next/navigation"
 import { getAutoscuola, getActivities, getGroupMembers } from "@/lib/actions/autoscuole"
-import { getDocuments } from "@/lib/actions/documents"
 import { hasGoogleConnected, getSalesWithGoogle } from "@/lib/actions/calendar"
 import { getSalesTeam } from "@/lib/actions/data"
 import { AutoscuolaClient } from "@/components/pages/autoscuola-client"
@@ -14,10 +13,9 @@ export default async function AutoscuolaPage(props: {
 
   const { id } = await props.params
 
-  const [result, activities, documents, googleConnected, team, calendarColleagues] = await Promise.all([
+  const [result, activities, googleConnected, team, calendarColleagues] = await Promise.all([
     getAutoscuola(id),
     getActivities(id),
-    getDocuments(id),
     hasGoogleConnected(),
     getSalesTeam(),
     getSalesWithGoogle(),
@@ -55,7 +53,6 @@ export default async function AutoscuolaPage(props: {
       autoscuola={autoscuola}
       salesPerson={isAdmin && salesUser ? toPerson(salesUser) : null}
       activities={activities.map((a) => ({ ...a.activity, userName: a.user.name }))}
-      documents={documents}
       isAdmin={isAdmin}
       googleConnected={googleConnected}
       people={people}

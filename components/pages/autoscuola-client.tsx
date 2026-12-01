@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react"
+import { useMemo, useState, useTransition } from "react"
 import Link from "next/link"
 import { createActivity, setFollowUp, updateActivity, updateAutoscuola, updateAutoscuolaStage } from "@/lib/actions/autoscuole"
 import { createGoogleTask } from "@/lib/actions/calendar"
@@ -17,17 +17,7 @@ import { formatProvince } from "@/lib/utils"
 import { DateTimePopover } from "@/components/date-time-popover"
 import { LostReasonDialog } from "@/components/lost-reason-dialog"
 import { MeetingDialog } from "@/components/meeting-dialog"
-import {
-  DeleteDialog,
-  type DocumentRow,
-  DocumentsDialog,
-  type GroupMember,
-  InfoDialog,
-  LostReasonView,
-  MergeDialog,
-  NotesDialog,
-  TrialDialog,
-} from "@/components/pages/autoscuola-dialogs"
+import { DeleteDialog, type GroupMember, MergeDialog } from "@/components/pages/autoscuola-dialogs"
 import {
   ArrowText,
   Dot,
@@ -38,7 +28,6 @@ import {
   PATHS,
   Pending,
   type Person,
-  POPOVER,
   ROUND_OUTLINE,
   SalesAvatar,
   SegmentedTabs,
@@ -50,8 +39,8 @@ import { Linkify } from "@/components/ui/linkify"
 import type { Activity, Autoscuola } from "@/lib/db/schema"
 
 // Misure, colori e disposizione del file di design (Dettaglio.dc.html), 1:1.
-// In più, perché già c'erano: dal menu ⋯ Informazioni, Documenti, Note, prova e motivo di «Non chiuso»;
-// modifica delle attività; scadenza dei task; quanto manca al follow up.
+// Al posto del menu ⋯ c'è il cestino (solo admin). Le finestre che apriva restano in autoscuola-dialogs.tsx.
+// In più, perché già c'erano: modifica delle attività; scadenza dei task; quanto manca al follow up.
 
 export type ActivityRow = Activity & { userName: string }
 
@@ -66,13 +55,12 @@ const DASHED = (size: number) => (
   />
 )
 
-type DialogName = "meeting" | "merge" | "delete" | "info" | "documents" | "notes" | "trial" | "reason" | "lost"
+type DialogName = "meeting" | "merge" | "delete" | "lost"
 
 export function AutoscuolaClient({
   autoscuola,
   salesPerson,
   activities,
-  documents,
   isAdmin,
   googleConnected,
   people,
@@ -83,7 +71,6 @@ export function AutoscuolaClient({
   autoscuola: Autoscuola
   salesPerson: Person | null
   activities: ActivityRow[]
-  documents: DocumentRow[]
   isAdmin: boolean
   googleConnected: boolean
   people: Person[]
@@ -92,8 +79,6 @@ export function AutoscuolaClient({
   groupMembers: GroupMember[]
 }) {
   const [dialog, setDialog] = useState<DialogName | null>(null)
-  const [moreOpen, setMoreOpen] = useState(false)
-  const moreRef = useRef<HTMLDivElement>(null)
   const [stageId, setStageId] = useState(autoscuola.stageId)
   const [serverStage, setServerStage] = useState(autoscuola.stageId)
   const [stageError, setStageError] = useState("")
@@ -105,16 +90,6 @@ export function AutoscuolaClient({
     setServerStage(autoscuola.stageId)
     setStageId(autoscuola.stageId)
   }
-
-  useEffect(() => {
-    if (!moreOpen) return
-    moreRef.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus()
-    function onPointerDown(e: PointerEvent) {
-      if (!moreRef.current?.contains(e.target as Node)) setMoreOpen(false)
-    }
-    document.addEventListener("pointerdown", onPointerDown)
-    return () => document.removeEventListener("pointerdown", onPointerDown)
-  }, [moreOpen])
 
   function changeStage(next: string, lostReason?: string) {
     if (next === "non_chiuso" && !lostReason) {
@@ -134,41 +109,6 @@ export function AutoscuolaClient({
       }
       if (lostReason) setDialog(null)
     })
-  }
-
-  const menu: { name: DialogName; label: string; paths: string[]; danger?: boolean }[] = [
-    { name: "info", label: "Informazioni", paths: ["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 9h.01", "M11 12h1v4h1"] },
-    {
-      name: "documents",
-      label: documents.length > 0 ? `Documenti (${documents.length})` : "Documenti",
-      paths: ["M14 3v4a1 1 0 0 0 1 1h4", "M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z"],
-    },
-    { name: "notes", label: "Note", paths: ["M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4", "M13.5 6.5l4 4"] },
-  ]
-  if (stageId === "in_prova" || autoscuola.trialStartAt) {
-    menu.push({ name: "trial", label: "Periodo di prova", paths: PATHS.clock })
-  }
-  if (stageId === "non_chiuso" && autoscuola.lostReason) {
-    menu.push({
-      name: "reason",
-      label: "Perché non ha chiuso",
-      paths: ["M8 9h8", "M8 13h6", "M18 4a3 3 0 0 1 3 3v8a3 3 0 0 1 -3 3h-5l-5 3v-3h-2a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3z"],
-    })
-  }
-  if (isAdmin) menu.push({ name: "delete", label: "Elimina autoscuola", paths: PATHS.trash, danger: true })
-
-  function onMenuKey(e: React.KeyboardEvent) {
-    if (e.key === "Escape" || e.key === "Tab") {
-      setMoreOpen(false)
-      if (e.key === "Escape") moreRef.current?.querySelector("button")?.focus()
-      return
-    }
-    const items = [...(moreRef.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])]
-    const index = items.indexOf(document.activeElement as HTMLElement)
-    const next = { ArrowDown: index + 1, ArrowUp: index - 1, Home: 0, End: items.length - 1 }[e.key]
-    if (next === undefined) return
-    e.preventDefault()
-    items[(next + items.length) % items.length]?.focus()
   }
 
   return (
@@ -202,7 +142,7 @@ export function AutoscuolaClient({
                 check
                 anchored={false}
                 buttonClass="h-[52px] gap-2 rounded-full pr-4 pl-[18px] text-[15px] font-semibold whitespace-nowrap"
-                panelClass="left-0 w-[260px] gap-0 sm:right-[120px] sm:left-auto !max-h-[420px]"
+                panelClass={`left-0 w-[260px] gap-0 sm:left-auto !max-h-[420px] ${isAdmin ? "sm:right-[120px]" : "sm:right-[60px]"}`}
                 optionClass="px-3"
               />
               <button
@@ -214,53 +154,17 @@ export function AutoscuolaClient({
               >
                 <Icon paths={PATHS.calendar} size={22} />
               </button>
-              <div ref={moreRef} onKeyDown={moreOpen ? onMenuKey : undefined} className="contents">
+              {isAdmin && (
                 <button
                   type="button"
-                  onClick={() => setMoreOpen((v) => !v)}
-                  aria-haspopup="menu"
-                  aria-expanded={moreOpen}
-                  aria-label="Altre azioni"
-                  title="Altre azioni"
-                  className={`h-[52px] w-[52px] ${ROUND_OUTLINE}`}
+                  onClick={() => setDialog("delete")}
+                  aria-label="Elimina autoscuola"
+                  title="Elimina autoscuola"
+                  className={`h-[52px] w-[52px] hover:text-[#c13515] ${ROUND_OUTLINE}`}
                 >
-                  <Icon
-                    size={20}
-                    paths={[
-                      "M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
-                      "M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
-                      "M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
-                    ]}
-                  />
+                  <Icon paths={PATHS.trash} size={20} />
                 </button>
-                {moreOpen && (
-                  <div
-                    role="menu"
-                    className={`absolute top-[calc(100%+8px)] right-0 z-20 w-[220px] rounded-[20px] p-1.5 duration-100 animate-in fade-in ${POPOVER}`}
-                  >
-                    {menu.map((item) => (
-                      <button
-                        key={item.name}
-                        type="button"
-                        role="menuitem"
-                        tabIndex={-1}
-                        onClick={() => {
-                          setMoreOpen(false)
-                          setDialog(item.name)
-                        }}
-                        className={`flex h-10 w-full cursor-pointer items-center gap-2.5 rounded-[12px] px-3 text-left text-[14px] font-semibold outline-none ${
-                          item.danger
-                            ? "text-[#c13515] hover:bg-[#fdf1ee] focus-visible:bg-[#fdf1ee]"
-                            : "text-[#222222] hover:bg-[#f0f0f0] focus-visible:bg-[#f0f0f0]"
-                        }`}
-                      >
-                        <Icon paths={item.paths} size={18} />
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+              )}
             </div>
           </div>
           {stageError && (
@@ -355,11 +259,6 @@ export function AutoscuolaClient({
       )}
       {dialog === "merge" && <MergeDialog current={autoscuola} members={groupMembers} onClose={close} />}
       {dialog === "delete" && <DeleteDialog id={autoscuola.id} name={autoscuola.name} onClose={close} />}
-      {dialog === "info" && <InfoDialog id={autoscuola.id} info={autoscuola.info} onClose={close} />}
-      {dialog === "documents" && <DocumentsDialog id={autoscuola.id} documents={documents} onClose={close} />}
-      {dialog === "notes" && <NotesDialog id={autoscuola.id} notes={autoscuola.notes} onClose={close} />}
-      {dialog === "trial" && <TrialDialog id={autoscuola.id} start={autoscuola.trialStartAt} onClose={close} />}
-      {dialog === "reason" && <LostReasonView reason={autoscuola.lostReason ?? ""} onClose={close} />}
       {dialog === "lost" && (
         <LostReasonDialog
           autoscuolaName={autoscuola.name}

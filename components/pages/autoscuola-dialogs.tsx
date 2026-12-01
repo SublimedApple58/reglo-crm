@@ -23,7 +23,8 @@ import {
 import type { Document } from "@/lib/db/schema"
 
 // Finestre della scheda autoscuola. «Unisci sedi» ed «Elimina» seguono il file di design;
-// Informazioni, Documenti, Note, prova e motivo non ci sono nel file: si aprono dal menu ⋯.
+// Informazioni, Documenti, Note, prova e motivo si aprivano dal menu ⋯, tolto su richiesta di Gabriele:
+// nessuna pagina le usa più, ma codice e dati restano. Per rimetterle basta aprirle di nuovo dalla scheda.
 
 const TITLE = "text-[22px] font-bold tracking-[-0.2px] text-[#111111]"
 const TEXTAREA =

@@ -175,7 +175,7 @@ export function MeetingDialog({
                 onClick={() => applyPreset(p.id)}
                 className={chip(preset === p.id)}
               >
-                {p.id === "follow_up" ? "Follow up" : p.label}
+                {p.label}
               </button>
             ))}
           </div>

@@ -210,9 +210,9 @@ export function DisponibilitaClient({
             <div className="text-[13px] leading-[18px] whitespace-nowrap text-[#6a6a6a]">{scopeHint(draft, week)}</div>
           </div>
           <div className="flex-1" />
-          <div className="flex flex-wrap items-center gap-2">
-            <span role="status" className="text-[14px] text-[#6a6a6a] max-sm:empty:hidden">
-              {clean && slots.length > 0 ? `Salvata · ${hoursLabel(slots.length)}` : ""}
+          <div className="relative flex flex-wrap items-center gap-2">
+            <span role="status" className="sr-only">
+              {clean && slots.length > 0 ? "Disponibilità salvate" : ""}
             </span>
             <SegmentedTabs
               label="Vale per"
@@ -330,6 +330,7 @@ export function DisponibilitaClient({
             ))}
           </div>
         </WeekGridFrame>
+        <p className="mt-3 text-right text-[13px] text-[#6a6a6a]">{`Totale: ${hoursLabel(slots.length)} a settimana`}</p>
       </div>
     </div>
   )
