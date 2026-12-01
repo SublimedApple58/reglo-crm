@@ -172,3 +172,11 @@ Le scelte su cui sentire Gabriele sono soprattutto **D3–D8**.
 - `CLAUDE.md` e schema mi hanno aiutato a trovare pagine, tabelle e azioni. `CLAUDE.md` però **presenta `migrate.ts` come sicuro**: è la correzione più urgente.
 - Mancano la regola attuale di assegnazione delle regioni e il fatto che le immagini dell'editor si aprono senza login.
 - Aggiornerò `CLAUDE.md` a ogni fase, comprese le parti ancora aperte (colori navy e giorni interi del Calendario). A lavoro finito salverò il piano in `plans/crm/`.
+
+## Aggiornamento dell'1/12/2026 (secondo pacchetto di Gabriele)
+
+Fatto, un gruppo per volta, sempre su `master`:
+
+1. **Scheda, tipi di evento, sidebar, Disponibilità:** cestino (solo admin, con conferma) al posto del menu ⋯; tipi Demo, Onboarding, Personalizzato, Follow up (il tipo non è salvato nel DB, quindi gli eventi esistenti non cambiano); NEW grigio anche su Disponibilità e Galleria («The Office Gallery» non entra: 116px su 113); totale ore sotto il calendario. Informazioni, Documenti, Note, prova e motivo di «Non chiuso» non si aprono più dalla scheda: codice e dati restano.
+2. **Calcolatore** nuovo, con il test dell'esempio di controllo (`pnpm test`).
+3. **Popup Novità** con `0018_novita_seen.sql` (una colonna facoltativa su `users`), applicata dopo un backup.

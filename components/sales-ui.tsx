@@ -75,6 +75,11 @@ export const PATHS = {
     "M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12",
     "M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3",
   ],
+  eraser: [
+    "M19 20h-10.5l-4.21 -4.3a1 1 0 0 1 0 -1.41l10 -10a1 1 0 0 1 1.41 0l5 5a1 1 0 0 1 0 1.41l-9.2 9.3",
+    "M18 13.3l-6.3 -6.3",
+  ],
+  pencil: ["M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4", "M13.5 6.5l4 4"],
   clock: ["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 7v5l3 3"],
 }
 
@@ -182,6 +187,7 @@ export function Dialog({
   locked = false,
   keepOpen = false,
   overflow = "panel",
+  backdrop = "bg-[rgba(17,17,17,0.35)] p-4 sm:p-6",
   children,
 }: {
   labelledBy: string
@@ -194,6 +200,8 @@ export function Dialog({
   keepOpen?: boolean
   /** "page": scorre lo sfondo, così i calendari possono uscire dalla finestra. */
   overflow?: "panel" | "page"
+  /** Colore dello sfondo e distanza dai bordi dello schermo. */
+  backdrop?: string
   children: React.ReactNode
 }) {
   const panelRef = useRef<HTMLDivElement>(null)
@@ -241,7 +249,7 @@ export function Dialog({
 
   return createPortal(
     <div
-      className={`fixed inset-0 z-50 flex bg-[rgba(17,17,17,0.35)] p-4 leading-[normal] text-[#222222] duration-150 animate-in fade-in sm:p-6 ${
+      className={`fixed inset-0 z-50 flex leading-[normal] text-[#222222] duration-150 animate-in fade-in ${backdrop} ${
         overflow === "page" ? "overflow-y-auto" : ""
       }`}
       onPointerDown={(e) => {

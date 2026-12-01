@@ -24,7 +24,7 @@ import {
   withSlots,
   withStart,
 } from "@/lib/availability"
-import { FOCUS, Icon, Pending, SegmentedTabs } from "@/components/sales-ui"
+import { FOCUS, Icon, PATHS, Pending, SegmentedTabs } from "@/components/sales-ui"
 import { ROW, WeekArrows, WeekGridFrame } from "@/components/week-grid"
 
 // Misure, colori e disposizione del file di design (Disponibilita.dc.html), 1:1.
@@ -40,22 +40,12 @@ const TOOLS: { value: Tool; label: string; icon: React.ReactNode }[] = [
   {
     value: "erase",
     label: "Gomma",
-    icon: (
-      <Icon
-        size={16}
-        paths={[
-          "M19 20h-10.5l-4.21 -4.3a1 1 0 0 1 0 -1.41l10 -10a1 1 0 0 1 1.41 0l5 5a1 1 0 0 1 0 1.41l-9.2 9.3",
-          "M18 13.3l-6.3 -6.3",
-        ]}
-      />
-    ),
+    icon: <Icon size={16} paths={PATHS.eraser} />,
   },
   {
     value: "draw",
     label: "Matita",
-    icon: (
-      <Icon size={16} paths={["M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4", "M13.5 6.5l4 4"]} />
-    ),
+    icon: <Icon size={16} paths={PATHS.pencil} />,
   },
 ]
 

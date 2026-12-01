@@ -3,6 +3,8 @@ import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { getAutoscuole } from "@/lib/actions/autoscuole"
 import { getSalesTeam } from "@/lib/actions/data"
+import { shouldShowNovita } from "@/lib/actions/novita"
+import { NovitaDialog } from "@/components/novita-dialog"
 import { PipelineClient } from "@/components/pages/pipeline-client"
 
 export default async function PipelinePage() {
@@ -15,7 +17,7 @@ export default async function PipelinePage() {
 
   // Sales see only their assigned autoscuole
   const filters = isAdmin ? undefined : { assignedTo: u.id as string }
-  const [results, team] = await Promise.all([getAutoscuole(filters), getSalesTeam()])
+  const [results, team, showNovita] = await Promise.all([getAutoscuole(filters), getSalesTeam(), shouldShowNovita()])
 
   const autoscuole = results.map(({ autoscuola: a }) => ({
     id: a.id,
@@ -40,6 +42,7 @@ export default async function PipelinePage() {
   return (
     <Suspense>
       <PipelineClient autoscuole={autoscuole} people={people} isAdmin={isAdmin} />
+      {showNovita && <NovitaDialog />}
     </Suspense>
   )
 }

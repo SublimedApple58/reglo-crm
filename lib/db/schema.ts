@@ -26,6 +26,8 @@ export const users = pgTable("users", {
   active: boolean("active").notNull().default(true),
   quota: real("quota").default(5750),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  /** Ultimo popup «Novità» chiuso (NOVITA_ID in lib/novita.ts). */
+  novitaSeen: text("novita_seen"),
 })
 
 export const pipelineStages = pgTable("pipeline_stages", {
