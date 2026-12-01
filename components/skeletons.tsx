@@ -244,37 +244,40 @@ export function FormSkeleton() {
 // ── Dettaglio autoscuola (main + sidebar destra) ─────────────────────
 export function DetailSkeleton() {
   return (
-    <div className="grid h-[calc(100vh)] grid-cols-[1fr_340px]">
-      <div className="flex flex-col overflow-hidden">
-        <div className="border-b border-border-1 px-7 py-5">
-          <Skeleton className="mb-3 h-4 w-32" />
-          <Skeleton className="mb-2 h-7 w-2/3" />
-          <Skeleton className="h-4 w-48" />
+    <div className="flex min-h-[calc(100dvh-3rem)] flex-wrap bg-white md:min-h-screen">
+      <div className="min-w-0 flex-[999_1_520px] px-4 pt-5 max-sm:basis-full sm:px-8">
+        <Skeleton className="h-9 w-24 rounded-full" />
+        <div className="mt-4 flex flex-wrap items-start gap-4">
+          <div className="min-w-[240px] flex-1">
+            <Skeleton className="h-[34px] w-2/3 rounded-full" />
+            <Skeleton className="mt-1.5 h-[18px] w-48 rounded-full" />
+          </div>
+          <div className="flex gap-2">
+            <Skeleton className="h-[52px] w-36 rounded-full" />
+            <Skeleton className="h-[52px] w-[52px] rounded-full" />
+            <Skeleton className="h-[52px] w-[52px] rounded-full" />
+          </div>
         </div>
-        <div className="flex gap-6 border-b border-border-1 px-7 py-3">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-4 w-20" />
-          ))}
-        </div>
-        <div className="flex flex-col gap-5 p-7">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div key={i} className="flex gap-3">
-              <Skeleton className="h-[22px] w-[22px] shrink-0 rounded-full" />
+        <Skeleton className="mt-6 h-[161px] w-full rounded-[20px]" />
+        <div className="mt-7 flex flex-col gap-6">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="flex gap-4">
+              <Skeleton className="h-9 w-9 shrink-0 rounded-full" />
               <div className="flex-1">
                 <Line className="mb-1.5 w-40" />
-                <Line className="mb-1.5 w-1/2" />
-                <Line className="w-3/4" />
+                <Line className="mb-1.5 w-1/3" />
+                <Line className="w-1/2" />
               </div>
             </div>
           ))}
         </div>
       </div>
-      <div className="flex flex-col gap-5 border-l border-border-1 bg-surface p-5">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <div key={i}>
-            <Skeleton className="mb-3 h-3 w-24" />
-            <Skeleton className="mb-2 h-4 w-full" />
-            <Skeleton className="h-4 w-2/3" />
+      <div className="min-w-0 flex-[1_1_320px] border-[#efefef] max-sm:basis-full max-sm:border-t sm:max-w-[380px] sm:border-l">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="border-b-8 border-[#f7f7f7] p-6 last:border-b-0">
+            <Skeleton className="mb-4 h-5 w-28 rounded-full" />
+            <Skeleton className="mb-2 h-5 w-full rounded-full" />
+            <Skeleton className="h-5 w-2/3 rounded-full" />
           </div>
         ))}
       </div>

@@ -3,7 +3,8 @@
 import { db } from "@/lib/db"
 import { autoscuole, pipelineStages, activities, users, commissionLines, documents, salesTerritories, contractRequests } from "@/lib/db/schema"
 import { eq, and, ilike, or, desc, asc, sql, inArray } from "drizzle-orm"
-import { PROVINCE_NAMES, REGIONI_PROVINCE } from "@/lib/constants"
+import { PROVINCE_NAMES, REGIONI_PROVINCE, stageChangeText } from "@/lib/constants"
+import { addMinutes, storedFromWall, toWall } from "@/lib/rome-time"
 import { auth } from "@/lib/auth"
 import { revalidatePath } from "next/cache"
 
@@ -73,6 +74,7 @@ export async function updateAutoscuolaStage(id: string, stageId: string, opts?: 
     .from(autoscuole)
     .where(eq(autoscuole.id, id))
   if (!current) throw new Error("Autoscuola non trovata")
+  if (current.stageId === stageId && stageId !== "non_chiuso") return
 
   const update: Partial<typeof autoscuole.$inferInsert> = { stageId }
 
@@ -97,11 +99,9 @@ export async function updateAutoscuolaStage(id: string, stageId: string, opts?: 
     autoscuolaId: id,
     userId: session.user.id,
     type: "stage_change",
-    title: `Stage aggiornato`,
+    title: "Stato cambiato",
     body:
-      stageId === "non_chiuso" && reason
-        ? `Stage cambiato a "${stageId}" — Motivo: ${reason}`
-        : `Stage cambiato a "${stageId}"`,
+      stageChangeText(current.stageId, stageId) + (stageId === "non_chiuso" && reason ? `\nMotivo: ${reason}` : ""),
   })
 
   revalidatePath("/pipeline")
@@ -280,8 +280,7 @@ export async function bulkReassign(autoscuolaIds: string[], newSalesId: string |
 }
 
 export async function deleteAutoscuola(id: string) {
-  const session = await auth()
-  if (!session?.user) throw new Error("Non autorizzato")
+  await requireAdmin()
 
   const [target] = await db
     .select({ groupId: autoscuole.groupId, isGroupPrimary: autoscuole.isGroupPrimary })
@@ -401,38 +400,32 @@ export async function setFollowUp(autoscuolaId: string, followUpAt: string | nul
   const session = await auth()
   if (!session?.user) throw new Error("Non autorizzato")
 
+  // Il Calendario manda un istante ISO, la scheda l'ora italiana: da qui in poi solo ora italiana
+  const wall = followUpAt ? toWall(followUpAt) : null
+
   await db
     .update(autoscuole)
-    .set({ followUpAt: followUpAt ? new Date(followUpAt) : null })
+    .set({ followUpAt: wall ? storedFromWall(wall) : null })
     .where(eq(autoscuole.id, autoscuolaId))
 
-  if (followUpAt) {
+  if (wall) {
     // Create a Google Calendar event (15 min, no Meet) for follow-up
     const { createCalendarEvent } = await import("@/lib/actions/calendar")
     const [autoscuola] = await db
-      .select({ name: autoscuole.name })
+      .select({ name: autoscuole.name, stageId: autoscuole.stageId })
       .from(autoscuole)
       .where(eq(autoscuole.id, autoscuolaId))
       .limit(1)
 
     if (autoscuola) {
-      // followUpAt is a local time string like "2024-03-15T10:00" from the client.
-      // Pass it without UTC conversion so Google Calendar interprets it
-      // using timeZone: "Europe/Rome" specified in createCalendarEvent.
-      const startLocal = followUpAt.length === 16 ? followUpAt + ":00" : followUpAt
-      // Compute end time (+15 min) by parsing components to avoid UTC conversion
-      const startDate = new Date(followUpAt)
-      const endDate = new Date(startDate.getTime() + 15 * 60 * 1000)
-      const pad = (n: number) => n.toString().padStart(2, "0")
-      const endLocal = `${endDate.getFullYear()}-${pad(endDate.getMonth() + 1)}-${pad(endDate.getDate())}T${pad(endDate.getHours())}:${pad(endDate.getMinutes())}:00`
-
       let eventId: string | null = null
       try {
         const result = await createCalendarEvent({
           title: `Follow-up con ${autoscuola.name}`,
           description: `Link CRM: ${process.env.NEXTAUTH_URL ?? ""}/autoscuola/${autoscuolaId}`,
-          startDateTime: startLocal,
-          endDateTime: endLocal,
+          // Senza fuso: Google le legge con timeZone "Europe/Rome" (vedi createCalendarEvent)
+          startDateTime: `${wall}:00`,
+          endDateTime: `${addMinutes(wall, 15)}:00`,
           guests: [],
           addMeetLink: false,
           autoscuolaId,
@@ -450,19 +443,21 @@ export async function setFollowUp(autoscuolaId: string, followUpAt: string | nul
           userId: session.user.id,
           type: "meeting",
           title: `Follow-up con ${autoscuola.name}`,
-          scheduledAt: startDate,
+          scheduledAt: storedFromWall(wall),
         })
       }
 
       // Move autoscuola to "follow_up" stage
-      await db.update(autoscuole).set({ stageId: "follow_up" }).where(eq(autoscuole.id, autoscuolaId))
-      await db.insert(activities).values({
-        autoscuolaId,
-        userId: session.user.id,
-        type: "stage_change",
-        title: "Stage aggiornato",
-        body: 'Stage cambiato a "follow_up"',
-      })
+      if (autoscuola.stageId !== "follow_up") {
+        await db.update(autoscuole).set({ stageId: "follow_up" }).where(eq(autoscuole.id, autoscuolaId))
+        await db.insert(activities).values({
+          autoscuolaId,
+          userId: session.user.id,
+          type: "stage_change",
+          title: "Stato cambiato",
+          body: stageChangeText(autoscuola.stageId, "follow_up"),
+        })
+      }
     }
   } else {
     // Removing follow-up: cancel activity + delete Google Calendar event
@@ -594,6 +589,43 @@ export async function unmergeAutoscuola(id: string) {
   revalidatePath(`/autoscuola/${id}`)
 }
 
+/** Salva il gruppo di sedi scelto nella scheda: toglie chi è uscito, aggiunge chi è entrato, imposta la principale. */
+export async function saveGroup(autoscuolaId: string, memberIds: string[], primaryId: string) {
+  await requireAdmin()
+
+  const final = [...new Set([autoscuolaId, ...memberIds])].filter(Boolean)
+  if (!final.includes(primaryId)) throw new Error("La sede principale deve essere tra quelle selezionate")
+
+  const [current] = await db
+    .select({ groupId: autoscuole.groupId })
+    .from(autoscuole)
+    .where(eq(autoscuole.id, autoscuolaId))
+  if (!current) throw new Error("Autoscuola non trovata")
+
+  const existing = current.groupId
+    ? await db
+        .select({ id: autoscuole.id, isGroupPrimary: autoscuole.isGroupPrimary })
+        .from(autoscuole)
+        .where(eq(autoscuole.groupId, current.groupId))
+    : []
+  const removed = existing.filter((m) => !final.includes(m.id))
+  const added = final.filter((id) => !existing.some((m) => m.id === id) && id !== autoscuolaId)
+
+  for (const m of removed) await unmergeAutoscuola(m.id)
+  if (final.length < 2) return
+
+  if (added.length > 0 || !current.groupId) {
+    await mergeAutoscuole(final, primaryId)
+  } else if (!existing.some((m) => m.id === primaryId && m.isGroupPrimary)) {
+    await db
+      .update(autoscuole)
+      .set({ isGroupPrimary: sql`${autoscuole.id} = ${primaryId}` })
+      .where(inArray(autoscuole.id, final))
+    revalidatePath("/pipeline")
+    for (const id of final) revalidatePath(`/autoscuola/${id}`)
+  }
+}
+
 export async function getGroupMembers(groupId: string) {
   const session = await auth()
   if (!session?.user) return []
@@ -644,7 +676,8 @@ export async function searchAutoscuole(query: string) {
     .where(
       or(
         ilike(autoscuole.name, `%${query}%`),
-        ilike(autoscuole.town, `%${query}%`)
+        ilike(autoscuole.town, `%${query}%`),
+        ilike(autoscuole.address, `%${query}%`)
       )
     )
     .orderBy(asc(autoscuole.name))

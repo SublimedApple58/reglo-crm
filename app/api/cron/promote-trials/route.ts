@@ -2,7 +2,7 @@ import { NextResponse } from "next/server"
 import { and, eq, inArray, isNotNull, lte } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { autoscuole, activities, users } from "@/lib/db/schema"
-import { TRIAL_DAYS } from "@/lib/constants"
+import { stageChangeText, TRIAL_DAYS } from "@/lib/constants"
 import { revalidatePath } from "next/cache"
 
 export const dynamic = "force-dynamic"
@@ -51,7 +51,7 @@ export async function GET(request: Request) {
         userId: actor,
         type: "stage_change",
         title: "Passaggio automatico a Cliente",
-        body: `Mese di prova completato (${TRIAL_DAYS} giorni): passaggio automatico a "cliente"`,
+        body: `${stageChangeText("in_prova", "cliente")}\nMese di prova completato (${TRIAL_DAYS} giorni).`,
       })
     }
   }

@@ -54,6 +54,27 @@ export const PATHS = {
     "M5 4h4l2 5l-2.5 1.5a11 11 0 0 0 5 5l1.5 -2.5l5 2v4a2 2 0 0 1 -2 2a16 16 0 0 1 -15 -15a2 2 0 0 1 2 -2",
   ],
   building: ["M3 21h18", "M9 8h1", "M9 12h1", "M9 16h1", "M14 8h1", "M14 12h1", "M14 16h1", "M5 21v-16a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v16"],
+  check: ["M5 12l5 5l10 -10"],
+  calendar: [
+    "M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z",
+    "M16 3v4",
+    "M8 3v4",
+    "M4 11h16",
+  ],
+  mail: ["M3 7a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z", "M3 7l9 6l9 -6"],
+  video: [
+    "M15 10l4.55 -2.28a1 1 0 0 1 1.45 .9v6.76a1 1 0 0 1 -1.45 .9l-4.55 -2.28z",
+    "M3 8a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2z",
+  ],
+  user: ["M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0", "M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2"],
+  pin: ["M9 11a3 3 0 1 0 6 0a3 3 0 0 0 -6 0", "M17.66 16.66l-4.24 4.24a2 2 0 0 1 -2.83 0l-4.25 -4.24a8 8 0 1 1 11.31 0z"],
+  trash: [
+    "M4 7l16 0",
+    "M10 11l0 6",
+    "M14 11l0 6",
+    "M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12",
+    "M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3",
+  ],
   clock: ["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 7v5l3 3"],
 }
 
@@ -139,6 +160,8 @@ export function Dialog({
   className = "",
   role = "dialog",
   locked = false,
+  keepOpen = false,
+  overflow = "panel",
   children,
 }: {
   labelledBy: string
@@ -147,6 +170,10 @@ export function Dialog({
   role?: "dialog" | "alertdialog"
   /** Durante un salvataggio la finestra non si chiude. */
   locked?: boolean
+  /** Con modifiche non salvate un clic fuori non chiude. */
+  keepOpen?: boolean
+  /** "page": scorre lo sfondo, così i calendari possono uscire dalla finestra. */
+  overflow?: "panel" | "page"
   children: React.ReactNode
 }) {
   const panelRef = useRef<HTMLDivElement>(null)
@@ -194,12 +221,14 @@ export function Dialog({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(17,17,17,0.35)] p-4 leading-[normal] text-[#222222] duration-150 animate-in fade-in sm:p-6"
+      className={`fixed inset-0 z-50 flex bg-[rgba(17,17,17,0.35)] p-4 leading-[normal] text-[#222222] duration-150 animate-in fade-in sm:p-6 ${
+        overflow === "page" ? "overflow-y-auto" : ""
+      }`}
       onPointerDown={(e) => {
         pressedOutside.current = e.target === e.currentTarget
       }}
       onClick={(e) => {
-        if (e.target === e.currentTarget && pressedOutside.current && !locked) onClose()
+        if (e.target === e.currentTarget && pressedOutside.current && !locked && !keepOpen) onClose()
       }}
     >
       <div
@@ -208,7 +237,9 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby={labelledBy}
         tabIndex={-1}
-        className={`max-h-full max-w-full overflow-y-auto rounded-[28px] bg-white p-5 outline-none sm:p-7 ${className}`}
+        className={`m-auto max-w-full rounded-[28px] bg-white p-5 outline-none sm:p-7 ${
+          overflow === "page" ? "" : "max-h-full overflow-y-auto"
+        } ${className}`}
       >
         {children}
       </div>
@@ -250,6 +281,10 @@ export function SelectMenu({
   disabled = false,
   check = false,
   anchored = true,
+  buttonClass = "h-11 w-full gap-2.5 rounded-[14px] pr-3.5 pl-4 text-[15px] font-medium",
+  panelClass = "inset-x-0 gap-0.5",
+  optionClass = "px-3",
+  buttonLeading,
 }: {
   /** Nome letto dai lettori di schermo. */
   label: string
@@ -263,6 +298,11 @@ export function SelectMenu({
   check?: boolean
   /** Con false l'elenco si allinea al contenitore «relative» che comprende anche l'etichetta. */
   anchored?: boolean
+  buttonClass?: string
+  panelClass?: string
+  optionClass?: string
+  /** Pallino o foto sul tasto, se diverso da quello nell'elenco. */
+  buttonLeading?: React.ReactNode
 }) {
   const id = useId()
   const [open, setOpen] = useState(false)
@@ -352,11 +392,11 @@ export function SelectMenu({
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : show())}
         onKeyDown={onKeyDown}
-        className={`flex h-11 w-full cursor-pointer items-center gap-2.5 rounded-[14px] bg-white pr-3.5 pl-4 text-left text-[15px] font-medium text-[#222222] disabled:cursor-default ${FOCUS} ${
+        className={`flex cursor-pointer items-center bg-white text-left text-[#222222] disabled:cursor-default ${buttonClass} ${FOCUS} ${
           open ? "shadow-[inset_0_0_0_1.5px_#111111]" : "shadow-[inset_0_0_0_1px_#dddddd]"
         }`}
       >
-        {current?.leading}
+        {buttonLeading ?? current?.leading}
         <span className={`min-w-0 flex-1 truncate ${current?.muted ? "text-[#8a8a8a]" : ""}`}>{current?.label}</span>
         <Icon paths={PATHS.down} size={16} className="text-[#6a6a6a]" />
       </button>
@@ -366,9 +406,9 @@ export function SelectMenu({
           id={`${id}-list`}
           role="listbox"
           aria-label={label}
-          className={`absolute inset-x-0 z-10 grid max-h-[320px] gap-0.5 overflow-y-auto rounded-[20px] p-1.5 duration-100 animate-in fade-in ${POPOVER} ${
+          className={`absolute z-30 grid max-h-[320px] overflow-y-auto rounded-[20px] p-1.5 duration-100 animate-in fade-in ${POPOVER} ${
             side === "up" ? "bottom-[calc(100%+8px)]" : "top-[calc(100%+8px)]"
-          } ${columns === 2 ? "grid-cols-2" : "grid-cols-1"}`}
+          } ${panelClass} ${columns === 2 ? "grid-cols-2" : "grid-cols-1"}`}
         >
           {options.map((option, index) => {
             const selected = option.value === value
@@ -382,13 +422,13 @@ export function SelectMenu({
                 onPointerMove={() => setActive(index)}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(option)}
-                className={`flex h-10 min-w-0 cursor-pointer items-center gap-2.5 rounded-[12px] px-3 text-left text-[14px] ${
+                className={`flex h-10 min-w-0 cursor-pointer items-center gap-2.5 rounded-[12px] text-left text-[14px] ${optionClass} ${
                   option.muted ? "text-[#6a6a6a]" : "text-[#222222]"
                 } ${selected ? "bg-[#f0f0f0] font-semibold" : index === active ? "bg-[#f0f0f0] font-medium" : "font-medium"}`}
               >
                 {option.leading}
                 <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                {check && selected && <Icon paths={["M5 12l5 5l10 -10"]} size={16} />}
+                {check && selected && <Icon paths={PATHS.check} size={16} stroke={2.2} className="text-[#111111]" />}
               </div>
             )
           })}
@@ -405,5 +445,129 @@ export function Dot({ color, size = 8 }: { color: string; size?: number }) {
       className="inline-block shrink-0 rounded-full"
       style={{ width: size, height: size, backgroundColor: color }}
     />
+  )
+}
+
+export const SOLID_BUTTON = `flex cursor-pointer items-center justify-center gap-2 rounded-full bg-[#111111] font-semibold whitespace-nowrap text-white transition-colors duration-150 enabled:hover:bg-[#2b2b2b] disabled:cursor-default ${FOCUS}`
+export const OUTLINE_BUTTON = `flex cursor-pointer items-center justify-center gap-2 rounded-full bg-white font-semibold whitespace-nowrap text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] transition-colors duration-150 enabled:hover:bg-[#f0f0f0] disabled:cursor-default ${FOCUS}`
+
+/** Interruttore 44×26 dei mockup (solo la parte grafica). */
+export function SwitchTrack({ on }: { on: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`flex h-[26px] w-11 shrink-0 rounded-full p-[3px] transition-colors duration-200 ${on ? "bg-[#111111]" : "bg-[#d4d4d4]"}`}
+    >
+      <span
+        className={`h-5 w-5 rounded-full bg-white transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${on ? "translate-x-[18px]" : ""}`}
+      />
+    </span>
+  )
+}
+
+/** Selettore a segmenti: si clicca, si trascina e si usa con le frecce. */
+export function SegmentedTabs<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  className = "",
+  textClass = "text-[14px]",
+}: {
+  label: string
+  value: T
+  options: { value: T; label: string; icon?: React.ReactNode }[]
+  onChange: (value: T) => void
+  className?: string
+  textClass?: string
+}) {
+  const count = options.length
+  const index = Math.max(0, options.findIndex((o) => o.value === value))
+  const [drag, setDrag] = useState<number | null>(null)
+  const start = useRef<{ x: number; moved: boolean } | null>(null)
+  const justDragged = useRef(false)
+  const listRef = useRef<HTMLDivElement>(null)
+
+  // Posizione del cursore, da 0 a (count - 1) / count
+  function ratioAt(el: HTMLElement, x: number) {
+    const rect = el.getBoundingClientRect()
+    const inner = rect.width - 8
+    return Math.min(Math.max(x - rect.left - 4 - inner / count / 2, 0), inner - inner / count) / inner
+  }
+  const nearest = (ratio: number) => Math.min(Math.max(Math.round(ratio * count), 0), count - 1)
+
+  function end(e: React.PointerEvent<HTMLDivElement>, commit: boolean) {
+    const moved = start.current?.moved
+    start.current = null
+    if (!moved) return
+    justDragged.current = true
+    setTimeout(() => (justDragged.current = false), 0)
+    setDrag(null)
+    if (commit) onChange(options[nearest(ratioAt(e.currentTarget, e.clientX))].value)
+  }
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    const next = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: count - 1 }[e.key]
+    if (next === undefined) return
+    e.preventDefault()
+    const target = Math.min(count - 1, Math.max(0, next))
+    onChange(options[target].value)
+    listRef.current?.querySelectorAll<HTMLElement>("[role=tab]")[target]?.focus()
+  }
+
+  const ratio = drag ?? index / count
+  const live = drag === null ? index : nearest(drag)
+
+  return (
+    <div
+      ref={listRef}
+      role="tablist"
+      aria-label={label}
+      onKeyDown={onKeyDown}
+      onPointerDown={(e) => {
+        if (e.button === 0) start.current = { x: e.clientX, moved: false }
+      }}
+      onPointerMove={(e) => {
+        if (!start.current) return
+        if (!start.current.moved) {
+          if (Math.abs(e.clientX - start.current.x) < 4) return
+          start.current.moved = true
+          e.currentTarget.setPointerCapture(e.pointerId)
+        }
+        setDrag(ratioAt(e.currentTarget, e.clientX))
+      }}
+      onPointerUp={(e) => end(e, true)}
+      onPointerCancel={(e) => end(e, false)}
+      style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
+      className={`relative grid max-w-full touch-none rounded-full bg-[#f5f5f5] p-1 select-none ${drag === null ? "cursor-grab" : "cursor-grabbing"} ${className}`}
+    >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-y-1 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
+        style={{
+          left: `calc(4px + (100% - 8px) * ${ratio})`,
+          width: `calc((100% - 8px) / ${count})`,
+          transition: drag === null ? "left 350ms cubic-bezier(0.22, 1, 0.36, 1)" : "none",
+        }}
+      />
+      {options.map((o, i) => (
+        <button
+          key={o.value}
+          type="button"
+          role="tab"
+          aria-selected={i === index}
+          tabIndex={i === index ? 0 : -1}
+          onClick={() => {
+            if (!justDragged.current) onChange(o.value)
+          }}
+          className={`relative z-[1] inline-flex h-9 cursor-[inherit] items-center justify-center gap-[7px] rounded-full whitespace-nowrap transition-colors duration-200 ${textClass} ${
+            i === live ? "font-semibold text-[#111111]" : "font-medium text-[#8a8a8a]"
+          } ${FOCUS}`}
+        >
+          {o.icon}
+          {o.label}
+        </button>
+      ))}
+    </div>
   )
 }

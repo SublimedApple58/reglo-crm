@@ -5,7 +5,6 @@ import { getDocuments } from "@/lib/actions/documents"
 import { hasGoogleConnected, getSalesWithGoogle } from "@/lib/actions/calendar"
 import { getSalesTeam } from "@/lib/actions/data"
 import { AutoscuolaClient } from "@/components/pages/autoscuola-client"
-import { STAGES } from "@/lib/constants"
 
 export default async function AutoscuolaPage(props: {
   params: Promise<{ id: string }>
@@ -15,54 +14,55 @@ export default async function AutoscuolaPage(props: {
 
   const { id } = await props.params
 
-  const [result, activitiesResult, documentsResult, contractResult, googleConnected, team, calendarSales] = await Promise.all([
+  const [result, activities, documents, googleConnected, team, calendarColleagues] = await Promise.all([
     getAutoscuola(id),
     getActivities(id),
     getDocuments(id),
-    // Tab «Contratto» nascosta: la richiesta contratto non viene più letta né inviata al browser.
-    Promise.resolve(null),
     hasGoogleConnected(),
     getSalesTeam(),
     getSalesWithGoogle(),
   ])
 
   if (!result) notFound()
+  const { autoscuola, salesUser } = result
 
-  const groupMembers = result.autoscuola.groupId ? await getGroupMembers(result.autoscuola.groupId) : []
+  const groupMembers = autoscuola.groupId ? await getGroupMembers(autoscuola.groupId) : []
 
-  const activitiesFlat = activitiesResult.map((a) => ({
-    ...a.activity,
-    userName: a.user.name,
-    userColor: a.user.color,
-    userInitials: a.user.name
-      .split(" ")
-      .map((n) => n[0])
-      .join("")
-      .toUpperCase()
-      .slice(0, 2),
-  }))
-
-  const u = session.user as Record<string, unknown>
-  const role = u.role as string
+  const role = (session.user as Record<string, unknown>).role
   const isAdmin = role === "admin" || role === "both"
 
-  const salesUsers = team.map((t) => ({ id: t.user.id, name: t.user.name }))
+  // Solo i campi che servono: le righe di users contengono anche la password cifrata
+  const toPerson = (u: { id: string; name: string; color: string; avatar: string | null }) => ({
+    id: u.id,
+    name: u.name,
+    color: u.color,
+    avatar: u.avatar,
+  })
+  const people = team
+    .filter((t) => t.user.active || t.user.id === autoscuola.setter || t.user.id === autoscuola.closer)
+    .sort((a, b) => b.autoscuoleCount - a.autoscuoleCount)
+    .map((t) => toPerson(t.user))
+
+  // Stesso ordine delle altre liste di sales; chi non è un sales (admin) va in fondo
+  const rank = (userId: string) => {
+    const index = people.findIndex((p) => p.id === userId)
+    return index < 0 ? people.length : index
+  }
 
   return (
     <AutoscuolaClient
-      autoscuola={result.autoscuola}
-      stage={result.stage}
-      salesUser={result.salesUser}
-      activities={activitiesFlat}
-      stages={[...STAGES]}
-      documents={documentsResult}
-      contractRequest={contractResult}
+      key={autoscuola.id}
+      autoscuola={autoscuola}
+      salesPerson={isAdmin && salesUser ? toPerson(salesUser) : null}
+      activities={activities.map((a) => ({ ...a.activity, userName: a.user.name }))}
+      documents={documents}
       isAdmin={isAdmin}
       googleConnected={googleConnected}
-      salesUsers={salesUsers}
-      currentUserId={session.user.id}
-      currentUserName={session.user.name ?? ""}
-      calendarSalesUsers={calendarSales}
+      people={people}
+      currentUser={{ id: session.user.id ?? "", name: session.user.name ?? "" }}
+      calendarColleagues={calendarColleagues
+        .map((u) => ({ id: u.id, name: u.name }))
+        .sort((a, b) => rank(a.id) - rank(b.id))}
       groupMembers={groupMembers}
     />
   )

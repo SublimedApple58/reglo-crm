@@ -36,6 +36,11 @@ export function getStage(id: string): (typeof STAGES)[number] {
   return STAGES.find((s) => s.id === id) ?? STAGES[0]
 }
 
+/** Testo dei cambi di stato nello storico: «Da chiamare → Email». */
+export function stageChangeText(from: string | null, to: string) {
+  return from && from !== to ? `${getStage(from).label} → ${getStage(to).label}` : `→ ${getStage(to).label}`
+}
+
 export type StageId = (typeof STAGES)[number]["id"]
 
 // Durata del mese di prova (giorni) — countdown badge in pipeline

@@ -6,6 +6,7 @@ import { oauthTokens, activities, autoscuole, users } from "@/lib/db/schema"
 import { eq, and, inArray } from "drizzle-orm"
 import { getGoogleCalendarClient, getGoogleTasksClient } from "@/lib/google/client"
 import { revalidatePath } from "next/cache"
+import { storedFromWall } from "@/lib/rome-time"
 
 export async function hasGoogleConnected() {
   const session = await auth()
@@ -169,7 +170,10 @@ export async function createCalendarEvent(data: {
       body: data.description || null,
       meetLink,
       calendarEventId: event.data.id ?? null,
-      scheduledAt: new Date(data.startDateTime),
+      // Senza fuso (follow-up) resta l'ora italiana scritta come UTC: vedi lib/rome-time.ts
+      scheduledAt: /(Z|[+-]\d{2}:?\d{2})$/.test(data.startDateTime)
+        ? new Date(data.startDateTime)
+        : storedFromWall(data.startDateTime),
     })
     revalidatePath(`/autoscuola/${data.autoscuolaId}`)
   }
