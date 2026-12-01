@@ -11,12 +11,13 @@ pnpm dev              # Start dev server
 pnpm build            # Production build
 pnpm lint             # ESLint
 npx tsc --noEmit      # Type-check without emitting
+pnpm test             # Unit tests (node:test via tsx, lib/*.test.ts)
 # NEVER run lib/db/seed.ts (deletes users, autoscuole, activities… from the production DB)
 # NEVER run lib/db/migrate.ts (see «Database migration workflow»)
 npx tsx scripts/<script>.ts     # One-off data scripts: they write to PRODUCTION, never run them without explicit approval
 ```
 
-There is no test suite or test runner in this repo. Verification = `npx tsc --noEmit` + `pnpm lint` + manual testing.
+The only automated test is the calculator one (`lib/calcolatore.test.ts`). Verification = `npx tsc --noEmit` + `pnpm lint` + `pnpm test` + manual testing. `pnpm lint` already fails on the hidden pages (e.g. `risorse-client.tsx`): lint the files you change.
 
 ### Database migration workflow
 
@@ -95,7 +96,7 @@ There is no client-side data fetching library (no SWR/React Query). Mutations us
 - Mappa territorio (`components/pages/map-client.tsx`): full-bleed Google Map (Map ID + AdvancedMarker + supercluster, unchanged) with floating chrome on top — bottom bar (search with results list, Filtri, Territori toggle), zoom and legend buttons top-right. Filters use the in-file `FilterMenu` (no native selects); the marker hover card replaces Google's InfoWindow and flips/shifts to stay inside the map.
 - Calendario (`components/pages/calendario-client.tsx`, grids in `calendario-grid.tsx`): design file 1:1, custom week/month grids (no FullCalendar). Events come from Google Calendar (own + colleagues toggled in the «Calendari» column), never from the DB; own events are black with a Meet link, purple without; colleagues use `users.color`. All-day events: your own are never shown, colleagues' only in the Month view. Day range is 7–21 (events outside it only show in the Month view). Grids render only after mount (browser time zone).
 - Attività (`components/pages/attivita-client.tsx`): data is **Google Tasks** (not the DB). Four draggable views (Da fare, Completate, Scadute, Tutte), groups Scadute / In programma / Completate, in-file due-date picker. The view tabs and the «new task» bar are two layers of one 56px capsule that morphs when + is pressed (`morphLayer`). Due dates are day-only: compare the `YYYY-MM-DD` part against today in Europe/Rome.
-- Calcolatore (`/calcolatore`, `components/pages/calcolatore-client.tsx`): reverse funnel from the net income goal to the calls to make. Pure client-side, no DB: formulas and fixed values live in `lib/calcolatore.ts` (design file's, NOT `COMMISSION_TIERS`, which is the old flat scheme). Styles are the design file's CSS 1:1 (`calcolatore.module.css`, Figtree; only change: 34px between photo and title on wide layouts); breakpoints are container queries because of the sidebar. Chosen workdays are kept in `localStorage` (`reglo-rfm-giorni`).
+- Calcolatore (`/calcolatore`, `components/pages/calcolatore-client.tsx`): design file 1:1 (`Calcolatore.dc.html`, December 2026). Reverse funnel from the net income goal to the appointments and calls to make, per day (default) or per month. Pure client-side, no DB: formulas and fixed values live in `lib/calcolatore.ts` (NOT `COMMISSION_TIERS`, which is the old flat scheme); **`lib/calcolatore.test.ts` (`pnpm test`) holds Gabriele's check example: keep it passing**. Breakpoints are container queries because of the sidebar. Chosen workdays are kept in `localStorage` (`reglo-rfm-giorni`).
 - Accesso (`app/(auth)/sign-in/page.tsx`; `/login` redirects there) and Profilo (`components/pages/profilo-client.tsx`) use their design files' sizes 1:1, except Profilo's password section: new password and confirmation share a row (stacked under `sm`) and margins are slightly tighter, so «Salva password» is visible at 1440×900 without scrolling.
 - Shared scale for Attività, Profilo and Accesso: page title 28px/700, section titles 17px, base text 15px, fields 44px. Attività and Profilo also share content max-width 720px and padding 28/28/48 (Accesso keeps its 380px form column). Never scale these pages down.
 
@@ -147,7 +148,7 @@ Trial flow (REG-414): entering `in_prova` sets `autoscuole.trial_start_at` (in `
 
 **Every page reachable today is black and white** (design files by Gabriele), with the exact values in the component: titles `#111111`, text `#222222`, secondary `#6a6a6a` / `#8a8a8a`, borders `#dddddd`, lines and hovers `#efefef` / `#f0f0f0`, red `#c13515`, main buttons `#111111`, visible focus `2px solid #111111`. Buttons are 44px pills, the main «+» a 52px black circle (64px in the gallery), fields 14px radius with a 1px inset border, dialogs 28px radius on `rgba(17,17,17,0.35)`. No blue, no shadows on buttons or fields, no native selects, date pickers or dialogs. Stage colors come from `STAGES`, sales colors from `users.color`. Design files use `content-box`: padding and borders add to the sizes they declare.
 
-The older tokens in `app/globals.css` (`@theme inline`: `brand` `#1a1a2e` navy, `ink-*`, `surface*`, `--shadow-*`, `--motion-*`) are still used by the hidden pages, shadcn primitives and parts of the map: don't use `brand` on new pages. Fonts: Geist Sans + Geist Mono (`--font-geist-sans/-mono`). `globals.css` forces Geist on every element, so a page with another font needs `.root * { font-family: inherit }` (see Calcolatore).
+The older tokens in `app/globals.css` (`@theme inline`: `brand` `#1a1a2e` navy, `ink-*`, `surface*`, `--shadow-*`, `--motion-*`) are still used by the hidden pages, shadcn primitives and parts of the map: don't use `brand` on new pages. Fonts: Geist Sans + Geist Mono (`--font-geist-sans/-mono`). `globals.css` forces Geist on every element.
 
 ### Notable custom components
 

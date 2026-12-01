@@ -1,12 +1,20 @@
 "use client"
 
-import { useState, useSyncExternalStore } from "react"
-import { countWorkdays, holidayNote, PARAMS, RATES, reverseFunnel, WORKDAYS, type Workday } from "@/lib/calcolatore"
-import hero from "./calcolatore-hero.jpg"
-import s from "./calcolatore.module.css"
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
+import { countWorkdays, hasHolidays, PARAMS, reverseFunnel, WORKDAYS, type Workday } from "@/lib/calcolatore"
+import { FOCUS, Icon, PATHS } from "@/components/sales-ui"
+
+// Misure, colori e disposizione del file di design (Calcolatore.dc.html), 1:1.
+// Le colonne vanno una sotto l'altra quando la pagina è stretta (container query: conta anche la sidebar).
 
 const MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"]
 const DAY_LABELS: Record<Workday, string> = { 1: "Lun", 2: "Mar", 3: "Mer", 4: "Gio", 5: "Ven" }
+const GOAL_DIGITS = 6
+
+const LABEL = "text-[12px] font-bold tracking-[1.6px] text-[#6a6a6a]"
+const HINT = "mt-2.5 text-[14px] text-[#6a6a6a]"
+const ARROW = `flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-[#222222] transition-colors duration-[120ms] hover:bg-[#f0f0f0] ${FOCUS}`
+const LINE = <div className="my-8 h-px bg-[#e3e3e3]" />
 
 // In italiano il punto delle migliaia va forzato sui numeri di quattro cifre
 function num(value: number) {
@@ -15,7 +23,9 @@ function num(value: number) {
 function eur(value: number) {
   return `${num(value)} €`
 }
-const oneDecimal = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 1 })
+function oneDecimal(value: number) {
+  return String(Math.round(value * 10) / 10).replace(".", ",")
+}
 
 // ── Giorni di lavoro, ricordati su questo browser ────────────────────
 const DAYS_KEY = "reglo-rfm-giorni"
@@ -62,8 +72,9 @@ function parseDays(raw: string | null) {
 // ── Pagina ───────────────────────────────────────────────────────────
 export function CalcolatoreClient({ initialMonth }: { initialMonth: { year: number; month: number } }) {
   const [{ year, month }, setMonth] = useState(initialMonth)
-  const [goalText, setGoalText] = useState("580")
-  const [daily, setDaily] = useState(false)
+  const [goal, setGoal] = useState(580)
+  const [daily, setDaily] = useState(true)
+  const [info, setInfo] = useState<string | null>(null)
   const selected = parseDays(useSyncExternalStore(subscribeDays, readDays, () => null))
 
   function shiftMonth(delta: number) {
@@ -73,213 +84,303 @@ export function CalcolatoreClient({ initialMonth }: { initialMonth: { year: numb
     })
   }
 
-  const goal = Number.parseFloat(goalText) || 0
   const days = countWorkdays(year, month, selected)
-  const weekDays = WORKDAYS.filter((day) => selected[day]).length
-  const note = holidayNote(year, month)
+  const daysText = `${days} ${days === 1 ? "giorno" : "giorni"}`
+  const workdaysText = `${daysText} ${days === 1 ? "lavorativo" : "lavorativi"}`
   const monthName = MONTHS[month]
-  const { netCommission, gross, income, deals, demos, appointments, answers, calls } = reverseFunnel(goal)
+  const { gross, income, deals, demos, appointments, calls } = reverseFunnel(goal)
+  const perPeriod = (value: number) => (daily ? oneDecimal(value / Math.max(days, 1)) : num(value))
 
-  const perDay = Math.max(days, 1)
-  const roundedUp = (value: number) => `Arrotondato per eccesso: ${num(Math.ceil(value / perDay - 1e-9))}`
-  const sub =
-    goal <= 0
-      ? "Scrivi quanto vuoi guadagnare in più del fisso."
-      : !days
-        ? "Scegli almeno un giorno in cui lavori."
-        : daily
-          ? `In media al giorno, su ${days} giorni lavorativi a ${monthName}.`
-          : `A ${monthName}, su ${days} giorni lavorativi.`
-
-  const ladder = [
-    ["Provvigione netta da fare", eur(netCommission), `Quello che vuoi in più dei ${eur(PARAMS.fixed)} di fisso`],
-    ["Provvigione lorda", eur(gross), `In tasca arriva circa il ${PARAMS.net}% del lordo`],
-    ["Incassato da portare", eur(income), `Scaglioni ${RATES.map((r) => Math.round(r * 100)).join(", ")}% sull'incassato del mese`],
-    ["Contratti da chiudere", num(deals), `Contratto annuale medio da ${eur(PARAMS.contract)}`],
-    ["Demo da fare", num(demos), `Firmano ${PARAMS.close} su 100 demo`],
-    ["Appuntamenti da fissare", num(appointments), `Si presentano ${PARAMS.show} su 100`],
-    ["Risposte", num(answers), `Fissano ${PARAMS.set} su 100 di chi risponde`],
-    ["Chiamate", num(calls), `Rispondono ${PARAMS.answer} su 100 chiamate`],
+  const rows = [
+    {
+      id: "lorda",
+      label: "Provvigione lorda",
+      value: eur(gross),
+      about: "Come si calcola la provvigione lorda",
+      why: `Su ogni 100 € di provvigione te ne restano circa ${PARAMS.net}: il resto sono tasse e contributi.`,
+    },
+    {
+      id: "incassato",
+      label: "Incassato da portare",
+      value: eur(income),
+      about: "Come si calcola l'incassato",
+      why: "Scaglioni progressivi sull'incassato del mese, senza IVA: 10% fino a 1.500 €, 20% fino a 4.000 €, 35% oltre.",
+    },
+    {
+      id: "contratti",
+      label: "Contratti da chiudere",
+      value: num(deals),
+      about: "Come si calcolano i contratti",
+      why: `Il contratto annuale medio vale ${eur(PARAMS.contract)}.`,
+    },
+    {
+      id: "demo",
+      label: daily ? "Demo al giorno" : "Demo da fare",
+      value: perPeriod(demos),
+      about: "Come si calcolano le demo",
+      why: `Firmano ${PARAMS.close} autoscuole su 100 demo. Alla demo si presentano ${PARAMS.show} su 100 appuntamenti.`,
+    },
+    {
+      id: "chiamate",
+      label: daily ? "Chiamate al giorno" : "Chiamate da fare",
+      value: perPeriod(calls),
+      about: "Come si calcolano le chiamate",
+      why: `Fissano un appuntamento ${PARAMS.set} su 100 di chi risponde, e rispondono ${PARAMS.answer} su 100 chiamate.`,
+    },
   ]
 
   const params = [
     ["Contratto annuale medio", eur(PARAMS.contract)],
-    ["Fisso netto al mese, su 12 mensilità", eur(PARAMS.fixed)],
     ["Rispondono, su 100 chiamate", PARAMS.answer],
     ["Fissano un appuntamento, su 100 risposte", PARAMS.set],
     ["Si presentano, su 100 appuntamenti", PARAMS.show],
     ["Firmano, su 100 demo", PARAMS.close],
-    ["Ti restano in tasca, su 100 € di provvigione", eur(PARAMS.net)],
   ]
 
+  const period =
+    goal <= 0
+      ? "Scrivi quanto vuoi guadagnare"
+      : !days
+        ? "Scegli almeno un giorno"
+        : daily
+          ? `In media al giorno, su ${daysText} a ${monthName}`
+          : `A ${monthName}, su ${workdaysText}`
+
   return (
-    <div className={s.root}>
-      <div className={s.body}>
-        <div className={s.wrap}>
-          <header>
-            <div className={s.hero}>
-              <img src={hero.src} alt="Stretta di mano sopra un contratto con la penna" />
-            </div>
-            <h1>Reverse funnel math</h1>
-            <p className={s.lead}>Parti da quanto vuoi guadagnare. Il calcolo risale fino alle chiamate da fare.</p>
-          </header>
+    <div className="min-h-full bg-white leading-[normal] text-[#222222]">
+      <div className="mx-auto max-w-[1180px] px-4 pt-8 pb-14 sm:px-7">
+        <h1 className="text-[28px] font-bold tracking-[-0.3px] text-[#111111]">Calcolatore</h1>
+        <p className="mt-1.5 text-[15px] text-[#6a6a6a]">
+          Parti da quanto vuoi guadagnare: il calcolo risale fino alle chiamate da fare.
+        </p>
 
-          <form className={s.form} autoComplete="off" onSubmit={(e) => e.preventDefault()}>
-            <fieldset>
-              <legend>
-                <span className={s.n}>1</span> Mese
-              </legend>
-              <div className={s.stepper}>
-                <button type="button" aria-label="Mese precedente" onClick={() => shiftMonth(-1)}>
-                  ‹
-                </button>
-                <span aria-live="polite">
-                  {monthName.charAt(0).toUpperCase() + monthName.slice(1)} {year}
-                </span>
-                <button type="button" aria-label="Mese successivo" onClick={() => shiftMonth(1)}>
-                  ›
-                </button>
+        <div className="@container mt-7">
+          <div className="grid rounded-[28px] shadow-[inset_0_0_0_1px_#e3e3e3] @min-[860px]:grid-cols-2">
+            <div className="min-w-0 border-b border-[#e3e3e3] px-5 pt-7 pb-7 @min-[560px]:px-10 @min-[560px]:pt-10 @min-[560px]:pb-9 @min-[860px]:border-r @min-[860px]:border-b-0">
+              <div className="@container">
+                <div className="grid gap-x-6 gap-y-7 @min-[455px]:grid-cols-2">
+                  <div>
+                    <div className={LABEL}>MESE</div>
+                    <div className="mt-3 flex h-14 items-center gap-1.5 rounded-[14px] px-2 shadow-[inset_0_0_0_1px_#dddddd]">
+                      <button type="button" aria-label="Mese precedente" onClick={() => shiftMonth(-1)} className={ARROW}>
+                        <Icon paths={PATHS.left} size={18} />
+                      </button>
+                      <span aria-live="polite" className="flex-1 text-center text-[17px] font-semibold text-[#111111]">
+                        {`${monthName.charAt(0).toUpperCase()}${monthName.slice(1)} ${year}`}
+                      </span>
+                      <button type="button" aria-label="Mese successivo" onClick={() => shiftMonth(1)} className={ARROW}>
+                        <Icon paths={PATHS.right} size={18} />
+                      </button>
+                    </div>
+                    <div className={HINT}>{`${workdaysText}${hasHolidays(year, month) ? ", festività già tolte" : ""}`}</div>
+                  </div>
+                  <div>
+                    <div className={LABEL}>IN PIÙ DEL FISSO</div>
+                    <label className="mt-3 flex h-14 cursor-text items-center gap-3 rounded-[14px] px-4 shadow-[inset_0_0_0_1px_#dddddd] transition-shadow duration-[120ms] focus-within:shadow-[inset_0_0_0_1.5px_#111111]">
+                      <span
+                        aria-hidden="true"
+                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold text-[#8a8a8a] shadow-[inset_0_0_0_1.5px_#c9c9c9]"
+                      >
+                        €
+                      </span>
+                      <GoalInput value={goal} onChange={setGoal} />
+                    </label>
+                    <div className={HINT}>{`Netti al mese, oltre ai ${eur(PARAMS.fixed)} di fisso`}</div>
+                  </div>
+                </div>
               </div>
-              <p className={s.hint}>
-                {days} giorni lavorativi a {monthName}.{" "}
-                {note ? `Già tolti in automatico: ${note}.` : "Nessuna festività questo mese."}
-              </p>
-            </fieldset>
 
-            <fieldset>
-              <legend>
-                <span className={s.n}>2</span> Quanto vuoi guadagnare in più del fisso
-              </legend>
-              <div className={s.money}>
-                <span>€</span>
-                <input
-                  type="number"
-                  inputMode="numeric"
-                  min="0"
-                  step="50"
-                  value={goalText}
-                  onChange={(e) => setGoalText(e.target.value)}
-                  aria-label="Netto in più del fisso, al mese"
-                />
-              </div>
-              <p className={s.hint}>
-                Fisso <b>{eur(PARAMS.fixed)}</b> + provvigioni <b>{eur(goal)}</b> = <b>{eur(PARAMS.fixed + goal)}</b> netti
-                in tasca al mese.
-              </p>
-            </fieldset>
+              {LINE}
 
-            <fieldset>
-              <legend>
-                <span className={s.n}>3</span> I giorni in cui lavori
-              </legend>
-              <div className={`${s.chips} ${s.days}`}>
+              <div className={LABEL}>GIORNI IN CUI LAVORI</div>
+              <div role="group" aria-label="Giorni in cui lavori" className="mt-3 grid grid-cols-5 gap-2">
                 {WORKDAYS.map((day) => (
-                  <label key={day} className={s.chip}>
-                    <input
-                      type="checkbox"
-                      checked={selected[day]}
-                      onChange={(e) => saveDays({ ...selected, [day]: e.target.checked })}
-                    />
-                    <span>{DAY_LABELS[day]}</span>
-                  </label>
+                  <button
+                    key={day}
+                    type="button"
+                    aria-pressed={selected[day]}
+                    onClick={() => saveDays({ ...selected, [day]: !selected[day] })}
+                    className={`h-12 cursor-pointer rounded-full text-[15px] font-semibold transition-[background-color,color,box-shadow] duration-150 ${FOCUS} ${
+                      selected[day]
+                        ? "bg-[#111111] text-white"
+                        : "bg-white text-[#8a8a8a] shadow-[inset_0_0_0_1px_#dddddd] hover:bg-[#f0f0f0]"
+                    }`}
+                  >
+                    {DAY_LABELS[day]}
+                  </button>
                 ))}
               </div>
-              <p className={s.hint}>
-                {weekDays ? `Lavori ${weekDays} ${weekDays === 1 ? "giorno" : "giorni"} a settimana.` : "Scegli almeno un giorno."}
-              </p>
-            </fieldset>
-          </form>
 
-          <section className={s.result} aria-live="polite">
-            <div className={s.rtop}>
-              <span className={s.k}>Appuntamenti da fissare</span>
-              <div className={s.seg} role="radiogroup" aria-label="Periodo">
-                <label>
-                  <input type="radio" name="periodo" checked={daily} onChange={() => setDaily(true)} />
-                  <span>Giorno</span>
-                </label>
-                <label>
-                  <input type="radio" name="periodo" checked={!daily} onChange={() => setDaily(false)} />
-                  <span>Mese</span>
-                </label>
+              {LINE}
+
+              <div className={LABEL}>
+                PARAMETRI ATTUALI <span className="font-medium tracking-[0.4px]">(dicembre 2026)</span>
+              </div>
+              <dl className="mt-2">
+                {params.map(([label, value]) => (
+                  <div
+                    key={label}
+                    className="flex justify-between gap-3 border-b border-[#f0f0f0] py-2.5 text-[14px] text-[#6a6a6a]"
+                  >
+                    <dt>{label}</dt>
+                    <dd className="font-semibold whitespace-nowrap text-[#111111]">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+
+            <div className="flex min-w-0 flex-col px-5 pt-7 pb-7 @min-[560px]:px-10 @min-[560px]:pt-10 @min-[560px]:pb-9">
+              <div className="flex items-center justify-between gap-3">
+                <h2 className={LABEL}>RISULTATO</h2>
+                <button
+                  type="button"
+                  onClick={() => setDaily((v) => !v)}
+                  className={`relative h-9 cursor-pointer rounded-[10px] bg-[#f0f0f0] px-3.5 text-[14px] font-medium text-[#222222] after:absolute after:-inset-1 ${FOCUS}`}
+                >
+                  {daily ? "vedi al mese" : "vedi al giorno"}
+                </button>
+              </div>
+
+              <div className="mt-4">
+                {rows.map((row) => (
+                  <div key={row.id} className="flex min-h-[61px] items-center justify-between gap-3 border-b border-[#efefef]">
+                    <span className="relative flex items-center gap-2.5 text-[16px] text-[#6a6a6a]">
+                      {row.label}
+                      <InfoTip
+                        about={row.about}
+                        text={row.why}
+                        open={info === row.id}
+                        onShow={() => setInfo(row.id)}
+                        onHide={() => setInfo((current) => (current === row.id ? null : current))}
+                      />
+                    </span>
+                    <span className="text-[18px] font-bold whitespace-nowrap text-[#111111] tabular-nums">{row.value}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="min-h-6 flex-1" />
+              <div className="mb-7 h-px bg-[#e3e3e3]" />
+
+              <div
+                aria-live="polite"
+                className="flex items-center justify-between gap-4 rounded-[22px] p-5 shadow-[inset_0_0_0_1.5px_#dddddd] @min-[560px]:p-7"
+              >
+                <div>
+                  <div className="text-[22px] font-bold tracking-[-0.3px] text-[#111111]">Appuntamenti da prendere</div>
+                  <div className="mt-1 text-[14px] text-[#6a6a6a]">{period}</div>
+                </div>
+                <div className="text-[64px] leading-none font-bold tracking-[-2px] text-[#111111] tabular-nums">
+                  {perPeriod(appointments)}
+                </div>
               </div>
             </div>
-            <span className={s.big}>{daily ? oneDecimal.format(appointments / perDay) : num(appointments)}</span>
-            {daily && <p className={s.round}>{roundedUp(appointments)}</p>}
-            <p className={s.sub}>{sub}</p>
-            <div className={`${s.duo} ${s.one}`}>
-              <div>
-                <b>{daily ? oneDecimal.format(calls / perDay) : num(calls)}</b>
-                <small>{daily ? "chiamate da fare al giorno" : "chiamate da fare nel mese"}</small>
-                {daily && <small className={s.round}>{roundedUp(calls)}</small>}
-              </div>
-            </div>
-            <div className={s.fixedrow}>
-              <span>Contratti da chiudere nel mese</span>
-              <b>{num(deals)}</b>
-            </div>
-          </section>
-
-          <div className={s.sep} />
-
-          <section className={s.ladderSec} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <h2>Come ci arriviamo</h2>
-            <ol className={s.ladder}>
-              {ladder.map(([label, value, why]) => (
-                <li key={label}>
-                  <span className={s.lbl}>{label}</span>
-                  <span className={s.v}>{value}</span>
-                  <span className={s.why}>{why}</span>
-                </li>
-              ))}
-            </ol>
-          </section>
-
-          <details>
-            <summary>
-              <span className={s.lnk}>Scopri come funziona</span>
-            </summary>
-            <ul className={s.plist}>
-              {params.map(([label, value]) => (
-                <li key={label}>
-                  <span>{label}</span>
-                  <b>{value}</b>
-                </li>
-              ))}
-            </ul>
-            <div className={s.tbl}>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Incassato del mese</th>
-                    <th>Provvigione</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>Fino a 1.500 €</td>
-                    <td>10%</td>
-                  </tr>
-                  <tr>
-                    <td>Da 1.500 a 4.000 €</td>
-                    <td>20%</td>
-                  </tr>
-                  <tr>
-                    <td>Oltre 4.000 €</td>
-                    <td>35%</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <p className={s.foot}>
-              La provvigione si calcola su quanto incassi tu nel mese, senza IVA, partendo dal valore annuale dei contratti
-              che chiudi. Ti spetta quando il cliente paga. Gli scaglioni sono progressivi: ogni percentuale vale solo sulla
-              parte di incassato che rientra in quella fascia. Il fisso è di 920 € netti al mese, su 12 mensilità. Sulla
-              provvigione si pagano tasse e contributi: su ogni 100 € di provvigione a te ne arrivano circa 70.
-            </p>
-          </details>
+          </div>
         </div>
       </div>
     </div>
+  )
+}
+
+/** Cifre con il punto delle migliaia; il cursore resta dov'è anche quando il punto si sposta. */
+function GoalInput({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  const ref = useRef<HTMLInputElement>(null)
+  // Quante cifre ci sono a destra del cursore
+  const after = useRef<number | null>(null)
+
+  useLayoutEffect(() => {
+    const input = ref.current
+    if (!input || after.current === null) return
+    let position = input.value.length
+    for (let left = after.current; left > 0 && position > 0; position--) {
+      if (/\d/.test(input.value[position - 1])) left--
+    }
+    input.setSelectionRange(position, position)
+    after.current = null
+  })
+
+  return (
+    <input
+      ref={ref}
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      value={num(value)}
+      onChange={(e) => {
+        const { value: text, selectionStart } = e.target
+        after.current = text.slice(selectionStart ?? text.length).replace(/\D/g, "").length
+        const digits = text.replace(/\D/g, "").replace(/^0+/, "")
+        onChange(digits.length > GOAL_DIGITS ? value : Number(digits))
+      }}
+      aria-label="Netto in più del fisso, al mese"
+      className="h-full min-w-0 flex-1 bg-transparent text-[18px] font-semibold text-[#111111] outline-none"
+    />
+  )
+}
+
+/** Pallino «i»: la spiegazione si apre al passaggio del mouse, con la tastiera o toccandolo. */
+function InfoTip({
+  about,
+  text,
+  open,
+  onShow,
+  onHide,
+}: {
+  about: string
+  text: string
+  open: boolean
+  onShow: () => void
+  onHide: () => void
+}) {
+  const id = useId()
+  const ref = useRef<HTMLButtonElement>(null)
+  const hide = useRef(onHide)
+
+  useEffect(() => {
+    hide.current = onHide
+  })
+
+  useEffect(() => {
+    if (!open) return
+    function onPointerDown(e: PointerEvent) {
+      if (!ref.current?.contains(e.target as Node)) hide.current()
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") hide.current()
+    }
+    document.addEventListener("pointerdown", onPointerDown)
+    document.addEventListener("keydown", onKeyDown)
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown)
+      document.removeEventListener("keydown", onKeyDown)
+    }
+  }, [open])
+
+  return (
+    <>
+      <button
+        ref={ref}
+        type="button"
+        aria-label={about}
+        aria-describedby={open ? id : undefined}
+        onPointerEnter={(e) => e.pointerType === "mouse" && onShow()}
+        onPointerLeave={(e) => e.pointerType === "mouse" && onHide()}
+        onFocus={onShow}
+        onBlur={onHide}
+        onClick={onShow}
+        className={`relative flex h-6 w-6 shrink-0 cursor-default items-center justify-center rounded-full bg-[#efefef] text-[12px] font-bold text-[#6a6a6a] after:absolute after:-inset-2.5 ${FOCUS}`}
+      >
+        i
+      </button>
+      {open && (
+        <span
+          id={id}
+          role="tooltip"
+          className="pointer-events-none absolute top-[calc(100%+8px)] left-0 z-[5] w-[288px] max-w-[calc(100vw-72px)] rounded-[14px] bg-[#111111] px-3.5 py-3 text-[13px] leading-[1.45] text-white duration-[160ms] animate-in fade-in slide-in-from-bottom-1"
+        >
+          {text}
+        </span>
+      )}
+    </>
   )
 }

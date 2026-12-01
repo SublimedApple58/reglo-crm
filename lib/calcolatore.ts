@@ -1,4 +1,4 @@
-// Calcolo di calcolatore.html (Gabriele): dal guadagno netto risale alle chiamate da fare.
+// Calcolo del Calcolatore (Gabriele): dal guadagno netto risale alle chiamate da fare.
 // I valori sono quelli del file, non del database: il CRM non ha tassi di risposta o di firma
 // né il fisso, e COMMISSION_TIERS (pagina Commissioni, rimossa) segue un vecchio schema a
 // percentuale unica.
@@ -29,15 +29,8 @@ export type Workday = (typeof WORKDAYS)[number]
 
 // Festività nazionali più 29 giugno, 24 e 31 dicembre, come nel file
 const HOLIDAYS = ["1-1", "1-6", "4-25", "5-1", "6-2", "6-29", "8-15", "11-1", "12-8", "12-24", "12-25", "12-26", "12-31"]
-const HOLIDAY_NOTES: Record<number, string> = {
-  0: "1 e 6 gennaio",
-  3: "25 aprile e Pasquetta",
-  4: "1 maggio",
-  5: "2 e 29 giugno",
-  7: "15 agosto",
-  10: "1 novembre",
-  11: "8, 24, 25, 26 e 31 dicembre",
-}
+// Mesi (da 0) in cui cade almeno una festività fissa
+const HOLIDAY_MONTHS = new Set(HOLIDAYS.map((h) => Number(h.split("-")[0]) - 1))
 
 function incomeFromGross(gross: number) {
   const first = 1500 * RATES[0]
@@ -80,21 +73,21 @@ export function countWorkdays(year: number, month: number, selected: Record<Work
   return days
 }
 
-export function holidayNote(year: number, month: number) {
-  const note = HOLIDAY_NOTES[month] ?? ""
-  if (easterMonday(year).getMonth() !== month || month === 3) return note
-  return note ? `${note} e Pasquetta` : "Pasquetta"
+export function hasHolidays(year: number, month: number) {
+  return HOLIDAY_MONTHS.has(month) || easterMonday(year).getMonth() === month
 }
+
+/** Prima si moltiplica e poi si divide: così i decimali non fanno scattare un'unità in più. */
+const per100 = (value: number, percent: number) => Math.ceil((value * 100) / percent)
 
 /** Dal netto in più del fisso a tutti i passaggi, ognuno arrotondato per eccesso */
 export function reverseFunnel(goal: number) {
-  const netCommission = Math.max(goal, 0)
-  const gross = netCommission / (PARAMS.net / 100)
-  const income = netCommission > 0 ? incomeFromGross(gross) : 0
+  const gross = (Math.max(goal, 0) * 100) / PARAMS.net
+  const income = incomeFromGross(gross)
   const deals = Math.ceil(income / PARAMS.contract)
-  const demos = Math.ceil(deals / (PARAMS.close / 100))
-  const appointments = Math.ceil(demos / (PARAMS.show / 100))
-  const answers = Math.ceil(appointments / (PARAMS.set / 100))
-  const calls = Math.ceil(answers / (PARAMS.answer / 100))
-  return { netCommission, gross, income, deals, demos, appointments, answers, calls }
+  const demos = per100(deals, PARAMS.close)
+  const appointments = per100(demos, PARAMS.show)
+  const answers = per100(appointments, PARAMS.set)
+  const calls = per100(answers, PARAMS.answer)
+  return { gross, income, deals, demos, appointments, answers, calls }
 }
