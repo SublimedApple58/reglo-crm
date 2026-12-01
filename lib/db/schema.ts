@@ -10,6 +10,7 @@ import {
   jsonb,
   primaryKey,
   uniqueIndex,
+  date,
 } from "drizzle-orm/pg-core"
 
 export const users = pgTable("users", {
@@ -161,6 +162,24 @@ export const regionAssignmentLog = pgTable("region_assignment_log", {
   changedBy: text("changed_by").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 })
+
+// Disponibilità: ripetizione da una settimana in poi (regole in lib/availability.ts)
+export const availabilityRecurring = pgTable("availability_recurring", {
+  userId: text("user_id").notNull().references(() => users.id),
+  fromWeek: date("from_week").notNull(),
+  slots: integer("slots").array().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.userId, t.fromWeek] })])
+
+// Disponibilità: eccezioni per una sola settimana
+export const availabilityWeeks = pgTable("availability_weeks", {
+  userId: text("user_id").notNull().references(() => users.id),
+  week: date("week").notNull(),
+  slots: integer("slots").array().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.userId, t.week] })])
 
 // Blocked provinces for territory management
 export const blockedProvinces = pgTable("blocked_provinces", {

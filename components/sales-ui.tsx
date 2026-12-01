@@ -480,6 +480,7 @@ export function SegmentedTabs<T extends string>({
   onChange,
   className = "",
   textClass = "text-[14px]",
+  disabled = false,
 }: {
   label: string
   value: T
@@ -487,6 +488,7 @@ export function SegmentedTabs<T extends string>({
   onChange: (value: T) => void
   className?: string
   textClass?: string
+  disabled?: boolean
 }) {
   const count = options.length
   const index = Math.max(0, options.findIndex((o) => o.value === value))
@@ -532,7 +534,7 @@ export function SegmentedTabs<T extends string>({
       aria-label={label}
       onKeyDown={onKeyDown}
       onPointerDown={(e) => {
-        if (e.button === 0) start.current = { x: e.clientX, moved: false }
+        if (e.button === 0 && !disabled) start.current = { x: e.clientX, moved: false }
       }}
       onPointerMove={(e) => {
         if (!start.current) return
@@ -546,7 +548,9 @@ export function SegmentedTabs<T extends string>({
       onPointerUp={(e) => end(e, true)}
       onPointerCancel={(e) => end(e, false)}
       style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
-      className={`relative grid max-w-full touch-none rounded-full bg-[#f5f5f5] p-1 select-none ${drag === null ? "cursor-grab" : "cursor-grabbing"} ${className}`}
+      className={`relative grid max-w-full touch-none rounded-full bg-[#f5f5f5] p-1 select-none ${
+        disabled ? "cursor-default opacity-50" : drag === null ? "cursor-grab" : "cursor-grabbing"
+      } ${className}`}
     >
       <span
         aria-hidden="true"
@@ -563,6 +567,7 @@ export function SegmentedTabs<T extends string>({
           type="button"
           role="tab"
           aria-selected={i === index}
+          disabled={disabled}
           tabIndex={i === index ? 0 : -1}
           onClick={() => {
             if (!justDragged.current) onChange(o.value)

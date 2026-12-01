@@ -343,3 +343,21 @@ export function AssegnazioniSkeleton() {
     </div>
   )
 }
+
+// ── Disponibilità (griglia settimanale) ──────────────────────────────
+export function WeekSkeleton() {
+  return (
+    <div className="min-h-full bg-white">
+      <div className="mx-auto max-w-[1180px] px-4 pt-8 pb-12 sm:px-7">
+        <Skeleton className="h-9 w-52 rounded-full" />
+        <Skeleton className="mt-1.5 h-[19px] w-full max-w-[560px] rounded-full" />
+        <div className="mt-6 flex flex-wrap items-center gap-2">
+          <Skeleton className="h-10 w-10 rounded-full" />
+          <Skeleton className="h-10 w-10 rounded-full" />
+          <Skeleton className="ml-2 h-11 w-60 rounded-full" />
+        </div>
+        <Skeleton className="mt-8 h-[660px] w-full rounded-[20px]" />
+      </div>
+    </div>
+  )
+}

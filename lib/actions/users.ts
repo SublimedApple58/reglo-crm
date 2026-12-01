@@ -14,6 +14,8 @@ import {
   newsReads,
   salesTerritories,
   oauthTokens,
+  availabilityRecurring,
+  availabilityWeeks,
 } from "@/lib/db/schema"
 import { eq } from "drizzle-orm"
 import { auth } from "@/lib/auth"
@@ -120,6 +122,8 @@ export async function deleteUser(id: string, reassignTo?: string | null) {
   await db.delete(newsReads).where(eq(newsReads.userId, id))
   await db.delete(salesTerritories).where(eq(salesTerritories.userId, id))
   await db.delete(oauthTokens).where(eq(oauthTokens.userId, id))
+  await db.delete(availabilityRecurring).where(eq(availabilityRecurring.userId, id))
+  await db.delete(availabilityWeeks).where(eq(availabilityWeeks.userId, id))
 
   await db.delete(users).where(eq(users.id, id))
 

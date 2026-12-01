@@ -74,6 +74,14 @@ const ICONS = {
     "M8 3v4",
     "M4 11h16",
   ],
+  disponibilita: [
+    "M11.795 21h-6.795a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v4",
+    "M14 18a4 4 0 1 0 8 0a4 4 0 1 0 -8 0",
+    "M15 3v4",
+    "M7 3v4",
+    "M3 11h16",
+    "M18 16.496v1.504l1 1",
+  ],
   attivita: ["M9 11l3 3l8 -8", "M20 12v6a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h9"],
   calcolatore: [
     "M4 5a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z",
@@ -115,6 +123,7 @@ const navItems: NavItem[] = [
   { label: "Mappa territorio", href: "/pipeline/mappa", icon: ICONS.mappa },
   { label: "Metriche", href: "/commissioni", icon: ICONS.metriche, disabled: true, note: "SOON" },
   { label: "Calendario", href: "/calendario", icon: ICONS.calendario },
+  { label: "Disponibilità", href: "/disponibilita", icon: ICONS.disponibilita },
   { label: "Attività", href: "/attivita", icon: ICONS.attivita, badgeKey: "pendingTasks" },
   { label: "Calcolatore", href: "/calcolatore", icon: ICONS.calcolatore, note: "NEW" },
 ]
