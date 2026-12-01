@@ -361,3 +361,20 @@ export function WeekSkeleton() {
     </div>
   )
 }
+
+// ── The Office Gallery (polaroid) ────────────────────────────────────
+export function GallerySkeleton() {
+  return (
+    <div className="@container min-h-full bg-white">
+      <div className="mx-auto max-w-[1180px] px-4 pt-8 pb-16 sm:px-7">
+        <Skeleton className="h-9 w-64 rounded-full" />
+        <Skeleton className="mt-1.5 h-[38px] w-full rounded-[12px]" />
+        <div className="mt-9 grid grid-cols-1 gap-x-8 gap-y-10 @[480px]:grid-cols-2 @[760px]:grid-cols-3 @[900px]:grid-cols-4">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <Skeleton key={i} className="aspect-[0.82] rounded-[4px]" />
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}

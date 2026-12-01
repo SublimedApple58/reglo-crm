@@ -181,6 +181,19 @@ export const availabilityWeeks = pgTable("availability_weeks", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (t) => [primaryKey({ columns: [t.userId, t.week] })])
 
+// The Office Gallery: foto su R2, mai cancellate (removed_at nasconde la polaroid)
+export const galleryItems = pgTable("gallery_items", {
+  id: text("id").primaryKey(),
+  imageKey: text("image_key"),
+  caption: text("caption").notNull().default(""),
+  position: integer("position").notNull(),
+  createdBy: text("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  removedAt: timestamp("removed_at"),
+  removedBy: text("removed_by").references(() => users.id, { onDelete: "set null" }),
+})
+
 // Blocked provinces for territory management
 export const blockedProvinces = pgTable("blocked_provinces", {
   province: varchar("province", { length: 2 }).primaryKey(),

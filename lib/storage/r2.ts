@@ -25,13 +25,16 @@ const r2 = new S3Client({
 export async function uploadToR2(
   key: string,
   body: Buffer,
-  contentType: string
+  contentType: string,
+  /** Con true fallisce se il file esiste già, invece di sovrascriverlo. */
+  onlyNew = false
 ): Promise<void> {
   const command = new PutObjectCommand({
     Bucket: R2_BUCKET_NAME,
     Key: key,
     Body: body,
     ContentType: contentType,
+    ...(onlyNew ? { IfNoneMatch: "*" } : {}),
   })
   await r2.send(command)
 }
@@ -44,6 +47,11 @@ export async function generatePresignedDownloadUrl(
     Key: key,
   })
   return getSignedUrl(r2, command, { expiresIn: 3600 }) // 1 hour
+}
+
+export async function getFromR2(key: string) {
+  const response = await r2.send(new GetObjectCommand({ Bucket: R2_BUCKET_NAME, Key: key }))
+  return response.Body!.transformToByteArray()
 }
 
 export async function deleteObject(key: string): Promise<void> {
