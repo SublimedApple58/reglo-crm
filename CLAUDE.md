@@ -4,10 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 @AGENTS.md
 
-> **OBBLIGATORIO prima di ogni lavoro di UI** (pagina, componente, dialog,
-> stile, animazione): leggere `docs/design-system.md`. Contiene le regole UI
-> comuni a tutte le piattaforme Reglo (identiche in web app, app mobile e sito)
-> e i token e componenti veri del CRM.
+**OBBLIGATORIO prima di ogni lavoro di UI: leggere `docs/regole-ui.md`** (regole UI comuni a tutte le piattaforme Reglo).
 
 ## Commands
 
@@ -152,8 +149,6 @@ Trial flow (REG-414): entering `in_prova` sets `autoscuole.trial_start_at` (in `
 - **@hello-pangea/dnd**: Kanban drag-and-drop in pipeline view
 
 ### Design tokens
-
-Full reference: `docs/design-system.md` (read it first). Summary:
 
 **Every page reachable today is black and white** (design files by Gabriele), with the exact values in the component: titles `#111111`, text `#222222`, secondary `#6a6a6a` / `#8a8a8a`, borders `#dddddd`, lines and hovers `#efefef` / `#f0f0f0`, red `#c13515`, main buttons `#111111`, visible focus `2px solid #111111`. Buttons are 44px pills, the main «+» a 52px black circle (64px in the gallery), fields 14px radius with a 1px inset border, dialogs 28px radius on `rgba(17,17,17,0.35)`. No blue, no shadows on buttons or fields, no native selects, date pickers or dialogs. Stage colors come from `STAGES`, sales colors from `users.color`. Design files use `content-box`: padding and borders add to the sizes they declare.
 
