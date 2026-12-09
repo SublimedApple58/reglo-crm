@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ```bash
 pnpm dev              # Start dev server
-pnpm build            # Production build
+pnpm build            # Production build, Turbopack like Vercel: run it before every deploy (`next build --webpack` passes things Vercel rejects, e.g. `bg-[url(...)]` classes: put background images in `style`)
 pnpm lint             # ESLint
 npx tsc --noEmit      # Type-check without emitting
 pnpm test             # Unit tests (node:test via tsx, lib/*.test.ts)
