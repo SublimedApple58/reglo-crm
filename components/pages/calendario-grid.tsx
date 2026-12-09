@@ -292,6 +292,8 @@ export function WeekGrid({ days, now, items, selectable, onSelect, onItemClick, 
         {days.map((day, column) => {
           const sunday = column === 6
           const today = dayKey(day) === dayKey(now)
+          // Dall'orario a sinistra fino a oggi una linea sottile li unisce (Gabriele)
+          const beforeToday = days.slice(column + 1).some((d) => dayKey(d) === dayKey(now))
           return (
             <div key={dayKey(day)} className="min-w-24 flex-1 border-l border-[#efefef]">
               <div className="sticky top-0 z-[5] flex h-[53px] flex-col items-center justify-center gap-0.5 border-b border-[#efefef] bg-white">
@@ -324,6 +326,13 @@ export function WeekGrid({ days, now, items, selectable, onSelect, onItemClick, 
                     "repeating-linear-gradient(to bottom, transparent 0, transparent 63px, #efefef 63px, #efefef 64px)",
                 }}
               >
+                {beforeToday && showNow && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 z-[3] h-px opacity-40"
+                    style={{ top: nowTop + 0.5, background: NOW }}
+                  />
+                )}
                 {today && showNow && (
                   <div
                     aria-hidden="true"
