@@ -1,7 +1,8 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useState, useTransition } from "react"
 import { bookDemo, refreshSlots } from "@/lib/actions/booking"
+import { addDays } from "@/lib/availability"
 import { type DaySlots, type Duration, DURATIONS, bookingLabel, parseBooking } from "@/lib/booking"
 import { FOCUS, Icon, PATHS, Pending, type Person, SalesAvatar, SelectMenu } from "@/components/sales-ui"
 
@@ -21,10 +22,25 @@ const GRID_DAYS = ["LUN", "MAR", "MER", "GIO", "VEN", "SAB", "DOM"]
 const SHORT_DAYS = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"]
 const GLOBE = ["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M3.6 9h16.8", "M3.6 15h16.8", "M11.5 3a17 17 0 0 0 0 18", "M12.5 3a17 17 0 0 1 0 18"]
 const INFO = ["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 9h.01", "M11 12h1v4h1"]
+const MONTHS_SHORT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
+/** Righe della vista Settimana: mezz'ore dalle 8:00 alle 19:30, alte 28 px (57 px l'ora come Cal.com). */
+const ROWS = Array.from({ length: 24 }, (_, i) => `${String(8 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`)
+const ROW = 28
+/** Tratteggio delle ore non prenotabili, come Cal.com. */
+const HATCH = { backgroundColor: "#f7f7f7", backgroundImage: "repeating-linear-gradient(135deg, transparent 0 6px, #e9e9e9 6px 7px)" }
+export type View = "month" | "week" | "column"
+const VIEWS: { id: View; label: string; icon: string[] }[] = [
+  { id: "month", label: "Mese", icon: ["M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z", "M16 3v4", "M8 3v4", "M4 11h16"] },
+  { id: "week", label: "Settimana", icon: ["M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z", "M3 9h18", "M3 15h18", "M9 3v18", "M15 3v18"] },
+  { id: "column", label: "Colonne", icon: ["M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z", "M9 3v18", "M15 3v18"] },
+]
 const CARD = "rounded-[12px] bg-white shadow-[inset_0_0_0_1px_#e5e5e5]"
 const TITLE = "Analisi Strategica Autoscuola"
 const DESCRIPTION =
   "In questa consulenza analizzeremo come funziona oggi la tua autoscuola, capiremo dove si perdono tempo e opportunità e ti mostreremo interventi pratici per semplificare i processi e migliorare i risultati."
+
+/** Ora italiana, «YYYY-MM-DD HH:mm». */
+const nowRome = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome", dateStyle: "short", timeStyle: "short" }).format(new Date())
 
 /** Oggi in Italia, «YYYY-MM-DD». */
 const todayRome = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome" }).format(new Date())
@@ -116,7 +132,9 @@ export function PrenotaClient({
   slots: initialSlots,
   any,
   provinces,
+  layout = "month",
 }: {
+  layout?: View
   slug: string
   people: Person[]
   slots: ByDuration
@@ -124,6 +142,9 @@ export function PrenotaClient({
   provinces: Province[]
 }) {
   const [slotsBy, setSlotsBy] = useState(initialSlots)
+  const [viewChoice, setView] = useState<View>(layout)
+  const [wide, setWide] = useState(true)
+  const [weekStart, setWeekStart] = useState("")
   const [minutes, setMinutes] = useState<Duration>(45)
   const [anyTime, setAnyTime] = useState(false)
   const [h12, setH12] = useState(false)
@@ -145,6 +166,26 @@ export function PrenotaClient({
   const today = todayRome()
   const shownMonth = months.includes(month) ? month : (activeDay?.day.slice(0, 7) ?? today.slice(0, 7))
   const monthIndex = months.indexOf(shownMonth)
+  // Settimana e Colonne solo da computer: sul telefono resta il Mese
+  const view: View = wide ? viewChoice : "month"
+  const weekFrom = weekStart || activeDay?.day || today
+  const lastDay = any[minutes].at(-1)?.day ?? ""
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)")
+    const update = () => setWide(mq.matches)
+    update()
+    mq.addEventListener("change", update)
+    return () => mq.removeEventListener("change", update)
+  }, [])
+
+  function chooseView(v: View) {
+    setView(v)
+    const url = new URL(window.location.href)
+    if (v === "month") url.searchParams.delete("vista")
+    else url.searchParams.set("vista", v === "week" ? "settimana" : "colonne")
+    window.history.replaceState(null, "", url)
+  }
   const start = activeDay && time ? `${activeDay.day}T${time}` : ""
   const isRequest = !!start && !freeSet.has(start)
   const provinceOptions = useMemo(
@@ -418,7 +459,8 @@ export function PrenotaClient({
     )
   }
 
-  // Passo 1: durata, giorno e ora
+  // Passo 1: durata, giorno e ora. Tre viste come Cal.com: Mese (scheda), Settimana (griglia oraria),
+  // Colonne (gli orari di più giorni affiancati). Settimana e Colonne solo da computer.
   const [y, m] = shownMonth.split("-").map(Number)
   const dayDate = activeDay ? new Date(`${activeDay.day}T00:00:00.000Z`) : null
   const arrow = (on: boolean) =>
@@ -426,91 +468,334 @@ export function PrenotaClient({
       on ? "cursor-pointer text-[#222222] hover:bg-[#f3f3f3]" : "cursor-default text-[#cfcfcf]"
     }`
 
+  function pickTime(d: string, t: string) {
+    setDay(d)
+    setTime(t)
+    setError("")
+    window.scrollTo({ top: 0, behavior: "smooth" })
+  }
+
+  const monthNav = (
+    <div className="flex h-7 items-center justify-between">
+      <h2 className="m-0 text-[16px] leading-5 font-semibold text-[#111111]">
+        {MONTH_NAMES[m - 1]} <span className="font-medium text-[#6a6a6a]">{y}</span>
+      </h2>
+      <div className="flex gap-1">
+        <button type="button" aria-label="Mese precedente" disabled={monthIndex <= 0} onClick={() => setMonth(months[monthIndex - 1])} className={arrow(monthIndex > 0)}>
+          <Icon paths={PATHS.left} size={16} />
+        </button>
+        <button
+          type="button"
+          aria-label="Mese successivo"
+          disabled={monthIndex < 0 || monthIndex >= months.length - 1}
+          onClick={() => setMonth(months[monthIndex + 1])}
+          className={arrow(monthIndex >= 0 && monthIndex < months.length - 1)}
+        >
+          <Icon paths={PATHS.right} size={16} />
+        </button>
+      </div>
+    </div>
+  )
+
+  const monthGrid = (
+    <>
+      <div className="mt-[22px] grid grid-cols-7 gap-1 text-center">
+        {GRID_DAYS.map((d) => (
+          <span key={d} className="h-5 text-[12px] leading-5 font-medium tracking-[1px] text-[#222222]">
+            {d}
+          </span>
+        ))}
+      </div>
+      <div className="mt-[14px] grid grid-cols-7 gap-1">
+        {monthCells(shownMonth).map((cell, i) => {
+          if (!cell) return <span key={`e${i}`} />
+          const open = openDays.has(cell)
+          const selected = open && cell === activeDay?.day
+          return (
+            <button
+              key={cell}
+              type="button"
+              disabled={!open}
+              aria-pressed={selected}
+              aria-label={bookingLabel(`${cell}T00:00`).replace(" alle 00:00", "")}
+              onClick={() => {
+                setDay(cell)
+                setWeekStart(cell)
+                setError("")
+                // Sul telefono gli orari stanno sotto il calendario: li porta in vista
+                if (window.innerWidth < 1024) {
+                  requestAnimationFrame(() => document.getElementById("orari")?.scrollIntoView({ behavior: "smooth", block: "start" }))
+                }
+              }}
+              className={`relative flex aspect-square items-center justify-center rounded-[8px] text-[15px] tabular-nums transition-colors duration-150 ${FOCUS} ${
+                selected
+                  ? "bg-[#111111] font-medium text-white"
+                  : open
+                    ? "cursor-pointer bg-[#e8e8e8] font-medium text-[#111111] hover:shadow-[inset_0_0_0_1px_#111111]"
+                    : "cursor-default text-[#6a6a6a]"
+              }`}
+            >
+              {Number(cell.slice(8))}
+              {cell === today && <span aria-hidden="true" className={`absolute top-[calc(50%+9px)] h-1 w-1 rounded-full ${selected ? "bg-white" : "bg-[#111111]"}`} />}
+            </button>
+          )
+        })}
+      </div>
+    </>
+  )
+
+  const hourToggle = (
+    <Toggle
+      label="Formato dell’ora"
+      value={h12 ? "12" : "24"}
+      options={[
+        { value: "12", label: "12h" },
+        { value: "24", label: "24 ore" },
+      ]}
+      onChange={(v) => setH12(v === "12")}
+    />
+  )
+
+  const viewSwitch = (
+    <div role="radiogroup" aria-label="Vista" className="hidden rounded-[8px] p-[2px] shadow-[inset_0_0_0_1px_#e5e5e5] lg:flex">
+      {VIEWS.map((v) => {
+        const on = v.id === view
+        return (
+          <button
+            key={v.id}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            aria-label={v.label}
+            title={v.label}
+            onClick={() => chooseView(v.id)}
+            className={`flex h-[27px] w-8 cursor-pointer items-center justify-center rounded-[6px] transition-colors duration-150 ${FOCUS} ${
+              on ? "bg-[#f3f3f3] text-[#111111]" : "text-[#8a8a8a] hover:text-[#222222]"
+            }`}
+          >
+            <Icon paths={v.icon} size={16} />
+          </button>
+        )
+      })}
+    </div>
+  )
+
+  const anyBar = (
+    <div className="flex h-11 shrink-0 items-center gap-3 rounded-[8px] px-3 shadow-[inset_0_0_0_1px_#e5e5e5]">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={anyTime}
+        aria-label="Qualsiasi orario"
+        onClick={() => {
+          setAnyTime((v) => !v)
+          setTime("")
+        }}
+        className={`relative h-[18px] w-[31px] shrink-0 cursor-pointer rounded-full transition-colors duration-200 ${FOCUS} ${anyTime ? "bg-[#111111]" : "bg-[#e5e5e5]"}`}
+      >
+        <span
+          className={`absolute top-[2px] left-[2px] h-[14px] w-[14px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.2)] transition-transform duration-200 ${
+            anyTime ? "translate-x-[13px]" : ""
+          }`}
+        />
+      </button>
+      <span className="flex-1 text-[14px] font-medium text-[#222222]">Qualsiasi orario</span>
+      <span className="group relative flex">
+        <button type="button" aria-label="Cosa vuol dire" className={`flex cursor-help rounded-full text-[#6a6a6a] ${FOCUS}`}>
+          <Icon paths={INFO} size={16} />
+        </button>
+        <span
+          role="tooltip"
+          className="pointer-events-none absolute top-6 right-0 z-30 w-[220px] rounded-[8px] bg-[#111111] px-3 py-2 text-[13px] leading-[18px] text-white opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100"
+        >
+          Mostra anche gli orari fuori disponibilità: la prenotazione arriva come richiesta e ti confermiamo noi l’orario.
+        </span>
+      </span>
+    </div>
+  )
+
+  const slotButton = (d: string, t: string, extra = "") => {
+    const isFree = freeSet.has(`${d}T${t}`)
+    return (
+      <button
+        key={`${d}${t}`}
+        type="button"
+        aria-label={`${bookingLabel(`${d}T${t}`)}${isFree ? "" : ", su richiesta"}`}
+        onClick={() => pickTime(d, t)}
+        className={`flex h-[37px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[8px] text-[14px] font-semibold tabular-nums shadow-[inset_0_0_0_1px_#e0e0e0] transition-shadow duration-150 hover:shadow-[inset_0_0_0_1px_#111111] ${FOCUS} ${
+          isFree ? "text-[#111111]" : "text-[#6a6a6a]"
+        } ${extra}`}
+      >
+        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${isFree ? "bg-[#22c98a]" : "shadow-[inset_0_0_0_1.5px_#b5b5b5]"}`} />
+        {clock(t, h12)}
+      </button>
+    )
+  }
+
+  const emptyState = (
+    <div className="flex h-full flex-col items-start justify-center gap-4">
+      <p className="m-0 text-[15px] leading-6 text-[#222222]">Nelle prossime settimane non ci sono orari liberi.</p>
+      <button type="button" onClick={() => setAnyTime(true)} className={`h-10 cursor-pointer rounded-[8px] bg-[#111111] px-4 text-[14px] font-semibold text-white ${FOCUS}`}>
+        Chiedi un orario
+      </button>
+    </div>
+  )
+
+  if (view !== "month") {
+    // Settimana e Colonne: a tutta pagina, colonna di sinistra con il mese sotto
+    const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekFrom, i))
+    const shownByDay = new Map(shown.map((d) => [d.day, new Set(d.times)]))
+    const columns = weekDays.filter((d) => shownByDay.has(d))
+    const first = new Date(`${weekDays[0]}T00:00:00.000Z`)
+    const last = new Date(`${weekDays[6]}T00:00:00.000Z`)
+    const range =
+      first.getUTCMonth() === last.getUTCMonth()
+        ? `${MONTHS_SHORT[first.getUTCMonth()]} ${first.getUTCDate()}–${last.getUTCDate()},`
+        : `${MONTHS_SHORT[first.getUTCMonth()]} ${first.getUTCDate()} – ${MONTHS_SHORT[last.getUTCMonth()]} ${last.getUTCDate()},`
+    const canPrev = weekFrom > today
+    const canNext = !!lastDay && weekDays[6] < lastDay
+    const nowWall = nowRome()
+    const nowTop = (() => {
+      const [hh, mm] = nowWall.slice(11, 16).split(":").map(Number)
+      const minutesFrom8 = (hh - 8) * 60 + mm
+      return minutesFrom8 >= 0 && minutesFrom8 <= ROWS.length * 30 ? (minutesFrom8 / 30) * ROW : null
+    })()
+    const todayIndex = weekDays.indexOf(nowWall.slice(0, 10))
+
+    return (
+      <div key={`view-${view}`} className={`flex min-h-screen bg-white leading-[normal] text-[#222222] ${ENTER}`}>
+        <aside className="sticky top-0 h-screen w-[412px] shrink-0 overflow-y-auto border-r border-[#e5e5e5] px-6 pt-6 pb-8">
+          {info(true)}
+          <div className="mt-12">
+            {monthNav}
+            {monthGrid}
+          </div>
+        </aside>
+        <main className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-20 flex h-[67px] shrink-0 items-center gap-6 border-b border-[#e5e5e5] bg-white px-5">
+            <h2 className="m-0 text-[16px] leading-5 font-semibold text-[#111111] tabular-nums">
+              {range} <span className="font-medium text-[#6a6a6a]">{last.getUTCFullYear()}</span>
+            </h2>
+            <div className="flex gap-1">
+              <button type="button" aria-label="Settimana precedente" disabled={!canPrev} onClick={() => setWeekStart(addDays(weekFrom, -7) < today ? today : addDays(weekFrom, -7))} className={arrow(canPrev)}>
+                <Icon paths={PATHS.left} size={16} />
+              </button>
+              <button type="button" aria-label="Settimana successiva" disabled={!canNext} onClick={() => setWeekStart(addDays(weekFrom, 7))} className={arrow(canNext)}>
+                <Icon paths={PATHS.right} size={16} />
+              </button>
+            </div>
+            <div className="ml-auto flex items-center gap-3">
+              {hourToggle}
+              {viewSwitch}
+            </div>
+          </header>
+
+          {view === "week" ? (
+            <div>
+              <div className="px-6 pt-3.5 pb-6">{anyBar}</div>
+              <div className="sticky top-[67px] z-10 grid grid-cols-[62px_repeat(7,1fr)] border-b border-[#e5e5e5] bg-white">
+                <span />
+                {weekDays.map((d) => {
+                  const dd = new Date(`${d}T00:00:00.000Z`)
+                  return (
+                    <span key={d} className="flex h-10 items-center justify-center gap-1.5 text-[12px] font-medium tracking-[0.6px] text-[#4a4a4a] uppercase tabular-nums">
+                      {SHORT_DAYS[dd.getUTCDay()]} <span className={d === today ? "font-semibold text-[#111111]" : ""}>{dd.getUTCDate()}</span>
+                    </span>
+                  )
+                })}
+              </div>
+              <div className="relative grid grid-cols-[62px_repeat(7,1fr)] pt-3">
+                <div>
+                  {ROWS.map((t) => (
+                    <div key={t} style={{ height: ROW }} className="relative">
+                      {t.endsWith(":00") && <span className="absolute -top-2 right-3 text-[12px] text-[#8a8a8a] tabular-nums">{clock(t, h12)}</span>}
+                    </div>
+                  ))}
+                </div>
+                {weekDays.map((d) => {
+                  const times = shownByDay.get(d)
+                  return (
+                    <div key={d} className="border-l border-[#e5e5e5]">
+                      {ROWS.map((t) => {
+                        const open = !!times?.has(t)
+                        const free = freeSet.has(`${d}T${t}`)
+                        const line = t.endsWith(":00") ? "border-t border-[#ececec]" : "border-t border-dashed border-[#f3f3f3]"
+                        return open ? (
+                          <button
+                            key={t}
+                            type="button"
+                            aria-label={`${bookingLabel(`${d}T${t}`)}${free ? "" : ", su richiesta"}`}
+                            onClick={() => pickTime(d, t)}
+                            style={{ height: ROW, ...(free ? {} : HATCH) }}
+                            className={`group block w-full cursor-pointer ${line} ${FOCUS}`}
+                          >
+                            <span className="m-px flex h-[calc(100%-2px)] items-center justify-center rounded-[6px] bg-[#111111] text-[12px] font-semibold text-white tabular-nums opacity-0 transition-opacity duration-100 group-hover:opacity-100 group-focus-visible:opacity-100">
+                              {clock(t, h12)}
+                            </span>
+                          </button>
+                        ) : (
+                          <div key={t} aria-hidden="true" style={{ height: ROW, ...HATCH }} className={line} />
+                        )
+                      })}
+                    </div>
+                  )
+                })}
+                {todayIndex >= 0 && nowTop !== null && (
+                  <div aria-hidden="true" className="pointer-events-none absolute right-0 left-[62px] h-px bg-[#111111]" style={{ top: nowTop + 12 }}>
+                    <span className="absolute -top-2.5 -left-[52px] bg-white px-1 text-[12px] font-medium text-[#111111] tabular-nums">{clock(nowWall.slice(11, 16), h12)}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="px-6 pb-8">
+              <div className="grid gap-4 pt-4 pb-3" style={{ gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(0, 1fr))` }}>
+                {columns.map((d) => {
+                  const dd = new Date(`${d}T00:00:00.000Z`)
+                  return (
+                    <span key={d} className="text-center text-[12px] font-medium tracking-[0.6px] text-[#4a4a4a] uppercase tabular-nums">
+                      {SHORT_DAYS[dd.getUTCDay()]} {dd.getUTCDate()}
+                    </span>
+                  )
+                })}
+              </div>
+              {anyBar}
+              <div className="mt-3 border-t border-[#e5e5e5]" />
+              {columns.length === 0 ? (
+                <p className="mt-8 text-[15px] text-[#222222]">In questi giorni non ci sono orari liberi: passa alla settimana dopo o accendi «Qualsiasi orario».</p>
+              ) : (
+                <div key={`${weekFrom}-${minutes}-${anyTime}`} className={`mt-4 grid gap-4 ${ENTER}`} style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}>
+                  {columns.map((d) => (
+                    <div key={d} className="flex flex-col gap-2">
+                      {[...(shownByDay.get(d) ?? [])].map((t) => slotButton(d, t))}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
+    )
+  }
+
   return (
     <Shell>
+      <div className="mx-auto mb-3 hidden w-full max-w-[1040px] justify-end lg:flex">{viewSwitch}</div>
       <section
         key="pick"
         className={`mx-auto grid w-full max-w-[1040px] lg:h-[528px] lg:grid-cols-[280px_480px_280px] ${CARD} ${ENTER}`}
-        aria-label="Prenotate una demo"
+        aria-label="Prenota una demo"
       >
         <div className="border-b border-[#e5e5e5] p-6 lg:overflow-y-auto lg:border-r lg:border-b-0">{info(true)}</div>
 
         <div className="border-b border-[#e5e5e5] p-5 lg:border-b-0">
           {shown.length === 0 ? (
-            <div className="flex h-full flex-col items-start justify-center gap-4">
-              <p className="m-0 text-[15px] leading-6 text-[#222222]">Nelle prossime settimane non ci sono orari liberi.</p>
-              <button
-                type="button"
-                onClick={() => setAnyTime(true)}
-                className={`h-10 cursor-pointer rounded-[8px] bg-[#111111] px-4 text-[14px] font-semibold text-white ${FOCUS}`}
-              >
-                Chiedete un orario
-              </button>
-            </div>
+            emptyState
           ) : (
             <>
-              <div className="flex h-7 items-center justify-between">
-                <h2 className="m-0 text-[16px] leading-5 font-semibold text-[#111111]">
-                  {MONTH_NAMES[m - 1]} <span className="font-medium text-[#6a6a6a]">{y}</span>
-                </h2>
-                <div className="flex gap-1">
-                  <button type="button" aria-label="Mese precedente" disabled={monthIndex <= 0} onClick={() => setMonth(months[monthIndex - 1])} className={arrow(monthIndex > 0)}>
-                    <Icon paths={PATHS.left} size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Mese successivo"
-                    disabled={monthIndex < 0 || monthIndex >= months.length - 1}
-                    onClick={() => setMonth(months[monthIndex + 1])}
-                    className={arrow(monthIndex >= 0 && monthIndex < months.length - 1)}
-                  >
-                    <Icon paths={PATHS.right} size={16} />
-                  </button>
-                </div>
-              </div>
-              <div className="mt-[22px] grid grid-cols-7 gap-1 text-center">
-                {GRID_DAYS.map((d) => (
-                  <span key={d} className="h-5 text-[12px] leading-5 font-medium tracking-[1px] text-[#222222]">
-                    {d}
-                  </span>
-                ))}
-              </div>
-              <div className="mt-[14px] grid grid-cols-7 gap-1">
-                {monthCells(shownMonth).map((cell, i) => {
-                  if (!cell) return <span key={`e${i}`} />
-                  const open = openDays.has(cell)
-                  const selected = open && cell === activeDay?.day
-                  return (
-                    <button
-                      key={cell}
-                      type="button"
-                      disabled={!open}
-                      aria-pressed={selected}
-                      aria-label={bookingLabel(`${cell}T00:00`).replace(" alle 00:00", "")}
-                      onClick={() => {
-                        setDay(cell)
-                        setError("")
-                        // Sul telefono gli orari stanno sotto il calendario: li porta in vista
-                        if (window.innerWidth < 1024) {
-                          requestAnimationFrame(() => document.getElementById("orari")?.scrollIntoView({ behavior: "smooth", block: "start" }))
-                        }
-                      }}
-                      className={`relative flex aspect-square items-center justify-center rounded-[8px] text-[15px] tabular-nums transition-colors duration-150 ${FOCUS} ${
-                        selected
-                          ? "bg-[#111111] font-medium text-white"
-                          : open
-                            ? "cursor-pointer bg-[#e8e8e8] font-medium text-[#111111] hover:shadow-[inset_0_0_0_1px_#111111]"
-                            : "cursor-default text-[#6a6a6a]"
-                      }`}
-                    >
-                      {Number(cell.slice(8))}
-                      {cell === today && (
-                        <span aria-hidden="true" className={`absolute top-[calc(50%+9px)] h-1 w-1 rounded-full ${selected ? "bg-white" : "bg-[#111111]"}`} />
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
+              {monthNav}
+              {monthGrid}
             </>
           )}
         </div>
@@ -526,81 +811,17 @@ export function PrenotaClient({
                 "Orari"
               )}
             </h2>
-            <Toggle
-              label="Formato dell’ora"
-              value={h12 ? "12" : "24"}
-              options={[
-                { value: "12", label: "12h" },
-                { value: "24", label: "24 ore" },
-              ]}
-              onChange={(v) => setH12(v === "12")}
-            />
+            {hourToggle}
           </div>
-
-          <div className="mt-4 flex h-11 shrink-0 items-center gap-3 rounded-[8px] px-3 shadow-[inset_0_0_0_1px_#e5e5e5]">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={anyTime}
-              aria-label="Qualsiasi orario"
-              onClick={() => {
-                setAnyTime((v) => !v)
-                setTime("")
-              }}
-              className={`relative h-[18px] w-[31px] shrink-0 cursor-pointer rounded-full transition-colors duration-200 ${FOCUS} ${anyTime ? "bg-[#111111]" : "bg-[#e5e5e5]"}`}
-            >
-              <span
-                className={`absolute top-[2px] left-[2px] h-[14px] w-[14px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.2)] transition-transform duration-200 ${
-                  anyTime ? "translate-x-[13px]" : ""
-                }`}
-              />
-            </button>
-            <span className="flex-1 text-[14px] font-medium text-[#222222]">Qualsiasi orario</span>
-            <span className="group relative flex">
-              <button type="button" aria-label="Cosa vuol dire" className={`flex cursor-help rounded-full text-[#6a6a6a] ${FOCUS}`}>
-                <Icon paths={INFO} size={16} />
-              </button>
-              <span
-                role="tooltip"
-                className="pointer-events-none absolute top-6 right-0 z-20 w-[220px] rounded-[8px] bg-[#111111] px-3 py-2 text-[13px] leading-[18px] text-white opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100"
-              >
-                Mostra anche gli orari fuori disponibilità: la prenotazione arriva come richiesta e vi confermiamo noi l’orario.
-              </span>
-            </span>
-          </div>
-
+          <div className="mt-4">{anyBar}</div>
           <div className="mt-3 border-t border-[#e5e5e5]" />
-
           {activeDay && (
             <div
               key={`${activeDay.day}-${minutes}-${anyTime}`}
-              role="radiogroup"
               aria-label="Ora"
               className={`mt-3 grid min-h-0 flex-1 auto-rows-max grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-1 lg:overflow-y-auto lg:p-px lg:pb-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${ENTER}`}
             >
-              {activeDay.times.map((t) => {
-                const isFree = freeSet.has(`${activeDay.day}T${t}`)
-                return (
-                  <button
-                    key={t}
-                    type="button"
-                    role="radio"
-                    aria-checked={false}
-                    aria-label={`${t}${isFree ? "" : ", su richiesta"}`}
-                    onClick={() => {
-                      setTime(t)
-                      setError("")
-                      window.scrollTo({ top: 0, behavior: "smooth" })
-                    }}
-                    className={`flex h-[37px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[8px] text-[14px] font-semibold tabular-nums shadow-[inset_0_0_0_1px_#e0e0e0] transition-shadow duration-150 hover:shadow-[inset_0_0_0_1px_#111111] ${FOCUS} ${
-                      isFree ? "text-[#111111]" : "text-[#6a6a6a]"
-                    }`}
-                  >
-                    <span aria-hidden="true" className={`h-2 w-2 rounded-full ${isFree ? "bg-[#22c98a]" : "shadow-[inset_0_0_0_1.5px_#b5b5b5]"}`} />
-                    {clock(t, h12)}
-                  </button>
-                )
-              })}
+              {activeDay.times.map((t) => slotButton(activeDay.day, t))}
             </div>
           )}
         </div>

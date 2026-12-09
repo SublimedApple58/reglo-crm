@@ -10,9 +10,18 @@ export const metadata: Metadata = {
   description: "Scegliete giorno e ora della vostra analisi strategica con Reglo, su Google Meet.",
 }
 
-export default async function PrenotaPersonPage({ params }: { params: Promise<{ slug: string }> }) {
-  const { slug } = await params
+
+const layoutOf = (v: string | string[] | undefined) => (v === "settimana" ? "week" : v === "colonne" ? "column" : "month") as "month" | "week" | "column"
+
+export default async function PrenotaPersonPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<{ vista?: string }>
+}) {
+  const [{ slug }, { vista }] = await Promise.all([params, searchParams])
   const data = await loadBooking(slug)
   if (data.people.length === 0) notFound()
-  return <PrenotaClient {...data} />
+  return <PrenotaClient {...data} layout={layoutOf(vista)} />
 }
