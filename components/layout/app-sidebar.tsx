@@ -85,6 +85,7 @@ const ICONS = {
   ],
   attivita: ["M9 11l3 3l8 -8", "M20 12v6a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h9"],
   classifica: ["M8 21h8", "M12 17v4", "M7 4h10", "M17 4v8a5 5 0 0 1 -10 0v-8", "M5 9m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M19 9m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"],
+  drive: ["M12 10l-6 10l-3 -5l6 -10z", "M9 15h12l-3 5h-12", "M15 15l-6 -10h6l6 10z"],
   calcolatore: [
     "M4 5a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z",
     "M8 8a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1v1a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1z",
@@ -130,19 +131,22 @@ type NavItem = {
   /** Voce visibile ma non cliccabile, senza pagina collegata. */
   disabled?: boolean
   note?: keyof typeof NOTE_COLORS
+  /** Si apre in una nuova scheda (Drive condiviso del team). */
+  external?: boolean
 }
 
+// Ordine e tag delle specifiche CRM Sales, sezione 12 (Sidebar.dc.html)
+const DRIVE_URL = "https://drive.google.com/drive/folders/0AO7mn34VlK4AUk9PVA"
 const navItems: NavItem[] = [
-  { label: "Home", href: "/", icon: ICONS.home },
+  { label: "Home", href: "/", icon: ICONS.home, note: "NEW" },
   { label: "Pipeline", href: "/pipeline", icon: ICONS.pipeline, badgeKey: "pipeline" },
-  { label: "Metriche", href: "/commissioni", icon: ICONS.metriche, disabled: true, note: "SOON" },
   { label: "Calendario", href: "/calendario", icon: ICONS.calendario },
-  { label: "Disponibilità", href: "/disponibilita", icon: ICONS.disponibilita, note: "NEW" },
   { label: "Attività", href: "/attivita", icon: ICONS.attivita, badgeKey: "pendingTasks" },
   { label: "Classifica", href: "/classifica", icon: ICONS.classifica, note: "NEW" },
-  { label: "Calcolatore", href: "/calcolatore", icon: ICONS.calcolatore, note: "NEW" },
-  // «The Office Gallery» con NEW non entra nei 248px
-  { label: "Galleria", href: "/galleria", icon: ICONS.galleria, note: "NEW" },
+  { label: "Disponibilità", href: "/disponibilita", icon: ICONS.disponibilita },
+  { label: "Calcolatore", href: "/calcolatore", icon: ICONS.calcolatore },
+  { label: "Drive", href: DRIVE_URL, icon: ICONS.drive, external: true },
+  { label: "Galleria", href: "/galleria", icon: ICONS.galleria },
 ]
 
 const adminItems: NavItem[] = [
@@ -393,6 +397,26 @@ function NavRow({
         <span className={`flex-1 whitespace-nowrap ${hideCollapsed}`}>{item.label}</span>
         {item.note && <span className={`${NOTE} ${NOTE_COLORS[item.note]} ${hideCollapsed}`}>{item.note}</span>}
       </div>
+    )
+  }
+
+  if (item.external) {
+    return (
+      <a
+        href={item.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={`${item.label} condiviso (si apre in una nuova scheda)`}
+        aria-label={collapsed ? `${item.label}, si apre in una nuova scheda` : undefined}
+        onClick={onNavigate}
+        className={`${row} font-medium text-[#222222] no-underline hover:bg-[#f7f7f7] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#111111] active:bg-[#ebebeb]`}
+      >
+        <Icon paths={item.icon} />
+        <span className={`flex-1 whitespace-nowrap ${hideCollapsed}`}>{item.label}</span>
+        <span className={`flex shrink-0 text-[#a3a3a3] ${hideCollapsed}`}>
+          <Icon paths={["M17 7l-10 10", "M8 7l9 0l0 9"]} size={14} />
+        </span>
+      </a>
     )
   }
 
