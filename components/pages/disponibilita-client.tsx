@@ -67,11 +67,14 @@ export function DisponibilitaClient({
   saved,
   color,
   current,
+  bookingUrl,
 }: {
   saved: Availability
   color: string
   /** Lunedì di questa settimana, secondo il server. */
   current: string
+  /** Link pubblico di prenotazione; null senza Google collegato. */
+  bookingUrl: string | null
 }) {
   const router = useRouter()
   const [week, setWeek] = useState(current)
@@ -190,8 +193,9 @@ export function DisponibilitaClient({
         <p className="mt-1.5 text-[15px] text-[#6a6a6a]">
           {past
             ? "Questa settimana è passata: la puoi vedere ma non modificare."
-            : "Segna quando ci sei e salva: gli admin vedono le disponibilità di tutto il team."}
+            : "Segna quando ci sei e salva: dal tuo link le autoscuole prenotano la demo negli orari liberi."}
         </p>
+        <BookingLink url={bookingUrl} />
 
         <div className="mt-6 flex flex-wrap items-center gap-2">
           <WeekArrows onMove={(n) => setWeek((w) => addDays(w, n * 7))} />
@@ -322,6 +326,47 @@ export function DisponibilitaClient({
         </WeekGridFrame>
         <p className="mt-3 text-right text-[13px] text-[#6a6a6a]">{`Totale: ${hoursLabel(slots.length)} a settimana`}</p>
       </div>
+    </div>
+  )
+}
+
+/** Link personale di prenotazione (lib/booking.ts), da mandare ai prospect. */
+function BookingLink({ url }: { url: string | null }) {
+  const [copied, setCopied] = useState(false)
+  if (!url) {
+    return (
+      <p className="mt-4 text-[14px] text-[#6a6a6a]">
+        Entra nel CRM con Google per avere il tuo link di prenotazione.
+      </p>
+    )
+  }
+  return (
+    <div className="mt-4 flex max-w-full flex-wrap items-center gap-x-3 gap-y-2">
+      <span className="text-[14px] font-medium text-[#222222]">Il tuo link</span>
+      <a
+        href={url}
+        target="_blank"
+        rel="noreferrer"
+        className={`min-w-0 truncate rounded-[6px] text-[14px] text-[#6a6a6a] underline decoration-[#cfcfcf] underline-offset-4 hover:text-[#222222] ${FOCUS}`}
+      >
+        {url.replace(/^https?:\/\//, "")}
+      </a>
+      <button
+        type="button"
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(url)
+            setCopied(true)
+            setTimeout(() => setCopied(false), 1800)
+          } catch {
+            // Appunti non disponibili: resta il link da aprire o tenere premuto
+          }
+        }}
+        className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] transition-colors duration-150 hover:bg-[#f0f0f0] ${FOCUS}`}
+      >
+        {copied && <Icon paths={PATHS.check} size={14} stroke={2.4} className="animate-in fade-in duration-200" />}
+        <span aria-live="polite">{copied ? "Copiato" : "Copia link"}</span>
+      </button>
     </div>
   )
 }

@@ -9,9 +9,11 @@ export async function proxy(request: Request) {
 
   const isSignIn = pathname.startsWith("/sign-in")
   const isApi = pathname.startsWith("/api")
+  // Prenotazione online: pagine pubbliche, per i prospect (lib/booking.ts)
+  const isPublic = pathname === "/prenota" || pathname.startsWith("/prenota/")
   const isStatic = pathname.startsWith("/_next") || pathname.includes(".")
 
-  if (isStatic || isApi) return
+  if (isStatic || isApi || isPublic) return
 
   if (!session?.user && !isSignIn) {
     return Response.redirect(new URL("/sign-in", request.url))

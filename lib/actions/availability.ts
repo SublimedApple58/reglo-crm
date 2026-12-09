@@ -5,33 +5,27 @@ import { revalidatePath } from "next/cache"
 import { auth } from "@/lib/auth"
 import { type Availability, currentWeek, parseAvailability } from "@/lib/availability"
 import { db } from "@/lib/db"
-import { availabilityRecurring, availabilityWeeks, users } from "@/lib/db/schema"
-
-async function loadAvailability(userIds: string[]): Promise<Record<string, Availability>> {
-  const out: Record<string, Availability> = Object.fromEntries(userIds.map((id) => [id, { rules: [], weeks: {} }]))
-  if (userIds.length === 0) return out
-  const [rules, weeks] = await Promise.all([
-    db
-      .select()
-      .from(availabilityRecurring)
-      .where(inArray(availabilityRecurring.userId, userIds))
-      .orderBy(asc(availabilityRecurring.fromWeek)),
-    db.select().from(availabilityWeeks).where(inArray(availabilityWeeks.userId, userIds)),
-  ])
-  for (const r of rules) out[r.userId].rules.push({ from: r.fromWeek, slots: r.slots })
-  for (const w of weeks) out[w.userId].weeks[w.week] = w.slots
-  return out
-}
+import { loadAvailability } from "@/lib/availability-data"
+import { availabilityRecurring, availabilityWeeks, oauthTokens, users } from "@/lib/db/schema"
+import { bookingSlug } from "@/lib/booking"
 
 export async function getMyAvailability() {
   const session = await auth()
   if (!session?.user?.id) throw new Error("Non autorizzato")
   const id = session.user.id
-  const [[user], data] = await Promise.all([
-    db.select({ color: users.color }).from(users).where(eq(users.id, id)),
+  const [[user], data, everyone, [token]] = await Promise.all([
+    db.select({ color: users.color, name: users.name }).from(users).where(eq(users.id, id)),
     loadAvailability([id]),
+    db.select({ id: users.id, name: users.name }).from(users).where(eq(users.active, true)),
+    db
+      .select({ id: oauthTokens.id })
+      .from(oauthTokens)
+      .where(and(eq(oauthTokens.userId, id), eq(oauthTokens.provider, "google")))
+      .limit(1),
   ])
-  return { color: user?.color ?? "#111111", availability: data[id] }
+  // Link di prenotazione (lib/booking.ts): funziona solo con Google collegato
+  const bookingPath = user && token ? `/prenota/${bookingSlug({ id, name: user.name }, everyone)}` : null
+  return { color: user?.color ?? "#111111", availability: data[id], bookingPath }
 }
 
 /** Disponibilità dei sales attivi, senza chi le guarda. Solo per gli admin. */

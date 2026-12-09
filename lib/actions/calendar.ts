@@ -8,7 +8,8 @@ import { getGoogleCalendarClient, getGoogleTasksClient } from "@/lib/google/clie
 import { revalidatePath } from "next/cache"
 import { updateAutoscuolaStage } from "@/lib/actions/autoscuole"
 import { instantFromWall, storedFromWall } from "@/lib/rome-time"
-import { FOLLOW_UP_DESCRIPTION, followUpSlot, followUpTitle, needsFollowUp } from "@/lib/follow-up"
+import { followUpSlot, followUpTitle, needsFollowUp } from "@/lib/follow-up"
+import { createFollowUp } from "@/lib/google/follow-up-events"
 import type { EventPresetId } from "@/lib/constants"
 import type { calendar_v3 } from "googleapis"
 
@@ -17,34 +18,6 @@ type Calendar = calendar_v3.Calendar
 /** Istante di un orario mandato dal browser: ISO con fuso, oppure ora italiana senza fuso. */
 function instantOf(value: string) {
   return /(Z|[+-]\d{2}:?\d{2})$/.test(value) ? new Date(value) : instantFromWall(value.slice(0, 16))
-}
-
-/**
- * Crea il follow up 24 ore prima di una Demo o Post demo, sullo stesso calendario, e lo lega
- * all'appuntamento (extendedProperties): così si sposta e si cancella insieme a lui.
- */
-async function createFollowUp(calendar: Calendar, demo: { id: string; title: string; start: Date; autoscuolaId?: string }) {
-  const slot = followUpSlot(demo.start)
-  if (!slot) return null
-  const link = demo.autoscuolaId ? `\nLink CRM: ${process.env.NEXTAUTH_URL ?? ""}/autoscuola/${demo.autoscuolaId}` : ""
-  const fu = await calendar.events.insert({
-    calendarId: "primary",
-    requestBody: {
-      summary: followUpTitle(demo.title),
-      description: FOLLOW_UP_DESCRIPTION + link,
-      start: { dateTime: slot.start.toISOString(), timeZone: "Europe/Rome" },
-      end: { dateTime: slot.end.toISOString(), timeZone: "Europe/Rome" },
-      colorId: "2",
-      extendedProperties: { private: { crmFollowUpOf: demo.id, ...(demo.autoscuolaId ? { crmAutoscuola: demo.autoscuolaId } : {}) } },
-    },
-  })
-  if (!fu.data.id) return null
-  await calendar.events.patch({
-    calendarId: "primary",
-    eventId: demo.id,
-    requestBody: { extendedProperties: { private: { crmFollowUpId: fu.data.id } } },
-  })
-  return fu.data.id
 }
 
 /** Tiene il follow up allineato all'appuntamento: lo sposta, lo rinomina o lo toglie se è ormai passato. */
