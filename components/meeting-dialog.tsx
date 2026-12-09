@@ -2,7 +2,6 @@
 
 import { useId, useState, useTransition } from "react"
 import { createCalendarEvent } from "@/lib/actions/calendar"
-import { setFollowUp } from "@/lib/actions/autoscuole"
 import { EVENT_PRESETS, type EventPresetId } from "@/lib/constants"
 import { addMinutes, instantFromWall, nextQuarter, storedFromWall } from "@/lib/rome-time"
 import { GoogleConnectCard } from "@/components/google-connect-card"
@@ -21,7 +20,7 @@ import {
 } from "@/components/sales-ui"
 
 // «Nuovo meeting» della scheda autoscuola, alle misure del file di design (Dettaglio.dc.html).
-// Crea l'evento su Google Calendar; il tipo «Follow up» passa invece da setFollowUp (15 minuti, niente ospiti).
+// Crea l'evento su Google Calendar; per Demo e Post demo il server crea anche il follow up 24 ore prima.
 
 const LABEL = "text-[14px] font-semibold text-[#222222]"
 const chip = (on: boolean) =>
@@ -55,7 +54,6 @@ export function MeetingDialog({
   const [addMeetLink, setAddMeetLink] = useState(true)
   const [notes, setNotes] = useState("")
 
-  const isFollowUp = preset === "follow_up"
 
   if (!googleConnected) {
     return (
@@ -101,26 +99,23 @@ export function MeetingDialog({
     e.preventDefault()
     if (isPending) return
     setError("")
-    if (!isFollowUp && end <= start) {
+    if (end <= start) {
       setError("La fine deve essere dopo l’inizio.")
       return
     }
     startTransition(async () => {
       try {
-        if (isFollowUp) {
-          await setFollowUp(autoscuola.id, start)
-        } else {
-          await createCalendarEvent({
-            title: title.trim() || `Meeting con ${autoscuola.name}`,
-            description: notes.trim() || undefined,
-            startDateTime: instantFromWall(start).toISOString(),
-            endDateTime: instantFromWall(end).toISOString(),
-            guests: withDraft(),
-            addMeetLink,
-            autoscuolaId: autoscuola.id,
-            forUserId: forUser ?? undefined,
-          })
-        }
+        await createCalendarEvent({
+          title: title.trim() || `Meeting con ${autoscuola.name}`,
+          description: notes.trim() || undefined,
+          startDateTime: instantFromWall(start).toISOString(),
+          endDateTime: instantFromWall(end).toISOString(),
+          guests: withDraft(),
+          addMeetLink,
+          autoscuolaId: autoscuola.id,
+          forUserId: forUser ?? undefined,
+          kind: preset,
+        })
         onClose()
       } catch {
         setError("L’evento non è stato creato. Controlla il collegamento con Google e riprova.")
@@ -140,8 +135,7 @@ export function MeetingDialog({
           <CloseButton onClick={onClose} disabled={isPending} />
         </div>
 
-        {/* Il follow up si crea sempre sul proprio calendario */}
-        {colleagues.length > 0 && !isFollowUp && (
+        {colleagues.length > 0 && (
           <div role="group" aria-label="Calendario di" className="flex flex-col gap-2.5">
             <span className={LABEL}>Calendario di</span>
             <div className="flex flex-wrap gap-2">
@@ -192,30 +186,23 @@ export function MeetingDialog({
           </div>
         </div>
 
-        {!isFollowUp && (
-          <label className="flex flex-col gap-2">
-            <span className={LABEL}>Titolo</span>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder={`Meeting con ${autoscuola.name}`}
-              className={FIELD}
-            />
-          </label>
-        )}
+        <label className="flex flex-col gap-2">
+          <span className={LABEL}>Titolo</span>
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={`Meeting con ${autoscuola.name}`}
+            className={FIELD}
+          />
+        </label>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <DateTimeField label={isFollowUp ? "Quando" : "Inizio"} value={start} onChange={changeStart} />
-          {!isFollowUp && <DateTimeField label="Fine" side="right" value={end} onChange={setEnd} />}
+          <DateTimeField label="Inizio" value={start} onChange={changeStart} />
+          <DateTimeField label="Fine" side="right" value={end} onChange={setEnd} />
         </div>
 
-        {isFollowUp ? (
-          <p className="text-[14px] leading-[1.5] text-[#6a6a6a]">
-            Dura 15 minuti, va sul tuo Google Calendar e sposta l’autoscuola in «Follow up».
-          </p>
-        ) : (
-          <>
+        <>
             <div className="flex flex-col gap-2">
               <span className={LABEL}>Ospiti</span>
               <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-[14px] px-2 py-1.5 shadow-[inset_0_0_0_1px_#dddddd] transition-shadow duration-150 focus-within:shadow-[inset_0_0_0_1.5px_#111111]">
@@ -279,7 +266,6 @@ export function MeetingDialog({
               />
             </label>
           </>
-        )}
 
         {error && (
           <p role="alert" className="text-[14px] font-medium text-[#c13515]">
@@ -292,7 +278,7 @@ export function MeetingDialog({
             Annulla
           </button>
           <button type="submit" disabled={isPending} aria-busy={isPending} className={`h-12 px-[22px] text-[15px] ${SOLID_BUTTON}`}>
-            <Pending show={isPending}>{isFollowUp ? "Crea follow up" : "Crea evento"}</Pending>
+            <Pending show={isPending}>Crea evento</Pending>
           </button>
         </div>
       </form>

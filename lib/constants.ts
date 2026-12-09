@@ -171,13 +171,12 @@ export const PROVINCE_NAMES: Record<string, string> = {
   VE: "Venezia", VI: "Vicenza", VR: "Verona", VT: "Viterbo", VV: "Vibo Valentia",
 }
 
-// Servono solo a creare l'evento (titolo, durata, Meet): il tipo non viene salvato da nessuna parte.
-// Il titolo «Follow-up con …» non va cambiato: storico e orari lo riconoscono da lì.
+// Tipi di evento (specifiche, sezione 4). Il tipo si salva sull'evento Google (extendedProperties.private.crmKind):
+// per Demo e Post demo il CRM crea da solo il follow up 24 ore prima (lib/follow-up.ts).
 export const EVENT_PRESETS = [
-  { id: "demo", label: "Demo", titleTemplate: "Demo per {autoscuola}", duration: 45, meet: true },
-  { id: "onboarding", label: "Onboarding", titleTemplate: "Onboarding {autoscuola}", duration: 60, meet: true },
-  { id: "custom", label: "Personalizzato", titleTemplate: "", duration: 60, meet: true },
-  { id: "follow_up", label: "Follow up", titleTemplate: "Follow-up con {autoscuola}", duration: 30, meet: false },
+  { id: "demo", label: "Demo", titleTemplate: "Demo con {autoscuola}", duration: 45, meet: true },
+  { id: "post_demo", label: "Post demo", titleTemplate: "Post demo con {autoscuola}", duration: 45, meet: true },
+  { id: "custom", label: "Personalizzato", titleTemplate: "Meeting con {autoscuola}", duration: 60, meet: true },
 ] as const
 
 export type EventPresetId = (typeof EVENT_PRESETS)[number]["id"]

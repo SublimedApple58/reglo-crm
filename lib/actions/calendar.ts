@@ -6,7 +6,68 @@ import { oauthTokens, activities, autoscuole, users } from "@/lib/db/schema"
 import { eq, and, inArray } from "drizzle-orm"
 import { getGoogleCalendarClient, getGoogleTasksClient } from "@/lib/google/client"
 import { revalidatePath } from "next/cache"
-import { storedFromWall } from "@/lib/rome-time"
+import { instantFromWall, storedFromWall } from "@/lib/rome-time"
+import { FOLLOW_UP_DESCRIPTION, followUpSlot, followUpTitle, needsFollowUp } from "@/lib/follow-up"
+import type { EventPresetId } from "@/lib/constants"
+import type { calendar_v3 } from "googleapis"
+
+type Calendar = calendar_v3.Calendar
+
+/** Istante di un orario mandato dal browser: ISO con fuso, oppure ora italiana senza fuso. */
+function instantOf(value: string) {
+  return /(Z|[+-]\d{2}:?\d{2})$/.test(value) ? new Date(value) : instantFromWall(value.slice(0, 16))
+}
+
+/**
+ * Crea il follow up 24 ore prima di una Demo o Post demo, sullo stesso calendario, e lo lega
+ * all'appuntamento (extendedProperties): così si sposta e si cancella insieme a lui.
+ */
+async function createFollowUp(calendar: Calendar, demo: { id: string; title: string; start: Date; autoscuolaId?: string }) {
+  const slot = followUpSlot(demo.start)
+  if (!slot) return null
+  const link = demo.autoscuolaId ? `\nLink CRM: ${process.env.NEXTAUTH_URL ?? ""}/autoscuola/${demo.autoscuolaId}` : ""
+  const fu = await calendar.events.insert({
+    calendarId: "primary",
+    requestBody: {
+      summary: followUpTitle(demo.title),
+      description: FOLLOW_UP_DESCRIPTION + link,
+      start: { dateTime: slot.start.toISOString(), timeZone: "Europe/Rome" },
+      end: { dateTime: slot.end.toISOString(), timeZone: "Europe/Rome" },
+      colorId: "2",
+      extendedProperties: { private: { crmFollowUpOf: demo.id, ...(demo.autoscuolaId ? { crmAutoscuola: demo.autoscuolaId } : {}) } },
+    },
+  })
+  if (!fu.data.id) return null
+  await calendar.events.patch({
+    calendarId: "primary",
+    eventId: demo.id,
+    requestBody: { extendedProperties: { private: { crmFollowUpId: fu.data.id } } },
+  })
+  return fu.data.id
+}
+
+/** Tiene il follow up allineato all'appuntamento: lo sposta, lo rinomina o lo toglie se è ormai passato. */
+async function syncFollowUp(calendar: Calendar, eventId: string, change: { title?: string; start?: Date; remove?: boolean }) {
+  try {
+    const demo = await calendar.events.get({ calendarId: "primary", eventId })
+    const fuId = demo.data.extendedProperties?.private?.crmFollowUpId
+    if (!fuId) return
+    const slot = change.start ? followUpSlot(change.start) : undefined
+    if (change.remove || slot === null) {
+      await calendar.events.delete({ calendarId: "primary", eventId: fuId })
+      return
+    }
+    const requestBody: calendar_v3.Schema$Event = {}
+    if (change.title) requestBody.summary = followUpTitle(change.title)
+    if (slot) {
+      requestBody.start = { dateTime: slot.start.toISOString(), timeZone: "Europe/Rome" }
+      requestBody.end = { dateTime: slot.end.toISOString(), timeZone: "Europe/Rome" }
+    }
+    if (Object.keys(requestBody).length > 0) await calendar.events.patch({ calendarId: "primary", eventId: fuId, requestBody })
+  } catch {
+    // Follow up già tolto a mano da Google Calendar: niente da fare
+  }
+}
 
 export async function hasGoogleConnected() {
   const session = await auth()
@@ -47,7 +108,7 @@ export async function getCalendarEvents(timeMin: string, timeMax: string) {
 
     // Bulk lookup: which events are linked to autoscuole via activities?
     const eventIds = items.map((e) => e.id!).filter(Boolean)
-    let autoscuolaMap: Record<string, { id: string; name: string; phone: string | null }> = {}
+    const autoscuolaMap: Record<string, { id: string; name: string; phone: string | null }> = {}
     if (eventIds.length > 0) {
       const linked = await db
         .select({
@@ -86,6 +147,8 @@ export async function getCalendarEvents(timeMin: string, timeMax: string) {
         })) ?? [],
       description: event.description ?? null,
       autoscuola: autoscuolaMap[event.id!] ?? null,
+      /** Follow up creato in automatico 24 ore prima di una Demo o Post demo. */
+      autoFollowUp: !!event.extendedProperties?.private?.crmFollowUpOf,
     }))
   } catch {
     return []
@@ -101,6 +164,8 @@ export async function createCalendarEvent(data: {
   addMeetLink: boolean
   autoscuolaId?: string
   forUserId?: string
+  /** Tipo di evento (EVENT_PRESETS): Demo e Post demo hanno il follow up automatico. */
+  kind?: EventPresetId
 }) {
   const session = await auth()
   if (!session?.user) throw new Error("Non autorizzato")
@@ -152,8 +217,23 @@ export async function createCalendarEvent(data: {
             },
           }
         : undefined,
+      extendedProperties: data.kind ? { private: { crmKind: data.kind } } : undefined,
     },
   })
+
+  // Follow up automatico: se fallisce, l'appuntamento resta comunque creato
+  if (event.data.id && needsFollowUp(data.kind)) {
+    try {
+      await createFollowUp(calendar, {
+        id: event.data.id,
+        title: data.title,
+        start: instantOf(data.startDateTime),
+        autoscuolaId: data.autoscuolaId,
+      })
+    } catch (e) {
+      console.error("Follow up automatico non creato", e)
+    }
+  }
 
   const meetLink =
     event.data.conferenceData?.entryPoints?.find(
@@ -210,6 +290,13 @@ export async function updateCalendarEvent(eventId: string, data: {
     eventId,
     requestBody,
   })
+
+  if (data.startDateTime || data.title) {
+    await syncFollowUp(calendar, eventId, {
+      title: data.title,
+      start: data.startDateTime ? instantOf(data.startDateTime) : undefined,
+    })
+  }
 }
 
 export async function deleteCalendarEvent(eventId: string) {
@@ -234,6 +321,7 @@ export async function deleteCalendarEvent(eventId: string) {
     revalidatePath(`/autoscuola/${activity.autoscuolaId}`)
   }
 
+  await syncFollowUp(calendar, eventId, { remove: true })
   await calendar.events.delete({
     calendarId: "primary",
     eventId,

@@ -28,7 +28,7 @@ export type CalItem = {
   end: Date
   allDay: boolean
   /** own: senza link Meet; meet: con link Meet; colleague: calendario di un collega */
-  tone: "own" | "meet" | "draft" | "colleague"
+  tone: "own" | "meet" | "draft" | "colleague" | "auto"
   color?: string
   /** Si può spostare e allungare */
   editable?: boolean
@@ -117,6 +117,8 @@ function overlapsDay(item: CalItem, day: Date) {
 
 function toneStyle(item: CalItem): React.CSSProperties {
   if (item.tone === "own") return { background: "#ebe8fc", color: "#2d2380" }
+  // Follow up automatico 24 ore prima di una Demo o Post demo (Calendario.dc.html, auto)
+  if (item.tone === "auto") return { background: "#e3f5ea", color: "#1f7a45" }
   if (item.tone === "meet") return { background: "#111111", color: "#ffffff" }
   if (item.tone === "draft") return { background: "#f5f5f5", color: "#111111", outline: "2px dashed #111111", outlineOffset: -2 }
   // Stessa ricetta del viola del file: fondo tenue e testo scuro della tinta del collega
