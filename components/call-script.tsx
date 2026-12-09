@@ -108,7 +108,8 @@ export function CallScript({
             </div>
 
             {step.problems && (
-              <div className="flex flex-col gap-2.5">
+              // Punto fatto: si barra tutto, anche la domanda del problema scelto
+              <div className={`flex flex-col gap-2.5 transition-opacity duration-200 ${done ? "opacity-45" : ""}`}>
                 <div role="group" aria-label="Problema" className="flex flex-wrap gap-1.5">
                   {SCRIPT_PROBLEMS.map((p) => {
                     const on = state.prob === p.id
@@ -119,7 +120,8 @@ export function CallScript({
                         aria-pressed={on}
                         onClick={() => update({ ...state, prob: on ? "" : p.id })}
                         className={`h-[34px] cursor-pointer rounded-full px-3.5 text-[13px] font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--c-111111)] ${
-                          on ? "bg-[color:var(--c-e6e6e6)] text-[color:var(--c-111111)]" : "bg-[color:var(--c-f2f2f2)] text-[color:var(--c-6a6a6a)] hover:bg-[color:var(--c-ebebeb)]"
+                          // Scelta nera, anche col tema scuro (Gabriele)
+                          on ? "bg-black text-white shadow-[inset_0_0_0_1px_var(--c-8a8a8a)]" : "bg-[color:var(--c-f2f2f2)] text-[color:var(--c-6a6a6a)] hover:bg-[color:var(--c-ebebeb)]"
                         }`}
                       >
                         {p.label}
@@ -128,7 +130,10 @@ export function CallScript({
                   })}
                 </div>
                 {problem && (
-                  <div key={problem.id} className={`${SAY} duration-200 animate-in fade-in slide-in-from-top-1`}>
+                  <div
+                    key={problem.id}
+                    className={`${SAY} duration-200 animate-in fade-in slide-in-from-top-1 ${done ? "line-through decoration-[color:var(--c-9a9a9a)]" : ""}`}
+                  >
                     {`“${problem.question}”`}
                   </div>
                 )}

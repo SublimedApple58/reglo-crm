@@ -36,7 +36,7 @@ export type FocusItem = {
   callbackWall: string | null
   contact: "titolare" | "receptionist"
   /** «Dove eravate»: l'ultima nota scritta. */
-  note: string
+  note: string | null
 }
 
 export function heatOf(item: Pick<FocusItem, "kind" | "contact">): { label: string; color: string; ink: string } {

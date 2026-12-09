@@ -527,10 +527,12 @@ export function FocusClient({
                     )}
                   </span>
                 </div>
-                <div className="flex flex-col gap-1.5 rounded-[18px] bg-[color:var(--c-f7f7f7)] px-[18px] py-4">
-                  <span className="text-[12px] font-semibold tracking-[0.4px] text-[color:var(--c-6a6a6a)] uppercase">Dove eravate</span>
-                  <span className="text-[15px] leading-[1.5] text-[color:var(--c-222222)]">{cur.note}</span>
-                </div>
+                {cur.note && (
+                  <div className="flex flex-col gap-1.5 rounded-[18px] bg-[color:var(--c-f7f7f7)] px-[18px] py-4">
+                    <span className="text-[12px] font-semibold tracking-[0.4px] text-[color:var(--c-6a6a6a)] uppercase">Dove eravate</span>
+                    <span className="text-[15px] leading-[1.5] text-[color:var(--c-222222)]">{cur.note}</span>
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center gap-3">
                   <span className="flex items-center gap-2.5 text-[22px] font-semibold tracking-[-0.2px] text-[color:var(--c-111111)]">
                     <Icon paths={I.phone} size={22} />

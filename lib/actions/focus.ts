@@ -136,7 +136,8 @@ async function toItems(rows: SchoolRow[]): Promise<FocusItem[]> {
     kind: r.stageId as QueueKind,
     callbackWall: r.stageId === "da_richiamare" && r.followUpAt ? wallFromStored(r.followUpAt) : null,
     contact: r.callbackContact === "receptionist" ? "receptionist" : "titolare",
-    note: notes.get(r.id) ?? (r.stageId === "da_chiamare" ? "Nuovo contatto." : "Nessuna nota."),
+    // Senza una nota scritta non c'è un punto della situazione da mostrare (Gabriele)
+    note: notes.get(r.id) ?? null,
   }))
 }
 
