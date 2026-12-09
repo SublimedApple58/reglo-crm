@@ -30,14 +30,16 @@ test("coda: richiami a orario (in ritardo prima), No show, Da richiamare, Non ri
     item("dopo", "da_richiamare", { callbackWall: "2026-12-09T16:00" }),
     item("domani", "da_richiamare", { callbackWall: "2026-12-10T09:00" }),
   ]
-  const now = "2026-12-09T10:50"
+  const now = "2026-12-09T10:58"
+  // Il richiamo delle 11:00 entra 2 minuti prima, non prima
+  assert.ok(!focusQueue(items, "2026-12-09T10:57").some((c) => c.id === "alle11"))
   assert.deepEqual(
     focusQueue(items, now).map((c) => c.id),
     ["alle10", "alle11", "ns", "tit", "recep", "muto", "nuovo"]
   )
   // Saltato in fondo, scelto a mano in cima
   assert.deepEqual(focusQueue(items, now, ["alle10"], "muto").map((c) => c.id).slice(0, 2), ["muto", "alle11"])
-  assert.equal(whenLabel(items[6], now), "Alle 10:00, in ritardo di 50 min")
+  assert.equal(whenLabel(items[6], now), "Alle 10:00, in ritardo di 58 min")
   assert.equal(whenLabel(items[5], now), "Alle 11:00")
 })
 

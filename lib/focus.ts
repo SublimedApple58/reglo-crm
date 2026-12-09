@@ -51,10 +51,10 @@ export function heatOf(item: Pick<FocusItem, "kind" | "contact">): { label: stri
 
 const minutes = (a: string, b: string) => (Date.parse(`${a.slice(0, 16)}Z`) - Date.parse(`${b.slice(0, 16)}Z`)) / 60000
 
-/** In coda adesso? I richiami a orario entrano 15 minuti prima; quelli di giorni futuri non entrano. */
+/** In coda adesso? I richiami a orario entrano 2 minuti prima; quelli di giorni futuri non entrano. */
 export function isAvailable(item: Pick<FocusItem, "callbackWall">, nowWall: string) {
   if (!item.callbackWall) return true
-  return minutes(item.callbackWall, nowWall) <= 15
+  return minutes(item.callbackWall, nowWall) <= 2
 }
 
 /** Richiamo a orario passato da più di 5 minuti. */
