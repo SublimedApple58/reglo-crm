@@ -12,7 +12,7 @@ export const OUTCOMES: Record<OutcomeId, { label: string; points: number; color:
   appuntamento: { label: "Appuntamento fissato", points: 50, color: "#1f9d55" },
   da_richiamare: { label: "Da richiamare", points: 10, color: "#5b7a99" },
   non_risponde: { label: "Non risponde", points: 0, color: "#8a8a8a" },
-  non_interessato: { label: "Non interessato", points: 5, color: "#c13515" },
+  non_interessato: { label: "Non interessato", points: -5, color: "#c13515" },
 }
 
 export function isOutcome(value: unknown): value is OutcomeId {
@@ -207,4 +207,4 @@ export function praiseText(outcome: OutcomeId, opts: { passed?: string; rank?: n
 }
 
 /** «1.250» */
-export const formatPoints = (n: number) => n.toLocaleString("it-IT")
+export const formatPoints = (n: number) => (n < 0 ? `−${(-n).toLocaleString("it-IT")}` : n.toLocaleString("it-IT"))

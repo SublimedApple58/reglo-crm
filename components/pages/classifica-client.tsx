@@ -183,7 +183,7 @@ export function ClassificaClient({ data, todayIndex }: { data: LeaderboardWeek; 
                       </span>
                     </td>
                     <td className="px-3 py-3.5 text-right font-bold text-[#111111] tabular-nums">
-                      {r.points > 0 ? (
+                      {r.points !== 0 ? (
                         formatPoints(r.points)
                       ) : (
                         <span className="text-[13px] font-medium whitespace-nowrap text-[#8a8a8a]">Sta a fa le ninne 💤</span>

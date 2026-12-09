@@ -56,7 +56,7 @@ test("classifica per punti, giorni completati e serie", () => {
     { userId: "a", outcome: "appuntamento", points: 50, wall: "2026-12-07T11:00" },
     { userId: "a", outcome: "appuntamento", points: 50, wall: "2026-12-08T11:00" },
     { userId: "a", outcome: "appuntamento", points: 50, wall: "2026-12-08T12:00" },
-    { userId: "b", outcome: "non_interessato", points: 5, wall: "2026-12-08T12:00" },
+    { userId: "b", outcome: "non_interessato", points: -5, wall: "2026-12-08T12:00" },
     { userId: "b", outcome: "appuntamento", points: 50, wall: "2026-12-04T12:00" },
     { userId: "b", outcome: "appuntamento", points: 50, wall: "2026-12-04T13:00" },
     { userId: "b", outcome: "appuntamento", points: 50, wall: "2026-12-04T14:00" },
@@ -66,13 +66,13 @@ test("classifica per punti, giorni completati e serie", () => {
     board.map((r) => [r.userId, r.points, r.appts, r.days.join(",")]),
     [
       ["a", 200, 4, "true,true,false,false,false"],
-      ["b", 5, 0, "false,false,false,false,false"],
       ["c", 0, 0, "false,false,false,false,false"],
+      ["b", -5, 0, "false,false,false,false,false"],
     ]
   )
   const before = weekBoard(rows, ["b", "a", "c"], "2026-11-30", () => 2)
   assert.equal(trendOf("a", board, before), 1)
-  assert.equal(trendOf("b", board, before), -1)
+  assert.equal(trendOf("b", board, before), -2)
   assert.equal(trendOf("a", board, weekBoard([], ["a"], "2026-11-30", () => 2)), null)
   // Mercoledì non ancora fatto: contano lunedì e martedì
   assert.equal(dayStreak(rows, "a", "2026-12-09T10:00", 2), 2)

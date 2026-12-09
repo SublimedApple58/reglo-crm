@@ -243,7 +243,7 @@ export function FocusClient({
     }
     showToast(
       message ?? praiseText(outcome, { passed: passed.at(-1)?.name.split(" ")[0], rank, goalReached }),
-      pts > 0 ? `+${pts}` : ""
+      pts > 0 ? `+${pts}` : pts < 0 ? `−${-pts}` : ""
     )
     play(isAppt ? "appt" : "call")
     if (goalReached) {
@@ -590,7 +590,7 @@ export function FocusClient({
                             <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ background: OUTCOMES[o].color }} />
                             <span className="flex-1 truncate">{OUTCOMES[o].label}</span>
                             <span className="text-[12px] font-semibold text-[color:var(--c-8a8a8a)]">
-                              {OUTCOMES[o].points > 0 ? `+${OUTCOMES[o].points}` : "0"}
+                              {OUTCOMES[o].points > 0 ? `+${OUTCOMES[o].points}` : OUTCOMES[o].points < 0 ? `−${-OUTCOMES[o].points}` : "0"}
                             </span>
                           </button>
                         ))}
@@ -850,7 +850,7 @@ function TodayBoard({
                   >
                     {me ? "Tu" : shortName(p.name)}
                   </span>
-                  {p.points > 0 ? (
+                  {p.points !== 0 ? (
                     <span className="text-[14px] font-semibold text-[color:var(--c-111111)] tabular-nums">{formatPoints(p.points)}</span>
                   ) : (
                     <span className="text-[13px] font-medium whitespace-nowrap text-[color:var(--c-8a8a8a)]">
