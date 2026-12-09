@@ -1,105 +1,140 @@
 "use client"
 
-import Link from "next/link"
 import { useMemo, useState, useTransition } from "react"
 import { bookDemo, refreshSlots } from "@/lib/actions/booking"
-import { type DaySlots, bookingLabel, parseBooking } from "@/lib/booking"
-import { FIELD, FOCUS, Icon, PATHS, Pending, type Person, SalesAvatar, SelectMenu, shortName } from "@/components/sales-ui"
+import { type DaySlots, type Duration, DURATIONS, bookingLabel, parseBooking } from "@/lib/booking"
+import { FIELD, FOCUS, Icon, PATHS, Pending, type Person, SalesAvatar, SelectMenu } from "@/components/sales-ui"
 
 // Pagine pubbliche di prenotazione (/prenota e /prenota/<nome>), per telefono e computer.
-// Bianco e nero come il resto del CRM, impostazione scelta da Gabriele (9/12/2026): scheda a tre colonne
-// (chi siamo e con chi, mese, orari del giorno), poi i dati con il riepilogo a sinistra, poi la conferma.
+// Copia della scheda Cal.com scelta da Gabriele (9/12/2026), misure prese dal suo screenshot:
+// colonne 280 / 480 / 280, chi siamo (logo e foto attaccati), mese, orari del giorno.
+// Pagina del team: orari di Aurora e Gabriele uniti, il prospect non sceglie con chi (decide il server).
+// «Qualsiasi orario»: anche fuori dagli orari liberi, e allora arriva come richiesta da confermare.
 
-type BookingPerson = Person & { slug: string; slots: DaySlots[] }
+type ByDuration = Record<Duration, DaySlots[]>
 type Province = { code: string; name: string }
 
-const WEEKDAYS = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"]
-const MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
-
-function dayParts(day: string) {
-  const d = new Date(`${day}T00:00:00.000Z`)
-  return { weekday: WEEKDAYS[d.getUTCDay()], date: d.getUTCDate(), month: MONTHS[d.getUTCMonth()] }
-}
-
 const EMPTY = { name: "", autoscuola: "", province: "", town: "", phone: "", email: "", notes: "", website: "" }
-
-const ENTER = "animate-in fade-in slide-in-from-bottom-1 duration-200 ease-out"
+const ENTER = "animate-in fade-in duration-200 ease-out"
 const MONTH_NAMES = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"]
 const GRID_DAYS = ["LUN", "MAR", "MER", "GIO", "VEN", "SAB", "DOM"]
+const SHORT_DAYS = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"]
 const GLOBE = ["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M3.6 9h16.8", "M3.6 15h16.8", "M11.5 3a17 17 0 0 0 0 18", "M12.5 3a17 17 0 0 1 0 18"]
-const CARD = "rounded-[24px] bg-white shadow-[inset_0_0_0_1px_#e3e3e3]"
+const INFO = ["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 9h.01", "M11 12h1v4h1"]
+const CARD = "rounded-[12px] bg-white shadow-[inset_0_0_0_1px_#e5e5e5]"
+const TITLE = "Analisi Strategica Autoscuola"
+const DESCRIPTION =
+  "In questa consulenza analizzeremo come funziona oggi la tua autoscuola, capiremo dove si perdono tempo e opportunità e ti mostreremo interventi pratici per semplificare i processi e migliorare i risultati."
 
 /** Oggi in Italia, «YYYY-MM-DD». */
 const todayRome = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome" }).format(new Date())
 
-/** Celle del mese «YYYY-MM», da lunedì: null per i giorni fuori mese. */
+/** Celle del mese «YYYY-MM», da lunedì: null per i giorni prima dell'1. */
 function monthCells(month: string) {
   const [y, m] = month.split("-").map(Number)
-  const first = new Date(Date.UTC(y, m - 1, 1))
-  const lead = (first.getUTCDay() + 6) % 7
+  const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7
   const count = new Date(Date.UTC(y, m, 0)).getUTCDate()
-  return [
-    ...Array<null>(lead).fill(null),
-    ...Array.from({ length: count }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`),
-  ]
+  return [...Array<null>(lead).fill(null), ...Array.from({ length: count }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`)]
 }
 
-function MetaRow({ icon, children }: { icon: string[]; children: React.ReactNode }) {
+/** «09:30» oppure «9:30am». */
+function clock(t: string, h12: boolean) {
+  if (!h12) return t
+  const [h, m] = t.split(":").map(Number)
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")}${h < 12 ? "am" : "pm"}`
+}
+
+/** Due o tre opzioni in una capsula grigia, quella scelta in bianco (durata, 12h / 24 ore). */
+function Toggle<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
-    <div className="flex items-start gap-2.5 text-[15px] leading-[22px] text-[#222222]">
-      <Icon paths={icon} size={18} className="mt-0.5 shrink-0 text-[#6a6a6a]" />
-      <span>{children}</span>
+    <div role="radiogroup" aria-label={label} className="flex rounded-[8px] bg-[#f3f3f3] p-[2px]">
+      {options.map((o) => {
+        const on = o.value === value
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(o.value)}
+            className={`h-[25px] cursor-pointer rounded-[6px] px-2 text-[14px] leading-none tabular-nums transition-colors duration-150 ${FOCUS} ${
+              on ? "bg-white font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.08),0_0_0_1px_rgba(0,0,0,0.04)]" : "text-[#8a8a8a] hover:text-[#222222]"
+            }`}
+          >
+            {o.label}
+          </button>
+        )
+      })}
     </div>
   )
 }
 
-function Brand() {
+/** Logo Reglo e foto del team, attaccati come in Cal.com. */
+function Faces({ people }: { people: Person[] }) {
   return (
-    <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#111111]">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/reglo-logo.png" alt="" width={24} height={24} className="h-6 w-6 invert" />
-    </span>
+    <div className="flex items-center">
+      <span className="relative z-10 flex h-10 w-10 items-center justify-center rounded-full bg-[#111111] ring-2 ring-white">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/reglo-logo.png" alt="" width={22} height={22} className="h-[22px] w-[22px] invert" />
+      </span>
+      {people.map((p, i) => (
+        <span key={p.id} className="-ml-2.5 flex rounded-full ring-2 ring-white" style={{ zIndex: 9 - i }}>
+          <SalesAvatar person={p} size={40} />
+        </span>
+      ))}
+    </div>
   )
 }
 
-export function PrenotaClient({ people: initial, provinces, team }: { people: BookingPerson[]; provinces: Province[]; team: boolean }) {
-  const [people, setPeople] = useState(initial)
-  // Pagina del team: parte da chi ha il primo orario libero
-  const [personId, setPersonId] = useState(() => {
-    const withSlots = initial.filter((p) => p.slots.length)
-    withSlots.sort((a, b) => `${a.slots[0].day}T${a.slots[0].times[0]}`.localeCompare(`${b.slots[0].day}T${b.slots[0].times[0]}`))
-    return (withSlots[0] ?? initial[0])?.id ?? ""
-  })
+function MetaRow({ icon, children }: { icon: string[] | React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-6 items-center gap-2 text-[14px] leading-5 font-medium text-[#222222]">
+      {Array.isArray(icon) ? <Icon paths={icon} size={16} className="shrink-0 text-[#6a6a6a]" /> : icon}
+      {children}
+    </div>
+  )
+}
+
+export function PrenotaClient({
+  slug,
+  people,
+  slots: initialSlots,
+  any,
+  provinces,
+}: {
+  slug: string
+  people: Person[]
+  slots: ByDuration
+  any: ByDuration
+  provinces: Province[]
+}) {
+  const [slotsBy, setSlotsBy] = useState(initialSlots)
+  const [minutes, setMinutes] = useState<Duration>(45)
+  const [anyTime, setAnyTime] = useState(false)
+  const [h12, setH12] = useState(false)
   const [day, setDay] = useState("")
   const [month, setMonth] = useState("")
   const [time, setTime] = useState("")
   const [form, setForm] = useState(EMPTY)
   const [error, setError] = useState("")
-  const [done, setDone] = useState<{ when: string; email: string; meetLink: string | null } | null>(null)
+  const [done, setDone] = useState<{ when: string; email: string; meetLink: string | null; request: boolean; salesName: string } | null>(null)
   const [isPending, startTransition] = useTransition()
 
-  const person = people.find((p) => p.id === personId) ?? null
-  const slots = useMemo(() => person?.slots ?? [], [person])
-  const activeDay = slots.find((d) => d.day === day) ?? slots[0] ?? null
-  const months = useMemo(() => [...new Set(slots.map((d) => d.day.slice(0, 7)))], [slots])
-  const shownMonth = months.includes(month) ? month : (activeDay?.day.slice(0, 7) ?? todayRome().slice(0, 7))
-  const monthIndex = months.indexOf(shownMonth)
-  const free = useMemo(() => new Set(slots.map((d) => d.day)), [slots])
+  const free = slotsBy[minutes]
+  const shown = anyTime ? any[minutes] : free
+  const freeSet = useMemo(() => new Set(free.flatMap((d) => d.times.map((t) => `${d.day}T${t}`))), [free])
+  const openDays = useMemo(() => new Set(shown.map((d) => d.day)), [shown])
+  const activeDay = shown.find((d) => d.day === day) ?? shown[0] ?? null
+  const months = useMemo(() => [...new Set(shown.map((d) => d.day.slice(0, 7)))], [shown])
   const today = todayRome()
+  const shownMonth = months.includes(month) ? month : (activeDay?.day.slice(0, 7) ?? today.slice(0, 7))
+  const monthIndex = months.indexOf(shownMonth)
+  const start = activeDay && time ? `${activeDay.day}T${time}` : ""
+  const isRequest = !!start && !freeSet.has(start)
   const provinceOptions = useMemo(
     () => [{ value: "", label: "Provincia", muted: true }, ...provinces.map((p) => ({ value: p.code, label: p.name }))],
     [provinces]
   )
-  const first = person?.name.split(" ")[0] ?? ""
-  const title = team ? "Demo di Reglo" : `Demo con ${first}`
-
-  function choosePerson(id: string) {
-    setPersonId(id)
-    setDay("")
-    setMonth("")
-    setTime("")
-    setError("")
-  }
 
   function set<K extends keyof typeof EMPTY>(key: K, value: string) {
     setError("")
@@ -108,8 +143,8 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (!person || !activeDay || !time || isPending) return
-    const input = { ...form, slug: person.slug, start: `${activeDay.day}T${time}` }
+    if (!start || isPending) return
+    const input = { ...form, slug, start, minutes, request: isRequest }
     const check = parseBooking(input, Object.fromEntries(provinces.map((p) => [p.code, p.name])))
     if (typeof check === "string") {
       setError(check)
@@ -119,44 +154,54 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
     startTransition(async () => {
       const result = await bookDemo(input)
       if (result.ok) {
-        setDone({ when: result.when, email: check.email, meetLink: result.meetLink })
+        setDone({ when: result.when, email: check.email, meetLink: result.meetLink, request: result.request, salesName: result.salesName })
         window.scrollTo({ top: 0, behavior: "smooth" })
         return
       }
       setError(result.error)
       if (result.taken) {
-        const fresh = await refreshSlots(person.slug)
-        setPeople((all) => all.map((p) => (p.id === person.id ? { ...p, slots: fresh } : p)))
+        const fresh = await refreshSlots(slug)
+        if (fresh) setSlotsBy(fresh)
         setTime("")
       }
     })
   }
 
-  const others = people.map((p) => ({ id: p.id, name: p.name, color: p.color, avatar: p.avatar }))
-  const whenLabel = activeDay && time ? bookingLabel(`${activeDay.day}T${time}`) : ""
+  const whenLabel = start ? bookingLabel(start) : ""
 
   // Colonna di sinistra: chi siamo, cosa si fa, quanto dura
-  const info = (
-    <div className="flex flex-col gap-5">
-      <div>
-        <Brand />
-        <p className="mt-3 text-[15px] text-[#6a6a6a]">Reglo</p>
-        <h1 className="mt-1 text-[24px] leading-[30px] font-bold tracking-[-0.3px] text-[#111111]">{title}</h1>
-        <p className="mt-3 text-[15px] leading-[23px] text-[#4a4a4a]">
-          In videochiamata vi mostriamo come Reglo gestisce guide, istruttori, allievi e pagamenti della vostra autoscuola, e
-          rispondiamo alle vostre domande.
-        </p>
-      </div>
-      <div className="flex flex-col gap-3">
-        {time && activeDay && (
+  const info = (editable: boolean) => (
+    <div>
+      <Faces people={people} />
+      <p className="mt-2 text-[14px] leading-5 font-medium text-[#6a6a6a]">Reglo Srl</p>
+      <h1 className="mt-1 text-[20px] leading-[25px] font-semibold text-[#111111]">{TITLE}</h1>
+      <p className="mt-3 text-[14px] leading-5 text-[#4a4a4a]">{DESCRIPTION}</p>
+      <div className="mt-8 flex flex-col gap-3">
+        {!editable && start && (
           <MetaRow icon={PATHS.calendar}>
-            <span className="block first-letter:uppercase">{whenLabel}</span>
+            <span className="first-letter:uppercase">{clock(whenLabel, false)}</span>
           </MetaRow>
         )}
-        {time && team && person && <MetaRow icon={PATHS.user}>Con {person.name}</MetaRow>}
-        <MetaRow icon={PATHS.clock}>45 min</MetaRow>
-        <MetaRow icon={PATHS.video}>Google Meet</MetaRow>
-        <MetaRow icon={GLOBE}>Ora italiana</MetaRow>
+        <MetaRow icon={PATHS.clock}>
+          {editable ? (
+            <span className="flex items-center gap-2">
+              <Toggle
+                label="Durata"
+                value={minutes}
+                options={DURATIONS.map((d) => ({ value: d, label: String(d) }))}
+                onChange={(v) => {
+                  setMinutes(v)
+                  setTime("")
+                }}
+              />
+              <span className="font-normal text-[#6a6a6a]">min</span>
+            </span>
+          ) : (
+            `${minutes} min`
+          )}
+        </MetaRow>
+        <MetaRow icon={<MeetMark />}>Google Meet</MetaRow>
+        <MetaRow icon={GLOBE}>Europe/Rome</MetaRow>
       </div>
     </div>
   )
@@ -164,25 +209,39 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
   if (done) {
     return (
       <Shell>
-        <section key="done" className={`mx-auto w-full max-w-[640px] overflow-hidden ${CARD} ${ENTER}`} aria-live="polite">
-          <div className="flex flex-col items-center bg-[#f7f7f7] px-6 pt-10 pb-8 text-center">
-            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-[#111111] shadow-[inset_0_0_0_1px_#dddddd]">
-              <Icon paths={PATHS.check} size={26} stroke={2.4} />
+        <section key="done" className={`mx-auto w-full max-w-[600px] ${CARD} ${ENTER}`} aria-live="polite">
+          <div className="flex flex-col items-center px-6 pt-10 pb-8 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#111111] text-white">
+              <Icon paths={done.request ? PATHS.clock : PATHS.check} size={22} stroke={2.4} />
             </span>
-            <h1 className="mt-5 text-[26px] leading-[32px] font-bold tracking-[-0.3px] text-[#111111]">La demo è in programma</h1>
-            <p className="mt-2 max-w-[440px] text-[15px] leading-[23px] text-[#6a6a6a]">
-              Vi abbiamo mandato l’invito di Google Calendar a <strong className="font-semibold text-[#222222]">{done.email}</strong>:
-              accettatelo così vi resta in agenda.
+            <h1 className="mt-5 text-[20px] leading-[25px] font-semibold text-[#111111]">
+              {done.request ? "Richiesta inviata" : "La demo è in programma"}
+            </h1>
+            <p className="mt-2 max-w-[440px] text-[14px] leading-5 text-[#6a6a6a]">
+              {done.request ? (
+                "Questo orario è fuori dai nostri orari liberi: vi contattiamo a breve per confermarlo o proporvene uno vicino."
+              ) : (
+                <>
+                  Vi abbiamo mandato l’invito di Google Calendar a <strong className="font-semibold text-[#222222]">{done.email}</strong>:
+                  accettatelo così vi resta in agenda.
+                </>
+              )}
             </p>
           </div>
-          <dl className="grid grid-cols-[96px_1fr] gap-x-4 gap-y-5 px-6 py-8 text-[15px] leading-[22px] sm:grid-cols-[140px_1fr] sm:px-10">
+          <dl className="mx-6 grid grid-cols-[88px_1fr] gap-x-4 gap-y-4 border-t border-[#efefef] py-7 text-[14px] leading-5 sm:mx-10 sm:grid-cols-[120px_1fr]">
             <dt className="font-medium text-[#6a6a6a]">Cosa</dt>
-            <dd className="m-0 text-[#111111]">Demo di Reglo{form.autoscuola.trim() ? ` per ${form.autoscuola.trim()}` : ""}</dd>
+            <dd className="m-0 text-[#111111]">
+              {TITLE}
+              {form.autoscuola.trim() ? ` · ${form.autoscuola.trim()}` : ""}
+            </dd>
             <dt className="font-medium text-[#6a6a6a]">Quando</dt>
-            <dd className="m-0 text-[#111111] first-letter:uppercase">{done.when}</dd>
+            <dd className="m-0 text-[#111111]">
+              <span className="block first-letter:uppercase">{done.when}</span>
+              <span className="text-[#6a6a6a]">{minutes} minuti{done.request ? ", da confermare" : ""}</span>
+            </dd>
             <dt className="font-medium text-[#6a6a6a]">Chi</dt>
             <dd className="m-0 text-[#111111]">
-              {person?.name}
+              {done.salesName || "Reglo"}
               <span className="block text-[#6a6a6a]">{form.name.trim()}</span>
             </dd>
             <dt className="font-medium text-[#6a6a6a]">Dove</dt>
@@ -192,30 +251,12 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
                   Google Meet
                 </a>
               ) : (
-                <span className="text-[#111111]">Google Meet, il link è nell’invito</span>
+                <span className="text-[#111111]">Google Meet{done.request ? "" : ", il link è nell’invito"}</span>
               )}
             </dd>
           </dl>
           <p className="m-0 border-t border-[#efefef] px-6 py-5 text-center text-[14px] text-[#6a6a6a]">
-            Dovete spostarla? Rispondete all’invito o scriveteci: la sistemiamo noi.
-          </p>
-        </section>
-      </Shell>
-    )
-  }
-
-  if (people.length === 0) {
-    return (
-      <Shell>
-        <section className={`mx-auto w-full max-w-[560px] p-8 ${CARD}`}>
-          <Brand />
-          <h1 className="mt-5 text-[24px] font-bold tracking-[-0.3px] text-[#111111]">Demo di Reglo</h1>
-          <p className="mt-3 text-[16px] leading-6 text-[#222222]">
-            In questo momento non ci sono orari liberi. Riprovate nei prossimi giorni oppure scriveteci a{" "}
-            <a href="mailto:support@reglo.it" className={`font-semibold underline ${FOCUS}`}>
-              support@reglo.it
-            </a>
-            .
+            Dovete spostarla? Rispondete all’email o all’invito: la sistemiamo noi.
           </p>
         </section>
       </Shell>
@@ -223,7 +264,7 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
   }
 
   // Passo 2: i vostri dati, con il riepilogo a sinistra
-  if (person && activeDay && time) {
+  if (start) {
     return (
       <Shell>
         <form
@@ -231,14 +272,19 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
           onSubmit={submit}
           noValidate
           aria-labelledby="dati"
-          className={`mx-auto grid w-full max-w-[900px] lg:grid-cols-[340px_1fr] ${CARD} ${ENTER}`}
+          className={`mx-auto grid w-full max-w-[1040px] lg:grid-cols-[280px_1fr] ${CARD} ${ENTER}`}
         >
-          <div className="border-b border-[#efefef] p-6 sm:p-8 lg:border-r lg:border-b-0">{info}</div>
-          <div className="p-6 sm:p-8">
-            <h2 id="dati" className="sr-only">
+          <div className="border-b border-[#e5e5e5] p-6 lg:border-r lg:border-b-0">{info(false)}</div>
+          <div className="p-6">
+            <h2 id="dati" className="m-0 text-[16px] font-semibold text-[#111111]">
               I vostri dati
             </h2>
-            <div className="grid gap-4">
+            {isRequest && (
+              <p className="mt-3 rounded-[8px] bg-[#f3f3f3] px-3 py-2.5 text-[14px] leading-5 text-[#222222]">
+                Questo orario è fuori dai nostri orari liberi: arriva come richiesta e vi confermiamo noi.
+              </p>
+            )}
+            <div className="mt-5 grid gap-4">
               <Field label="Nome e cognome" autoComplete="name" value={form.name} onChange={(v) => set("name", v)} />
               <Field label="Autoscuola" autoComplete="organization" value={form.autoscuola} onChange={(v) => set("autoscuola", v)} />
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -248,8 +294,10 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
                 </div>
                 <Field label="Città" autoComplete="address-level2" value={form.town} onChange={(v) => set("town", v)} />
               </div>
-              <Field label="Telefono" type="tel" autoComplete="tel" inputMode="tel" value={form.phone} onChange={(v) => set("phone", v)} />
-              <Field label="Email" type="email" autoComplete="email" inputMode="email" value={form.email} onChange={(v) => set("email", v)} />
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <Field label="Telefono" type="tel" autoComplete="tel" inputMode="tel" value={form.phone} onChange={(v) => set("phone", v)} />
+                <Field label="Email" type="email" autoComplete="email" inputMode="email" value={form.email} onChange={(v) => set("email", v)} />
+              </div>
               <label className="block">
                 <span className="mb-1.5 block text-[14px] font-medium text-[#222222]">
                   Note <span className="font-normal text-[#8a8a8a]">(facoltative)</span>
@@ -280,7 +328,7 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
                 {error}
               </p>
             )}
-            <div className="mt-7 flex items-center justify-end gap-2">
+            <div className="mt-6 flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -288,7 +336,7 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
                   setError("")
                 }}
                 disabled={isPending}
-                className={`h-11 cursor-pointer rounded-full px-5 text-[15px] font-semibold text-[#222222] transition-colors duration-150 hover:bg-[#f0f0f0] ${FOCUS}`}
+                className={`h-10 cursor-pointer rounded-[8px] px-4 text-[14px] font-semibold text-[#222222] transition-colors duration-150 hover:bg-[#f3f3f3] ${FOCUS}`}
               >
                 Indietro
               </button>
@@ -296,9 +344,9 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
                 type="submit"
                 disabled={isPending}
                 aria-busy={isPending}
-                className={`h-11 cursor-pointer rounded-full bg-[#111111] px-6 text-[15px] font-semibold text-white transition-colors duration-150 enabled:hover:bg-[#2b2b2b] disabled:cursor-default ${FOCUS}`}
+                className={`h-10 cursor-pointer rounded-[8px] bg-[#111111] px-5 text-[14px] font-semibold text-white transition-colors duration-150 enabled:hover:bg-[#2b2b2b] disabled:cursor-default ${FOCUS}`}
               >
-                <Pending show={isPending}>Conferma</Pending>
+                <Pending show={isPending}>{isRequest ? "Invia richiesta" : "Conferma"}</Pending>
               </button>
             </div>
           </div>
@@ -307,78 +355,44 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
     )
   }
 
-  // Passo 1: con chi, giorno e ora
+  // Passo 1: durata, giorno e ora
   const [y, m] = shownMonth.split("-").map(Number)
+  const dayDate = activeDay ? new Date(`${activeDay.day}T00:00:00.000Z`) : null
   const arrow = (on: boolean) =>
-    `flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-150 ${FOCUS} ${
-      on ? "cursor-pointer text-[#222222] hover:bg-[#f0f0f0]" : "cursor-default text-[#cfcfcf]"
+    `flex h-7 w-7 items-center justify-center rounded-[6px] transition-colors duration-150 ${FOCUS} ${
+      on ? "cursor-pointer text-[#222222] hover:bg-[#f3f3f3]" : "cursor-default text-[#cfcfcf]"
     }`
 
   return (
     <Shell>
       <section
         key="pick"
-        className={`mx-auto grid w-full max-w-[1100px] lg:grid-cols-[300px_1fr_270px] ${CARD} ${ENTER}`}
+        className={`mx-auto grid w-full max-w-[1040px] lg:h-[528px] lg:grid-cols-[280px_480px_280px] ${CARD} ${ENTER}`}
         aria-label="Prenotate una demo"
       >
-        <div className="border-b border-[#efefef] p-6 sm:p-8 lg:border-r lg:border-b-0">
-          {info}
-          {team && people.length > 1 && (
-            <div className="mt-7">
-              <h2 id="chi" className="text-[14px] font-semibold text-[#222222]">
-                Con chi volete parlare
-              </h2>
-              <div role="radiogroup" aria-labelledby="chi" className="mt-2.5 grid gap-1.5">
-                {people.map((p) => {
-                  const selected = p.id === personId
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => choosePerson(p.id)}
-                      className={`flex min-h-[52px] cursor-pointer items-center gap-3 rounded-[14px] px-3 py-2 text-left transition-shadow duration-200 ${FOCUS} ${
-                        selected ? "shadow-[inset_0_0_0_2px_#111111]" : "shadow-[inset_0_0_0_1px_#dddddd] hover:shadow-[inset_0_0_0_1px_#b5b5b5]"
-                      }`}
-                    >
-                      <SalesAvatar person={p} size={32} />
-                      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-[#111111]">{shortName(p, others)}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-        </div>
+        <div className="border-b border-[#e5e5e5] p-6 lg:overflow-y-auto lg:border-r lg:border-b-0">{info(true)}</div>
 
-        <div className="border-b border-[#efefef] p-6 sm:p-8 lg:border-b-0">
-          {person && slots.length === 0 ? (
-            <p className="m-0 text-[16px] leading-6 text-[#222222]">
-              {first} non ha orari liberi nelle prossime settimane.{" "}
-              {team ? (
-                "Scegliete un’altra persona."
-              ) : (
-                <Link href="/prenota" className={`font-semibold underline ${FOCUS}`}>
-                  Vedete gli orari del team
-                </Link>
-              )}
-            </p>
+        <div className="border-b border-[#e5e5e5] p-5 lg:border-b-0">
+          {shown.length === 0 ? (
+            <div className="flex h-full flex-col items-start justify-center gap-4">
+              <p className="m-0 text-[15px] leading-6 text-[#222222]">Nelle prossime settimane non ci sono orari liberi.</p>
+              <button
+                type="button"
+                onClick={() => setAnyTime(true)}
+                className={`h-10 cursor-pointer rounded-[8px] bg-[#111111] px-4 text-[14px] font-semibold text-white ${FOCUS}`}
+              >
+                Chiedete un orario
+              </button>
+            </div>
           ) : (
             <>
-              <div className="flex items-center justify-between">
-                <h2 className="m-0 text-[18px] font-semibold text-[#111111]">
-                  {MONTH_NAMES[m - 1]} <span className="font-normal text-[#6a6a6a]">{y}</span>
+              <div className="flex h-7 items-center justify-between">
+                <h2 className="m-0 text-[16px] leading-5 font-semibold text-[#111111]">
+                  {MONTH_NAMES[m - 1]} <span className="font-medium text-[#6a6a6a]">{y}</span>
                 </h2>
                 <div className="flex gap-1">
-                  <button
-                    type="button"
-                    aria-label="Mese precedente"
-                    disabled={monthIndex <= 0}
-                    onClick={() => setMonth(months[monthIndex - 1])}
-                    className={arrow(monthIndex > 0)}
-                  >
-                    <Icon paths={PATHS.left} size={18} />
+                  <button type="button" aria-label="Mese precedente" disabled={monthIndex <= 0} onClick={() => setMonth(months[monthIndex - 1])} className={arrow(monthIndex > 0)}>
+                    <Icon paths={PATHS.left} size={16} />
                   </button>
                   <button
                     type="button"
@@ -387,19 +401,21 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
                     onClick={() => setMonth(months[monthIndex + 1])}
                     className={arrow(monthIndex >= 0 && monthIndex < months.length - 1)}
                   >
-                    <Icon paths={PATHS.right} size={18} />
+                    <Icon paths={PATHS.right} size={16} />
                   </button>
                 </div>
               </div>
-              <div className="mt-6 grid grid-cols-7 gap-1.5 text-center sm:gap-2">
+              <div className="mt-[22px] grid grid-cols-7 gap-1 text-center">
                 {GRID_DAYS.map((d) => (
-                  <span key={d} className="pb-2 text-[12px] font-semibold tracking-[0.6px] text-[#6a6a6a]">
+                  <span key={d} className="h-5 text-[12px] leading-5 font-medium tracking-[1px] text-[#222222]">
                     {d}
                   </span>
                 ))}
+              </div>
+              <div className="mt-[14px] grid grid-cols-7 gap-1">
                 {monthCells(shownMonth).map((cell, i) => {
                   if (!cell) return <span key={`e${i}`} />
-                  const open = free.has(cell)
+                  const open = openDays.has(cell)
                   const selected = open && cell === activeDay?.day
                   return (
                     <button
@@ -416,20 +432,17 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
                           requestAnimationFrame(() => document.getElementById("orari")?.scrollIntoView({ behavior: "smooth", block: "start" }))
                         }
                       }}
-                      className={`relative flex aspect-square items-center justify-center rounded-[12px] text-[15px] tabular-nums transition-colors duration-150 ${FOCUS} ${
+                      className={`relative flex aspect-square items-center justify-center rounded-[8px] text-[15px] tabular-nums transition-colors duration-150 ${FOCUS} ${
                         selected
-                          ? "bg-[#111111] font-semibold text-white"
+                          ? "bg-[#111111] font-medium text-white"
                           : open
-                            ? "cursor-pointer bg-[#f0f0f0] font-semibold text-[#111111] hover:bg-[#e4e4e4]"
-                            : "cursor-default text-[#a3a3a3]"
+                            ? "cursor-pointer bg-[#e8e8e8] font-medium text-[#111111] hover:shadow-[inset_0_0_0_1px_#111111]"
+                            : "cursor-default text-[#6a6a6a]"
                       }`}
                     >
                       {Number(cell.slice(8))}
                       {cell === today && (
-                        <span
-                          aria-hidden="true"
-                          className={`absolute bottom-[18%] h-1 w-1 rounded-full ${selected ? "bg-white" : "bg-[#111111]"}`}
-                        />
+                        <span aria-hidden="true" className={`absolute top-[calc(50%+9px)] h-1 w-1 rounded-full ${selected ? "bg-white" : "bg-[#111111]"}`} />
                       )}
                     </button>
                   )
@@ -439,46 +452,119 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
           )}
         </div>
 
-        {person && activeDay && (
-          <div id="orari" className="scroll-mt-4 p-6 sm:p-8 lg:border-l lg:border-[#efefef]">
-            <h2 className="m-0 text-[18px] font-semibold text-[#111111]">
-              {dayParts(activeDay.day).weekday.toLowerCase()} <span className="tabular-nums">{dayParts(activeDay.day).date}</span>
+        <div id="orari" className="flex min-h-0 scroll-mt-4 flex-col p-5 lg:border-l lg:border-[#e5e5e5] lg:pb-0">
+          <div className="flex h-[29px] items-center justify-between">
+            <h2 className="m-0 text-[16px] leading-5 font-semibold text-[#111111]">
+              {dayDate ? (
+                <>
+                  {SHORT_DAYS[dayDate.getUTCDay()]} <span className="font-medium text-[#6a6a6a] tabular-nums">{dayDate.getUTCDate()}</span>
+                </>
+              ) : (
+                "Orari"
+              )}
             </h2>
+            <Toggle
+              label="Formato dell’ora"
+              value={h12 ? "12" : "24"}
+              options={[
+                { value: "12", label: "12h" },
+                { value: "24", label: "24 ore" },
+              ]}
+              onChange={(v) => setH12(v === "12")}
+            />
+          </div>
+
+          <div className="mt-4 flex h-11 shrink-0 items-center gap-3 rounded-[8px] px-3 shadow-[inset_0_0_0_1px_#e5e5e5]">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={anyTime}
+              aria-label="Qualsiasi orario"
+              onClick={() => {
+                setAnyTime((v) => !v)
+                setTime("")
+              }}
+              className={`relative h-[18px] w-[31px] shrink-0 cursor-pointer rounded-full transition-colors duration-200 ${FOCUS} ${anyTime ? "bg-[#111111]" : "bg-[#e5e5e5]"}`}
+            >
+              <span
+                className={`absolute top-[2px] left-[2px] h-[14px] w-[14px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.2)] transition-transform duration-200 ${
+                  anyTime ? "translate-x-[13px]" : ""
+                }`}
+              />
+            </button>
+            <span className="flex-1 text-[14px] font-medium text-[#222222]">Qualsiasi orario</span>
+            <span className="group relative flex">
+              <button type="button" aria-label="Cosa vuol dire" className={`flex cursor-help rounded-full text-[#6a6a6a] ${FOCUS}`}>
+                <Icon paths={INFO} size={16} />
+              </button>
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute top-6 right-0 z-20 w-[220px] rounded-[8px] bg-[#111111] px-3 py-2 text-[13px] leading-[18px] text-white opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100"
+              >
+                Mostra anche gli orari fuori disponibilità: la prenotazione arriva come richiesta e vi confermiamo noi l’orario.
+              </span>
+            </span>
+          </div>
+
+          <div className="mt-3 border-t border-[#e5e5e5]" />
+
+          {activeDay && (
             <div
-              key={`${person.id}-${activeDay.day}`}
+              key={`${activeDay.day}-${minutes}-${anyTime}`}
               role="radiogroup"
               aria-label="Ora"
-              className={`mt-5 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:max-h-[440px] lg:grid-cols-1 lg:overflow-y-auto lg:p-px ${ENTER}`}
+              className={`mt-3 grid min-h-0 flex-1 auto-rows-max grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-1 lg:overflow-y-auto lg:p-px lg:pb-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${ENTER}`}
             >
-              {activeDay.times.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  role="radio"
-                  aria-checked={false}
-                  onClick={() => {
-                    setTime(t)
-                    setError("")
-                    window.scrollTo({ top: 0, behavior: "smooth" })
-                  }}
-                  className={`h-11 shrink-0 cursor-pointer rounded-full text-[15px] font-semibold text-[#222222] tabular-nums shadow-[inset_0_0_0_1px_#dddddd] transition-colors duration-150 hover:bg-[#111111] hover:text-white ${FOCUS}`}
-                >
-                  {t}
-                </button>
-              ))}
+              {activeDay.times.map((t) => {
+                const isFree = freeSet.has(`${activeDay.day}T${t}`)
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    role="radio"
+                    aria-checked={false}
+                    aria-label={`${t}${isFree ? "" : ", su richiesta"}`}
+                    onClick={() => {
+                      setTime(t)
+                      setError("")
+                      window.scrollTo({ top: 0, behavior: "smooth" })
+                    }}
+                    className={`flex h-[37px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[8px] text-[14px] font-semibold tabular-nums shadow-[inset_0_0_0_1px_#e0e0e0] transition-shadow duration-150 hover:shadow-[inset_0_0_0_1px_#111111] ${FOCUS} ${
+                      isFree ? "text-[#111111]" : "text-[#6a6a6a]"
+                    }`}
+                  >
+                    <span aria-hidden="true" className={`h-2 w-2 rounded-full ${isFree ? "bg-[#22c98a]" : "shadow-[inset_0_0_0_1.5px_#b5b5b5]"}`} />
+                    {clock(t, h12)}
+                  </button>
+                )
+              })}
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </section>
     </Shell>
   )
 }
 
+/** Il quadratino a colori di Google Meet, come nell'ispirazione. */
+function MeetMark() {
+  return (
+    <svg width="16" height="13" viewBox="0 0 87.5 72" aria-hidden="true" className="shrink-0">
+      <path fill="#00832d" d="M49.5 36l8.53 9.75 11.47 7.33 2-17.02-2-16.64-11.69 6.44z" />
+      <path fill="#0066da" d="M0 51.5V66c0 3.315 2.685 6 6 6h14.5l3-10.96-3-9.54-9.95-3z" />
+      <path fill="#e94235" d="M20.5 0L0 20.5l10.55 3 9.95-3 2.95-9.41z" />
+      <path fill="#2684fc" d="M20.5 20.5H0v31h20.5z" />
+      <path fill="#00ac47" d="M82.6 8.68L69.5 19.42v33.66l13.16 10.79c1.97 1.54 4.85.135 4.85-2.37V11c0-2.535-2.945-3.925-4.91-2.32zM49.5 36v15.5h-29V72h43c3.315 0 6-2.685 6-6V53.08z" />
+      <path fill="#ffba00" d="M63.5 0h-43v20.5h29V36l20-16.57V6c0-3.315-2.685-6-6-6z" />
+    </svg>
+  )
+}
+
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col bg-[#f7f7f7] leading-[normal] text-[#222222]">
+    <div className="flex min-h-screen flex-col bg-[#f9f9f9] leading-[normal] text-[#222222]">
       <main className="flex flex-1 flex-col justify-center px-4 py-8 sm:px-6 sm:py-14">{children}</main>
-      <p className="m-0 pb-8 text-center text-[15px] font-bold tracking-[-0.2px] text-[#111111]">Reglo</p>
+      <p className="m-0 pb-8 text-center text-[16px] font-bold tracking-[-0.3px] text-[#111111]">Reglo</p>
     </div>
   )
 }

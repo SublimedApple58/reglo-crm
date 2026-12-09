@@ -7,8 +7,16 @@ import { instantFromWall } from "@/lib/rome-time"
 // evento su Google con Meet e invito al prospect, autoscuola in Appuntamento, follow up 24 ore prima.
 // Regole pure, usate dal server e dai test (lib/booking.test.ts).
 
-/** Durata della demo prenotata online (come il tipo Demo di EVENT_PRESETS). */
+/** Durata predefinita della demo prenotata online (come il tipo Demo di EVENT_PRESETS). */
 export const BOOKING_MINUTES = 45
+/** Durate che il prospect può scegliere. */
+export const DURATIONS = [30, 45, 60] as const
+export type Duration = (typeof DURATIONS)[number]
+export const isDuration = (v: unknown): v is Duration => DURATIONS.includes(v as Duration)
+/** Chi riceve le demo dalla pagina del team (/prenota): orari uniti, decide il server chi va. */
+export const TEAM_SLUGS = ["aurora", "gabriele-ruzzu"]
+/** Slug della pagina del team. */
+export const TEAM = "team"
 /** Preavviso minimo: niente demo che iniziano tra meno di 3 ore. */
 export const MIN_NOTICE_MINUTES = 180
 /** Quante settimane si possono prenotare, compresa quella in corso. */
@@ -17,7 +25,6 @@ export const BOOKING_WEEKS = 3
 export const BOOKING_MARK = "Prenotata online"
 
 const SLOT_MINUTES = 30
-const NEEDED = Math.ceil(BOOKING_MINUTES / SLOT_MINUTES)
 
 export type Busy = { start: number; end: number }
 export type DaySlots = { day: string; times: string[] }
@@ -56,7 +63,8 @@ export function bookingWeeks(now = new Date()) {
  * Giorni con orari liberi: servono fasce di disponibilità consecutive per tutta la demo, nessun
  * impegno sul calendario in quella mezz'ora e almeno il preavviso minimo.
  */
-export function freeSlots(availability: Availability, busy: Busy[], now = new Date()): DaySlots[] {
+export function freeSlots(availability: Availability, busy: Busy[], now = new Date(), minutes: number = BOOKING_MINUTES): DaySlots[] {
+  const NEEDED = Math.ceil(minutes / SLOT_MINUTES)
   const earliest = now.getTime() + MIN_NOTICE_MINUTES * 60_000
   const out: DaySlots[] = []
   for (const week of bookingWeeks(now)) {
@@ -69,7 +77,7 @@ export function freeSlots(availability: Availability, busy: Busy[], now = new Da
         for (let k = 0; k < NEEDED; k++) if (!set.has(day * SLOTS + p + k)) ok = false
         if (!ok) continue
         const start = instantFromWall(`${date}T${slotClock(p)}`).getTime()
-        const end = start + BOOKING_MINUTES * 60_000
+        const end = start + minutes * 60_000
         if (start < earliest) continue
         if (busy.some((b) => b.start < end && b.end > start)) continue
         times.push(slotClock(p))
@@ -78,6 +86,38 @@ export function freeSlots(availability: Availability, busy: Busy[], now = new Da
     }
   }
   return out
+}
+
+/**
+ * «Qualsiasi orario»: tutte le mezz'ore da lunedì a venerdì, 8:00–20:00, con il preavviso minimo.
+ * Fuori dagli orari liberi la prenotazione arriva come richiesta da confermare.
+ */
+export function anySlots(now = new Date(), minutes: number = BOOKING_MINUTES): DaySlots[] {
+  const earliest = now.getTime() + MIN_NOTICE_MINUTES * 60_000
+  const last = SLOTS - Math.ceil(minutes / SLOT_MINUTES)
+  const out: DaySlots[] = []
+  for (const week of bookingWeeks(now)) {
+    for (let day = 0; day < DAYS; day++) {
+      const date = addDays(week, day)
+      const times: string[] = []
+      for (let p = 0; p <= last; p++) {
+        if (instantFromWall(`${date}T${slotClock(p)}`).getTime() >= earliest) times.push(slotClock(p))
+      }
+      if (times.length > 0) out.push({ day: date, times })
+    }
+  }
+  return out
+}
+
+/** Orari di più persone insieme: un orario è libero se lo è per almeno una. */
+export function mergeSlots(lists: DaySlots[][]): DaySlots[] {
+  const byDay = new Map<string, Set<string>>()
+  for (const list of lists) for (const d of list) {
+    const set = byDay.get(d.day) ?? new Set<string>()
+    d.times.forEach((t) => set.add(t))
+    byDay.set(d.day, set)
+  }
+  return [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([day, set]) => ({ day, times: [...set].sort() }))
 }
 
 export function isFree(slots: DaySlots[], wall: string) {
@@ -97,6 +137,10 @@ export function bookingLabel(wall: string) {
 export type BookingInput = {
   slug: string
   start: string
+  /** Durata scelta: 30, 45 o 60 minuti. */
+  minutes?: number
+  /** Orario fuori disponibilità: arriva come richiesta. */
+  request?: boolean
   name: string
   autoscuola: string
   province: string
@@ -108,7 +152,7 @@ export type BookingInput = {
   website?: string
 }
 
-export type BookingData = Omit<BookingInput, "website" | "notes"> & { notes: string }
+export type BookingData = Omit<BookingInput, "website" | "notes" | "minutes" | "request"> & { notes: string; minutes: Duration; request: boolean }
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
@@ -131,6 +175,8 @@ export function parseBooking(input: BookingInput, provinces: Record<string, stri
     phone: clean(input.phone, 30),
     email: clean(input.email, 120).toLowerCase(),
     notes: typeof input.notes === "string" ? input.notes.trim().slice(0, 600) : "",
+    minutes: isDuration(input.minutes) ? input.minutes : BOOKING_MINUTES,
+    request: input.request === true,
   }
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(data.start)) return "Scegliete giorno e ora."
   if (data.name.length < 2) return "Scrivete nome e cognome."

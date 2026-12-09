@@ -1,14 +1,14 @@
 "use server"
 
 import { type BookingInput, parseBooking } from "@/lib/booking"
-import { bookablePeople, type BookingResult, createBooking, slotsOf } from "@/lib/booking-server"
+import { type BookingResult, createBooking, peopleOf, slotsOfLink } from "@/lib/booking-server"
 import { PROVINCE_NAMES } from "@/lib/constants"
 
 // Azioni delle pagine pubbliche /prenota: chiunque le può chiamare, senza login.
 
 export async function bookDemo(input: BookingInput): Promise<BookingResult> {
   // Bot che compilano anche il campo nascosto: risposta finta, nessuna prenotazione
-  if (input?.website) return { ok: true, when: "", meetLink: null, emailSent: false }
+  if (input?.website) return { ok: true, when: "", meetLink: null, emailSent: false, request: false, salesName: "" }
   const data = parseBooking(input, PROVINCE_NAMES)
   if (typeof data === "string") return { ok: false, error: data }
   try {
@@ -19,9 +19,8 @@ export async function bookDemo(input: BookingInput): Promise<BookingResult> {
   }
 }
 
-/** Orari aggiornati di un venditore, dopo che uno è stato preso. */
+/** Orari aggiornati di un link, dopo che uno è stato preso. */
 export async function refreshSlots(slug: string) {
-  const person = (await bookablePeople()).find((p) => p.slug === slug)
-  if (!person) return []
-  return (await slotsOf([person]))[person.id]
+  const people = await peopleOf(slug)
+  return people.length ? slotsOfLink(people) : null
 }

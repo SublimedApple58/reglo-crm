@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { SLOTS } from "./availability"
-import { bookingLabel, bookingSlug, freeSlots, isFree, parseBooking, phoneDigits, slotClock } from "./booking"
+import { anySlots, bookingLabel, bookingSlug, freeSlots, isFree, mergeSlots, parseBooking, phoneDigits, slotClock } from "./booking"
 
 // Si lancia con: pnpm test
 
@@ -65,4 +65,28 @@ test("modulo: campi obbligatori puliti", () => {
     assert.equal(ok.email, "mario@rossi.it")
   }
   assert.equal(parseBooking({ slug: "a", start: "2026-12-17T10:00", name: "Mario", autoscuola: "AR", province: "XX", town: "Roma", phone: "3471234567", email: "a@b.it" }, { RM: "Roma" }), "Scegliete la provincia.")
+})
+
+test("durata: con 30 minuti basta una fascia, con 60 ne servono due", () => {
+  const now = new Date("2026-12-09T08:00:00.000Z")
+  const availability = { rules: [{ from: "2026-12-07", slots: [3 * SLOTS + 4, 3 * SLOTS + 10, 3 * SLOTS + 11] }], weeks: {} }
+  assert.deepEqual(freeSlots(availability, [], now, 30).find((d) => d.day === "2026-12-10")?.times, ["10:00", "13:00", "13:30"])
+  assert.deepEqual(freeSlots(availability, [], now, 60).find((d) => d.day === "2026-12-10")?.times, ["13:00"])
+})
+
+test("team: orari uniti, e qualsiasi orario da lunedì a venerdì con il preavviso", () => {
+  const merged = mergeSlots([
+    [{ day: "2026-12-10", times: ["10:00", "11:00"] }],
+    [{ day: "2026-12-10", times: ["09:00", "10:00"] }, { day: "2026-12-11", times: ["15:00"] }],
+  ])
+  assert.deepEqual(merged, [
+    { day: "2026-12-10", times: ["09:00", "10:00", "11:00"] },
+    { day: "2026-12-11", times: ["15:00"] },
+  ])
+  // Mercoledì 9 dicembre alle 9:00: oggi si parte dalle 12:00, l'ultima demo da 60 minuti alle 19:00
+  const any = anySlots(new Date("2026-12-09T08:00:00.000Z"), 60)
+  assert.equal(any[0].day, "2026-12-09")
+  assert.equal(any[0].times[0], "12:00")
+  assert.equal(any[0].times.at(-1), "19:00")
+  assert.ok(!any.some((d) => d.day === "2026-12-12"))
 })

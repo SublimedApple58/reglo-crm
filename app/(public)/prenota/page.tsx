@@ -6,10 +6,10 @@ export const dynamic = "force-dynamic"
 
 export const metadata: Metadata = {
   title: "Prenotate una demo · Reglo",
-  description: "Scegliete con chi parlare, il giorno e l’ora: la demo di Reglo dura 45 minuti su Google Meet.",
+  description: "Scegliete giorno e ora della vostra analisi strategica con Reglo, su Google Meet.",
 }
 
 export default async function PrenotaTeamPage() {
-  const { people, provinces } = await loadBooking()
-  return <PrenotaClient people={people} provinces={provinces} team />
+  const data = await loadBooking()
+  return <PrenotaClient {...data} />
 }

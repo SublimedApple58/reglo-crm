@@ -59,6 +59,7 @@ export async function GET(request: Request) {
           name,
           autoscuola: r.autoscuola,
           when: bookingLabel(wallFromInstant(r.scheduledAt)),
+          minutes: Number(lines.find((l) => l.startsWith("Durata: "))?.match(/\d+/)?.[0] ?? 45),
           meetLink: r.meetLink,
           sales: { name: r.salesName, email: r.salesEmail, phone: r.salesPhone },
         })
