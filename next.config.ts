@@ -2,13 +2,12 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   // Sezioni tolte dal CRM sales (richieste founder, 30/11/2026): le pagine restano nel
-  // codice ma non sono più raggiungibili. Pipeline è la pagina di atterraggio.
+  // codice ma non sono più raggiungibili e portano alla Home (sezione 9, dicembre 2026).
   // Per riattivarne una: togli il redirect e rimetti la voce in
   // components/layout/app-sidebar.tsx.
   async redirects() {
-    const landing = "/pipeline"
+    const landing = "/"
     return [
-      { source: "/", destination: landing, permanent: false },
       ...[
         "/bacheca",
         "/commissioni",

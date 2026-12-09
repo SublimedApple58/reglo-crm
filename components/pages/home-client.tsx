@@ -1,496 +1,221 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { signIn } from "next-auth/react"
-import { ArrowUpRight, Video, Calendar, ChevronRight, CheckCircle2, Circle, ListChecks } from "lucide-react"
-import { completeGoogleTask } from "@/lib/actions/calendar"
-import type { GoogleTask } from "@/lib/actions/calendar"
+import { wallFromInstant } from "@/lib/rome-time"
 import {
-  APIProvider,
-  Map as GoogleMap,
-  AdvancedMarker,
-  Polygon,
-} from "@vis.gl/react-google-maps"
-import { REGIONI_PROVINCE } from "@/lib/constants"
+  AGENDA_COLORS,
+  agendaRows,
+  greeting,
+  homeSubtitle,
+  queueText,
+  sinceText,
+  trialDeadline,
+  trialWhy,
+} from "@/lib/home"
+import type { HomeData } from "@/lib/actions/home"
+import { FOCUS, Icon } from "@/components/sales-ui"
 
-function getTaskDueBadge(due: string | null) {
-  if (!due) return null
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const tomorrow = new Date(today)
-  tomorrow.setDate(tomorrow.getDate() + 1)
-  const dueDate = new Date(due)
-  dueDate.setHours(0, 0, 0, 0)
+// Home (specifiche CRM Sales, sezione 9; Home.dc.html 1:1). Prima voce del menu.
+// I cerchi «fatto» valgono per il giorno e restano in questo browser (localStorage).
 
-  if (dueDate < today) return { label: "Scaduta", className: "bg-red-100 text-red-700" }
-  if (dueDate.getTime() === today.getTime()) return { label: "Oggi", className: "bg-amber-100 text-amber-700" }
-  if (dueDate.getTime() === tomorrow.getTime()) return { label: "Domani", className: "bg-blue-100 text-blue-700" }
-  return {
-    label: dueDate.toLocaleDateString("it-IT", { day: "numeric", month: "short" }),
-    className: "bg-ink-100 text-ink-500",
-  }
-}
-
-function parseFollowUpLink(task: GoogleTask): { name: string; href: string } | null {
-  const titleMatch = task.title.match(/^Follow-up con (.+?)(?:\s*\(\d{2}:\d{2}\))?$/)
-  if (!titleMatch) return null
-  const linkMatch = task.notes?.match(/\/autoscuola\/([^\s]+)/)
-  if (!linkMatch) return { name: titleMatch[1], href: "#" }
-  return { name: titleMatch[1], href: `/autoscuola/${linkMatch[1]}` }
-}
-
-function TasksWidget({ tasks, phoneMap = {} }: { tasks: GoogleTask[]; phoneMap?: Record<string, { name: string; phone: string | null }> }) {
-  const [completed, setCompleted] = useState<Set<string>>(new Set())
-  const [isPending, startTransition] = useTransition()
-
-  const pendingTasks = tasks.filter((t) => t.status === "needsAction" && !completed.has(t.id))
-
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
-  const todayTasks = pendingTasks.filter((t) => {
-    if (!t.due) return false
-    const due = new Date(t.due)
-    due.setHours(0, 0, 0, 0)
-    return due.getTime() <= today.getTime()
-  })
-  const futureTasks = pendingTasks.filter((t) => {
-    if (!t.due) return true
-    const due = new Date(t.due)
-    due.setHours(0, 0, 0, 0)
-    return due.getTime() > today.getTime()
-  })
-  const maxTotal = 6
-  const showToday = todayTasks.slice(0, maxTotal)
-  const remaining = maxTotal - showToday.length
-  const showFuture = remaining > 0 ? futureTasks.slice(0, remaining) : []
-
-  function handleComplete(taskId: string) {
-    setCompleted((prev) => new Set(prev).add(taskId))
-    startTransition(async () => {
-      try {
-        await completeGoogleTask(taskId)
-      } catch {
-        setCompleted((prev) => {
-          const next = new Set(prev)
-          next.delete(taskId)
-          return next
-        })
-      }
-    })
-  }
-
-  return (
-    <div className="flex flex-col overflow-hidden rounded-[18px] border border-border-1 bg-surface">
-      <div className="flex items-center justify-between border-b border-border-1 px-5 py-3.5">
-        <div className="flex items-center gap-2">
-          <ListChecks className="h-4 w-4 text-brand" />
-          <h4 className="text-[14px] font-bold text-ink-900">Le mie attività</h4>
-          {pendingTasks.length > 0 && (
-            <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-brand/10 px-1.5 font-mono text-[10px] font-semibold text-brand">
-              {pendingTasks.length}
-            </span>
-          )}
-        </div>
-        <Link
-          href="/attivita"
-          className="flex items-center gap-1 text-[12px] font-medium text-brand hover:underline"
-        >
-          Vedi tutte
-          <ChevronRight className="h-3 w-3" />
-        </Link>
-      </div>
-      <div className="flex-1 px-5 py-3">
-        {showToday.length > 0 || showFuture.length > 0 ? (
-          <div className="space-y-2">
-            {showToday.length > 0 && (
-              <>
-                <p className="text-[10.5px] font-semibold tracking-[0.3px] text-ink-400 uppercase">Oggi</p>
-                {showToday.map((task) => (
-                  <TaskRow key={task.id} task={task} onComplete={handleComplete} isPending={isPending} phoneMap={phoneMap} />
-                ))}
-              </>
-            )}
-            {showFuture.length > 0 && (
-              <>
-                <p className={`text-[10.5px] font-semibold tracking-[0.3px] text-ink-400 uppercase ${showToday.length > 0 ? "pt-1" : ""}`}>
-                  Prossimi giorni
-                </p>
-                {showFuture.map((task) => (
-                  <TaskRow key={task.id} task={task} onComplete={handleComplete} isPending={isPending} phoneMap={phoneMap} />
-                ))}
-              </>
-            )}
-          </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center py-6 text-center">
-            <CheckCircle2 className="mb-2 h-8 w-8 text-ink-300" />
-            <p className="text-[13px] font-medium text-ink-500">Nessuna attività in sospeso</p>
-            <p className="text-[12px] text-ink-400">Tutti i follow-up sono completati</p>
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function MeetingRow({ event }: { event: UpcomingEvent }) {
-  return (
-    <div className="flex items-center gap-3">
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[13px] font-semibold text-ink-900">
-          {event.title}
-        </p>
-        <p className="text-[11.5px] text-ink-400">
-          {new Date(event.start).toLocaleDateString("it-IT", {
-            weekday: "short",
-            day: "numeric",
-            month: "short",
-          })}{" "}
-          ·{" "}
-          {new Date(event.start).toLocaleTimeString("it-IT", {
-            hour: "2-digit",
-            minute: "2-digit",
-          })}
-          {event.location && (
-            <span className="ml-1 text-ink-300">· {event.location}</span>
-          )}
-        </p>
-      </div>
-      {event.meetLink && (
-        <a
-          href={event.meetLink}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex h-7 items-center gap-1 rounded-[999px] bg-brand/10 px-2.5 text-[11px] font-semibold text-brand hover:bg-brand/20"
-        >
-          <Video className="h-3 w-3" />
-          Meet
-        </a>
-      )}
-    </div>
-  )
-}
-
-function MeetingsWidget({ events }: { events: UpcomingEvent[] }) {
-  const now = new Date()
-  const todayStr = now.toISOString().split("T")[0]
-
-  const todayEvents = events.filter((e) => e.start.split("T")[0] === todayStr)
-  const futureEvents = events.filter((e) => e.start.split("T")[0] !== todayStr)
-
-  return (
-    <div className="flex flex-col overflow-hidden rounded-[18px] border border-border-1 bg-surface">
-      <div className="flex items-center justify-between border-b border-border-1 px-5 py-3.5">
-        <div className="flex items-center gap-2">
-          <Calendar className="h-4 w-4 text-brand" />
-          <h4 className="text-[14px] font-bold text-ink-900">Prossimi meeting</h4>
-        </div>
-        <Link
-          href="/calendario"
-          className="flex items-center gap-1 text-[12px] font-medium text-brand hover:underline"
-        >
-          Vedi tutto
-          <ChevronRight className="h-3 w-3" />
-        </Link>
-      </div>
-      <div className="flex-1 px-5 py-3">
-        {events.length > 0 ? (
-          <div className="space-y-2.5">
-            {todayEvents.length > 0 && (
-              <>
-                <p className="text-[10.5px] font-semibold tracking-[0.3px] text-ink-400 uppercase">Oggi</p>
-                {todayEvents.map((event, i) => (
-                  <MeetingRow key={`today-${i}`} event={event} />
-                ))}
-              </>
-            )}
-            {futureEvents.length > 0 && (
-              <>
-                <p className={`text-[10.5px] font-semibold tracking-[0.3px] text-ink-400 uppercase ${todayEvents.length > 0 ? "pt-1" : ""}`}>
-                  Prossimi giorni
-                </p>
-                {futureEvents.map((event, i) => (
-                  <MeetingRow key={`future-${i}`} event={event} />
-                ))}
-              </>
-            )}
-          </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center py-6 text-center">
-            <Calendar className="mb-2 h-8 w-8 text-ink-300" />
-            <p className="text-[13px] font-medium text-ink-500">Nessun meeting in programma</p>
-            <p className="text-[12px] text-ink-400">I prossimi 7 giorni sono liberi</p>
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function TaskRow({ task, onComplete, isPending, phoneMap = {} }: { task: GoogleTask; onComplete: (id: string) => void; isPending: boolean; phoneMap?: Record<string, { name: string; phone: string | null }> }) {
-  const badge = getTaskDueBadge(task.due)
-  const followUp = parseFollowUpLink(task)
-  const displayTitle = task.title.replace(/\s*\(\d{2}:\d{2}\)$/, "")
-
-  return (
-    <div className="flex items-start gap-2.5">
-      <button
-        onClick={() => onComplete(task.id)}
-        disabled={isPending}
-        className="mt-0.5 shrink-0 text-ink-300 hover:text-brand transition-colors"
-      >
-        <Circle className="h-[16px] w-[16px]" />
-      </button>
-      <div className="min-w-0 flex-1">
-        {followUp ? (
-          <p className="truncate text-[13px] font-semibold text-ink-900">
-            Follow-up con{" "}
-            <Link href={followUp.href} className="text-brand hover:underline">
-              {followUp.name}
-            </Link>
-            {(() => {
-              const id = followUp.href.split("/autoscuola/")[1]
-              const phone = id ? phoneMap[id]?.phone : null
-              return phone ? (
-                <a href={`tel:${phone}`} className="ml-1.5 text-[12px] font-semibold text-teal-700 hover:underline">
-                  {phone}
-                </a>
-              ) : null
-            })()}
-          </p>
-        ) : (
-          <p className="truncate text-[13px] font-semibold text-ink-900">
-            {displayTitle}
-          </p>
-        )}
-        {badge && (
-          <span className={`mt-0.5 inline-block rounded-[4px] px-1.5 py-0.5 text-[10px] font-semibold ${badge.className}`}>
-            {badge.label}
-          </span>
-        )}
-      </div>
-    </div>
-  )
-}
-
-const PROVINCE_TO_REGIONE: Record<string, string> = {}
-for (const [regione, provs] of Object.entries(REGIONI_PROVINCE)) {
-  for (const p of provs) PROVINCE_TO_REGIONE[p] = regione
-}
-
-const GOOGLE_MAPS_API_KEY = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY ?? ""
-// AdvancedMarker richiede un Map ID registrato su Google Cloud; DEMO_MAP_ID è il
-// fallback ufficiale Google che abilita gli Advanced Markers senza registrazione.
-const GOOGLE_MAPS_MAP_ID = process.env.NEXT_PUBLIC_GOOGLE_MAPS_MAP_ID ?? "DEMO_MAP_ID"
-
-const DEFAULT_SHORTCUTS = [
-  { label: "Script Chiamate", emoji: "📞", href: "/risorse?cat=Script+chiamate" },
-  { label: "Template Email", emoji: "✉️", href: "/risorse?cat=Template+email" },
-  { label: "Gestione Obiezioni", emoji: "🛡️", href: "/risorse?cat=Gestione+obiezioni" },
-  { label: "Listino Prezzi", emoji: "💰", href: "/risorse?cat=Listino" },
+const CARD = "rounded-[22px] bg-white shadow-[inset_0_0_0_1px_#ececec]"
+const FOCUS_ICON = [
+  "M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+  "M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0",
+  "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0",
 ]
 
-type MapMarker = { lat: number; lng: number; color: string; province?: string }
+type Row = { id: string; autoscuolaId: string; name: string; why: string; when: string }
 
-// Convex hull for territory outline
-function convexHull(points: { lat: number; lng: number }[]) {
-  if (points.length < 3) return points
-  const pts = [...points].sort((a, b) => a.lng - b.lng || a.lat - b.lat)
-  function cross(o: { lat: number; lng: number }, a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
-    return (a.lng - o.lng) * (b.lat - o.lat) - (a.lat - o.lat) * (b.lng - o.lng)
-  }
-  const lower: { lat: number; lng: number }[] = []
-  for (const p of pts) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop(); lower.push(p) }
-  const upper: { lat: number; lng: number }[] = []
-  for (const p of pts.reverse()) { while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop(); upper.push(p) }
-  lower.pop(); upper.pop()
-  return lower.concat(upper)
-}
+export function HomeClient({ userName, nowWall: initialNow, data }: { userName: string; nowWall: string; data: HomeData }) {
+  const [now, setNow] = useState(initialNow)
+  const [done, setDone] = useState<Record<string, boolean>>({})
+  const today = now.slice(0, 10)
+  const storageKey = `reglo-home-fatto-${today}`
 
-function padHull(hull: { lat: number; lng: number }[], pad: number) {
-  if (hull.length < 3) return hull
-  const cx = hull.reduce((s, p) => s + p.lng, 0) / hull.length
-  const cy = hull.reduce((s, p) => s + p.lat, 0) / hull.length
-  return hull.map((p) => {
-    const dx = p.lng - cx, dy = p.lat - cy
-    const d = Math.sqrt(dx * dx + dy * dy) || 1
-    return { lat: p.lat + (dy / d) * pad, lng: p.lng + (dx / d) * pad }
-  })
-}
+  // L'ora corre: linea rossa, «In corso» e «Tra … min» si aggiornano
+  useEffect(() => {
+    const id = setInterval(() => setNow(wallFromInstant(new Date())), 30_000)
+    return () => clearInterval(id)
+  }, [])
 
-const REMOVED_ROUTES = ["/bacheca", "/admin/gestione-news", "/admin/gestione-sales", "/admin/gestione-contratti"]
-
-type HomeCardData = { title: string; icon: string | null; link: string | null }
-type UpcomingEvent = { title: string; start: string; meetLink: string | null; location: string | null }
-
-export function HomeClient({
-  userName,
-  mapMarkers = [],
-  isAdmin = false,
-  homeCards,
-  googleConnected = false,
-  upcomingEvents = [],
-  googleTasks = [],
-  taskPhoneMap = {},
-}: {
-  userName: string
-  stagesWithCounts: { id: string; label: string; color: string; count: number }[]
-  previewByStage: unknown[]
-  mapMarkers?: MapMarker[]
-  isAdmin?: boolean
-  homeCards?: HomeCardData[]
-  googleConnected?: boolean
-  upcomingEvents?: UpcomingEvent[]
-  googleTasks?: GoogleTask[]
-  taskPhoneMap?: Record<string, { name: string; phone: string | null }>
-}) {
-  const firstName = userName.split(" ")[0]
-  // Le card che puntano a sezioni tolte dal CRM non si mostrano (i dati restano nel DB).
-  const visibleCards = (homeCards ?? []).filter(
-    (c) => !REMOVED_ROUTES.some((r) => c.link === r || c.link?.startsWith(`${r}/`) || c.link?.startsWith(`${r}?`))
-  )
-  const shortcuts = visibleCards.length > 0
-    ? visibleCards.map((c) => ({ label: c.title, emoji: c.icon ?? "📋", href: c.link ?? "#" }))
-    : DEFAULT_SHORTCUTS
-
-  const territoryHulls = useMemo(() => {
-    if (isAdmin || mapMarkers.length < 3) return []
-    // Group by region to avoid one giant polygon across Italy
-    const byRegion: Record<string, { lat: number; lng: number }[]> = {}
-    for (const m of mapMarkers) {
-      const region = m.province ? (PROVINCE_TO_REGIONE[m.province] ?? "other") : "other"
-      if (!byRegion[region]) byRegion[region] = []
-      byRegion[region].push({ lat: m.lat, lng: m.lng })
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage esiste solo nel browser
+      setDone(JSON.parse(localStorage.getItem(storageKey) ?? "{}"))
+    } catch {
+      setDone({})
     }
-    return Object.values(byRegion)
-      .filter((pts) => pts.length >= 3)
-      .map((pts) => padHull(convexHull(pts), 0.015))
-  }, [mapMarkers, isAdmin])
+  }, [storageKey])
+
+  function toggle(id: string) {
+    const next = { ...done, [id]: !done[id] }
+    if (!next[id]) delete next[id]
+    setDone(next)
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next))
+    } catch {}
+  }
+
+  const groups: { title: string; color: string; items: Row[] }[] = useMemo(
+    () =>
+      [
+        { title: "Conferma le demo di domani", color: "#22A55B", items: data.confirm },
+        {
+          title: "Post demo",
+          color: "#3B82F6",
+          items: data.postDemo.map((p) => ({ ...p, when: sinceText(p.sinceWall, now) })),
+        },
+        {
+          title: "Prove in scadenza",
+          color: "#d9822b",
+          items: data.trials.map((t) => ({ ...t, why: trialWhy(t.left), when: trialDeadline(t.left, now) })),
+        },
+      ].filter((g) => g.items.length),
+    [data, now]
+  )
+
+  const all = groups.reduce((n, g) => n + g.items.length, 0)
+  const nDone = groups.reduce((n, g) => n + g.items.filter((t) => done[t.id]).length, 0)
+  const demos = data.agenda.filter((a) => a.kind === "demo").length
+  const rows = agendaRows(data.agenda, now)
 
   return (
-    <div className="mx-auto max-w-[1320px] px-9 pt-7 pb-[60px]">
-      {/* Hero */}
-      <h1 className="mb-1 text-[32px] font-bold leading-tight tracking-[-0.8px] text-ink-900">
-        BENVENUTI SALES! 🦈
-      </h1>
-      <p className="mb-8 max-w-[640px] text-[14px] leading-relaxed text-ink-500">
-        In questo Crm troverete tutto quello di cui avete realmente bisogno, tutto in un unico posto,<br />
-        pensato da noi per voi, se avete delle modifiche da richiedere scrivete a:{" "}
-        <a href="mailto:gabriele.ruzzu@reglo.it" className="font-medium text-brand hover:underline">gabriele.ruzzu@reglo.it</a>
-      </p>
-
-      {/* Shortcuts */}
-      <div className="mb-6 grid grid-cols-4 gap-3">
-        {shortcuts.map((s) => (
-          <Link
-            key={s.label}
-            href={s.href}
-            className="group flex items-center justify-center gap-2.5 rounded-[14px] border border-border-1 bg-surface px-4 py-4 text-center transition-all hover:-translate-y-px hover:border-ink-300 hover:shadow-[var(--shadow)]"
-          >
-            <span className="text-[22px]">{s.emoji}</span>
-            <span className="text-[15px] font-semibold text-ink-800">{s.label}</span>
-          </Link>
-        ))}
+    <div className="mx-auto box-border flex max-w-[1180px] flex-col gap-6 px-4 pt-8 pb-12 sm:px-7">
+      <div>
+        <h1 className="m-0 text-[28px] font-bold tracking-[-0.3px] text-[#111111]">{greeting(now, userName)}</h1>
+        <p className="mt-1 mb-0 text-[15px] text-[#6a6a6a]">{homeSubtitle(now, demos, all - nDone)}</p>
       </div>
 
-      {/* Map Teaser — full width */}
-      <Link
-        href="/pipeline/mappa"
-        className="group relative mb-6 block h-[300px] w-full overflow-hidden rounded-[22px]"
-      >
-        {GOOGLE_MAPS_API_KEY ? (
-          <APIProvider apiKey={GOOGLE_MAPS_API_KEY}>
-            <GoogleMap
-              defaultCenter={{ lat: 42.0, lng: 12.5 }}
-              defaultZoom={isAdmin ? 5.5 : 6}
-              gestureHandling="none"
-              disableDefaultUI={true}
-              mapId={GOOGLE_MAPS_MAP_ID}
-              style={{ width: "100%", height: "100%" }}
-              clickableIcons={false}
-            >
-              {territoryHulls.map((hull, i) => (
-                <Polygon
-                  key={i}
-                  paths={hull}
-                  strokeColor="#1a1a2e"
-                  strokeOpacity={0.7}
-                  strokeWeight={2}
-                  fillColor="#1a1a2e"
-                  fillOpacity={0.08}
-                />
-              ))}
-              {mapMarkers.slice(0, 200).map((m, i) => (
-                <AdvancedMarker key={i} position={{ lat: m.lat, lng: m.lng }}>
-                  <div
-                    style={{
-                      width: 6,
-                      height: 6,
-                      borderRadius: "50%",
-                      backgroundColor: m.color,
-                      border: "1px solid white",
-                      boxShadow: "0 1px 2px rgba(0,0,0,0.2)",
-                    }}
-                  />
-                </AdvancedMarker>
-              ))}
-            </GoogleMap>
-          </APIProvider>
-        ) : (
-          <div
-            className="flex h-full w-full items-center justify-center"
-            style={{ background: "linear-gradient(135deg, #222222 0%, #1e293b 50%, #222222 100%)" }}
-          >
-            <p className="text-[14px] text-white/40">Mappa territorio</p>
-          </div>
-        )}
-        {/* Overlay expand icon */}
-        <div className="pointer-events-none absolute bottom-4 right-4 flex h-8 w-8 items-center justify-center rounded-[8px] bg-white/80 text-ink-600 shadow-sm transition-colors group-hover:bg-white">
-          <ArrowUpRight className="h-4 w-4" />
+      <div className={`flex flex-wrap items-center gap-6 px-7 py-6 ${CARD}`}>
+        <div className="flex min-w-[260px] flex-1 flex-col gap-1.5">
+          <span className="text-[18px] font-bold text-[#111111]">Prendi appuntamenti</span>
+          <span className="text-[15px] leading-[1.5] text-[#6a6a6a]">{queueText(data.queue)}</span>
         </div>
-      </Link>
-
-      {/* Upcoming Meetings + Grain — two cards side by side */}
-      <div className="grid grid-cols-2 items-start gap-4">
-        {/* Upcoming Meetings */}
-        {googleConnected ? (
-          <MeetingsWidget events={upcomingEvents} />
-        ) : (
-          <div className="flex flex-col items-center justify-center overflow-hidden rounded-[18px] border border-border-1 bg-surface px-6 py-8 text-center">
-            <Calendar className="mb-3 h-10 w-10 text-ink-300" />
-            <h4 className="mb-1.5 text-[15px] font-bold text-ink-900">Collega Google Calendar</h4>
-            <p className="mb-4 text-[12.5px] leading-relaxed text-ink-500">
-              Visualizza i tuoi meeting e crea appuntamenti con Google Meet direttamente dal CRM.
-            </p>
-            <button
-              onClick={() => signIn("google", { callbackUrl: "/" })}
-              className="flex h-[34px] items-center gap-2 rounded-[999px] bg-brand px-4 text-[12.5px] font-semibold text-white hover:bg-brand/90"
-            >
-              Collega Google
-            </button>
-          </div>
-        )}
-
-        {/* Tasks Widget */}
-        {googleConnected ? (
-          <TasksWidget tasks={googleTasks} phoneMap={taskPhoneMap} />
-        ) : (
-          <div className="flex flex-col items-center justify-center overflow-hidden rounded-[18px] border border-border-1 bg-surface px-6 py-8 text-center">
-            <ListChecks className="mb-3 h-10 w-10 text-ink-300" />
-            <h4 className="mb-1.5 text-[15px] font-bold text-ink-900">Collega Google Calendar</h4>
-            <p className="mb-4 text-[12.5px] leading-relaxed text-ink-500">
-              Visualizza le tue attività e follow-up direttamente dal CRM.
-            </p>
-            <button
-              onClick={() => signIn("google", { callbackUrl: "/" })}
-              className="flex h-[34px] items-center gap-2 rounded-[999px] bg-brand px-4 text-[12.5px] font-semibold text-white hover:bg-brand/90"
-            >
-              Collega Google
-            </button>
-          </div>
-        )}
+        {/* Focus arriva con la sezione 10: fino ad allora il pulsante è spento */}
+        <button
+          type="button"
+          disabled
+          title="La modalità Focus arriva a breve"
+          className="flex h-[52px] cursor-not-allowed items-center gap-2 rounded-full bg-[#3b3fb0] px-6 text-[15px] font-semibold text-white opacity-50"
+        >
+          <Icon paths={FOCUS_ICON} size={20} />
+          Entra in Focus
+        </button>
       </div>
+
+      <div className="grid items-start gap-6 [grid-template-columns:repeat(auto-fit,minmax(min(400px,100%),1fr))]">
+        <section className={`p-6 ${CARD}`}>
+          <div className="mb-3.5 flex items-baseline justify-between gap-3">
+            <h2 className="m-0 text-[18px] font-bold text-[#111111]">Agenda di oggi</h2>
+            <Link
+              href="/calendario"
+              className={`rounded-[6px] text-[13px] font-semibold text-[#111111] underline underline-offset-[3px] ${FOCUS}`}
+            >
+              Calendario
+            </Link>
+          </div>
+          {!data.googleConnected && (
+            <p className="m-0 mb-2 text-[14px] text-[#6a6a6a]">
+              Collega Google Calendar dal Calendario per vedere qui i tuoi impegni.
+            </p>
+          )}
+          {data.googleConnected && !data.agenda.length && (
+            <p className="m-0 mb-2 text-[14px] text-[#6a6a6a]">Oggi non hai impegni in calendario.</p>
+          )}
+          <div className="flex flex-col gap-0.5">
+            {rows.map((r) =>
+              r.type === "now" ? (
+                <div key="now" aria-label={`Adesso, ${r.time}`} className="relative mx-0 my-0.5 h-2.5">
+                  <span aria-hidden="true" className="absolute inset-x-0 top-1 h-0.5 bg-[#e0301e]" />
+                  <span aria-hidden="true" className="absolute top-0 left-0 size-2.5 rounded-full bg-[#e0301e]" />
+                </div>
+              ) : (
+                <div
+                  key={r.event.id}
+                  className={`flex items-center gap-2.5 rounded-[14px] px-2 py-2.5 transition-opacity ${
+                    r.state === "past" ? "opacity-45" : r.state === "live" ? "bg-[#eef8f1]" : ""
+                  }`}
+                >
+                  <span className="w-[52px] shrink-0 text-[14px] font-semibold text-[#6a6a6a] tabular-nums">
+                    {r.event.start.slice(11, 16)}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className="my-0.5 mr-1.5 w-[3px] shrink-0 self-stretch rounded-full"
+                    style={{ background: AGENDA_COLORS[r.event.kind] }}
+                  />
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="truncate text-[15px] font-medium text-[#222222]">{r.event.title}</span>
+                    <span className="text-[13px] text-[#6a6a6a]">{r.sub}</span>
+                  </span>
+                  {r.tag && (
+                    <span
+                      className={`shrink-0 text-[12px] font-semibold ${r.state === "live" ? "text-[#1f7a45]" : "text-[#3b3fb0]"}`}
+                    >
+                      {r.tag}
+                    </span>
+                  )}
+                </div>
+              )
+            )}
+          </div>
+        </section>
+
+        <section className={`flex flex-col gap-5 p-6 ${CARD}`}>
+          <div className="flex items-baseline justify-between gap-3">
+            <h2 className="m-0 text-[18px] font-bold text-[#111111]">Da fare oggi</h2>
+            {all > 0 && (
+              <span className="text-[13px] font-semibold text-[#6a6a6a] tabular-nums">
+                {nDone} di {all}
+              </span>
+            )}
+          </div>
+          {!all && <p className="m-0 text-[14px] text-[#6a6a6a]">Niente da fare oggi oltre a prendere appuntamenti.</p>}
+          {groups.map((g) => (
+            <div key={g.title} className="flex flex-col gap-0.5">
+              <span className="mb-1 flex items-center gap-2 text-[12px] font-semibold tracking-[0.4px] text-[#6a6a6a] uppercase">
+                <span aria-hidden="true" className="size-2 rounded-full" style={{ background: g.color }} />
+                {g.title}
+              </span>
+              {g.items.map((t) => (
+                <TodoRow key={t.id} item={t} done={!!done[t.id]} onToggle={() => toggle(t.id)} />
+              ))}
+            </div>
+          ))}
+        </section>
+      </div>
+    </div>
+  )
+}
+
+/** Riga con il cerchio «fatto» (stesso stile di Attività): grigio #94a3b8 con pallino #1e293b, testo barrato. */
+export function TodoRow({ item, done, onToggle }: { item: Row; done: boolean; onToggle: () => void }) {
+  const faded = done ? "line-through opacity-50" : ""
+  return (
+    <div className="flex items-center gap-3 rounded-[14px] px-2 py-2.5 transition-colors duration-[120ms] hover:bg-[#f7f7f7]">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-pressed={done}
+        aria-label={`${done ? "Segna come da fare" : "Segna come fatto"}: ${item.name}`}
+        className={`flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white transition-[box-shadow,transform] duration-150 active:scale-90 ${
+          done ? "shadow-[inset_0_0_0_2px_#94a3b8]" : "shadow-[inset_0_0_0_2px_#d4d4d4]"
+        } ${FOCUS}`}
+      >
+        {done && <span aria-hidden="true" className="size-3 rounded-full bg-[#1e293b] duration-150 animate-in zoom-in-50" />}
+      </button>
+      <Link
+        href={`/autoscuola/${item.autoscuolaId}`}
+        className={`flex min-w-0 flex-1 flex-col gap-0.5 rounded-[6px] no-underline ${faded} ${FOCUS}`}
+      >
+        <span className="truncate text-[15px] font-medium text-[#222222]">{item.name}</span>
+        <span className="truncate text-[13px] text-[#6a6a6a]">{item.why}</span>
+      </Link>
+      {item.when && (
+        <span className={`shrink-0 text-[13px] font-semibold text-[#6a6a6a] tabular-nums ${faded}`}>{item.when}</span>
+      )}
     </div>
   )
 }

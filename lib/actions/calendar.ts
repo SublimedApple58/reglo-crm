@@ -150,6 +150,10 @@ export async function getCalendarEvents(timeMin: string, timeMax: string) {
       autoscuola: autoscuolaMap[event.id!] ?? null,
       /** Follow up creato in automatico 24 ore prima di una Demo o Post demo. */
       autoFollowUp: !!event.extendedProperties?.private?.crmFollowUpOf,
+      /** Tipo scelto alla creazione (EVENT_PRESETS), se creato dal CRM. */
+      kind: (event.extendedProperties?.private?.crmKind as EventPresetId | undefined) ?? null,
+      /** Autoscuola del follow up automatico. */
+      followUpAutoscuolaId: event.extendedProperties?.private?.crmAutoscuola ?? null,
     }))
   } catch {
     return []

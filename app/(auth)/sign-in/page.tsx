@@ -49,14 +49,14 @@ function SignInForm() {
       setError("Credenziali non valide")
       setLoading(false)
     } else {
-      router.push("/pipeline")
+      router.push("/")
       router.refresh()
     }
   }
 
   function handleGoogleSignIn() {
     setGoogleLoading(true)
-    signIn("google", { callbackUrl: "/pipeline" })
+    signIn("google", { callbackUrl: "/" })
   }
 
   // Tornando indietro da Google il browser può ripristinare la pagina com'era:

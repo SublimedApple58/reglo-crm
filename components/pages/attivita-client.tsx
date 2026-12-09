@@ -378,16 +378,13 @@ function TaskRow({
         aria-label={`Segna come completata: ${title}`}
         disabled={disabled}
         onClick={onToggle}
-        className={`mt-0.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-white transition-[background-color,box-shadow] duration-150 disabled:cursor-default ${FOCUS} ${isDone ? "bg-[#111111] enabled:hover:bg-[#2b2b2b]" : "bg-white shadow-[inset_0_0_0_2px_#d4d4d4] enabled:hover:shadow-[inset_0_0_0_2px_#111111] enabled:active:bg-[#ebebeb]"}`}
+        className={`mt-0.5 flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-white transition-[background-color,box-shadow] duration-150 disabled:cursor-default ${FOCUS} ${isDone ? "bg-white shadow-[inset_0_0_0_2px_#94a3b8] enabled:active:bg-[#ebebeb]" : "bg-white shadow-[inset_0_0_0_2px_#d4d4d4] enabled:hover:shadow-[inset_0_0_0_2px_#111111] enabled:active:bg-[#ebebeb]"}`}
       >
-        {isDone && (
-          <Icon size={14} strokeWidth={3}>
-            <path d="M5 12l5 5l10 -10" />
-          </Icon>
-        )}
+        {/* Fatto = cerchio grigio con pallino blu scuro, come in Home (specifiche sezione 9) */}
+        {isDone && <span aria-hidden="true" className="size-3 rounded-full bg-[#1e293b] duration-150 animate-in zoom-in-50" />}
       </button>
       <div className="min-w-0 flex-1">
-        <div className={`text-[15px] leading-[26px] font-medium break-words ${isDone ? "text-[#8a8a8a] line-through" : "text-[#111111]"}`}>
+        <div className={`text-[15px] leading-[26px] font-medium break-words ${isDone ? "text-[#111111] line-through opacity-50" : "text-[#111111]"}`}>
           {followUp?.autoscuolaId ? (
             <>
               Follow-up con{" "}

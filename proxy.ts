@@ -18,7 +18,7 @@ export async function proxy(request: Request) {
   }
 
   if (session?.user && isSignIn) {
-    return Response.redirect(new URL("/pipeline", request.url))
+    return Response.redirect(new URL("/", request.url))
   }
 }
 
