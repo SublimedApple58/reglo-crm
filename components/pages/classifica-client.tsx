@@ -30,9 +30,10 @@ export function ClassificaClient({ data, todayIndex }: { data: LeaderboardWeek; 
   const rows = weekBoard(data.rows, data.people.map((p) => p.id), data.monday, target)
   const before = weekBoard(data.rows, data.people.map((p) => p.id), addDays(data.monday, -7), target)
   const person = (id: string) => data.people.find((p) => p.id === id)!
-  const empty = !data.first
+  // Vuota finché in settimana nessuno ha punti né appuntamenti (le sole chiamate «Non risponde» valgono 0)
+  const empty = rows.every((r) => r.points === 0 && r.appts === 0)
   const scored = rows.filter((r) => r.points > 0)
-  const canPrev = !empty && !!data.first && data.monday > data.first
+  const canPrev = !!data.first && data.monday > data.first
   const canNext = !data.current
   const go = (monday: string | null) => router.push(monday ? `/classifica?settimana=${monday}` : "/classifica")
   const nav = (on: boolean) =>
