@@ -60,7 +60,10 @@ export const autoscuole = pgTable("autoscuole", {
   commissionRate: real("commission_rate"), // 0-1
   expectedCloseDate: timestamp("expected_close_date"),
   info: jsonb("info").$type<Record<string, string>>(),
+  /** Prossimo richiamo: ora italiana scritta come UTC (lib/rome-time.ts). */
   followUpAt: timestamp("follow_up_at"),
+  /** Con chi riparlare al richiamo: «titolare» (vuoto = titolare) o «receptionist». */
+  callbackContact: text("callback_contact"),
   interesseQuiz: boolean("interesse_quiz"),
   interesseRinnovo: boolean("interesse_rinnovo"),
   lostReason: text("lost_reason"),

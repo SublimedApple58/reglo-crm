@@ -1,3 +1,4 @@
+import { wallFromStored } from "@/lib/rome-time"
 import { Suspense } from "react"
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
@@ -32,6 +33,8 @@ export default async function PipelinePage() {
     trialDays: a.trialDays,
     recontactAt: a.recontactAt,
     lostReason: a.lostReason,
+    followUpWall: a.followUpAt ? wallFromStored(a.followUpAt) : null,
+    callbackContact: a.callbackContact,
     groupId: a.groupId,
     assignedTo: a.assignedTo,
   }))

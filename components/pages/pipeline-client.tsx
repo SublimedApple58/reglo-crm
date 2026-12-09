@@ -7,6 +7,9 @@ import { DragDropContext, Draggable, Droppable, type DropResult } from "@hello-p
 import { createAutoscuola, updateAutoscuolaStage } from "@/lib/actions/autoscuole"
 import { getStage, PROVINCE_NAMES, REGIONI_PROVINCE, STAGE_DESCRIPTIONS, STAGES } from "@/lib/constants"
 import { recontactLabel, STAGE_PROMPTS, trialDaysLeft, trialText } from "@/lib/stage-rules"
+import { callbackDueText, callbackLateMinutes, callbackRank, type CallbackContact } from "@/lib/callback"
+import { CallbackDialog } from "@/components/callback-picker"
+import { setCallback } from "@/lib/actions/autoscuole"
 import { wallFromInstant } from "@/lib/rome-time"
 import { formatProvince } from "@/lib/utils"
 import { StageMoveDialog, type StageMoveValue } from "@/components/stage-move-dialog"
@@ -46,6 +49,9 @@ export type PipelineItem = {
   recontactAt: Date | null
   /** Motivo di Non chiuso o Non valido. */
   lostReason: string | null
+  /** Prossimo richiamo, ora italiana "YYYY-MM-DDTHH:mm". */
+  followUpWall: string | null
+  callbackContact: string | null
   groupId: string | null
   assignedTo: string | null
 }
@@ -170,6 +176,7 @@ export function PipelineClient({
     const queryDigits = /^[\d\s+()./-]+$/.test(query) ? digits(query) : ""
     const regionProvinces = filters.region ? (REGIONI_PROVINCE[filters.region] ?? []) : null
     const byStage = new Map<string, PipelineItem[]>(STAGES.map((s) => [s.id, []]))
+    const now = wallFromInstant(new Date())
     for (const a of autoscuole) {
       if (filters.hidden.includes(a.stageId)) continue
       if (regionProvinces && !regionProvinces.includes(a.province)) continue
@@ -185,7 +192,11 @@ export function PipelineClient({
     }
     return STAGES.filter((s) => !filters.hidden.includes(s.id)).map((stage) => ({
       stage,
-      items: byStage.get(stage.id) ?? [],
+      // Da richiamare: prima i richiami in ritardo, poi i titolari, poi le receptionist
+      items:
+        stage.id === "da_richiamare"
+          ? [...(byStage.get(stage.id) ?? [])].sort((a, b) => callbackRank(a, now) - callbackRank(b, now))
+          : (byStage.get(stage.id) ?? []),
     }))
   }, [autoscuole, index, search, filters])
 
@@ -220,8 +231,8 @@ export function PipelineClient({
     if (!target) return
     setError("")
 
-    // Motivo, durata della prova o mese di ricontatto: la card si sposta solo dopo la conferma
-    if (STAGE_PROMPTS[destination.droppableId]) {
+    // Motivo, durata della prova, mese o prossimo richiamo: la card si sposta solo dopo la conferma
+    if (STAGE_PROMPTS[destination.droppableId] || destination.droppableId === "da_richiamare") {
       setPendingMove({ id: target.id, name: target.name, stageId: destination.droppableId })
       return
     }
@@ -244,6 +255,23 @@ export function PipelineClient({
         applyStage(id, stageId, value)
       } catch {
         setError(`${name}: lo stato non è stato salvato. Riprova.`)
+      }
+      setPendingMove(null)
+    })
+  }
+
+  function handleConfirmCallback(wall: string, contact: CallbackContact) {
+    if (!pendingMove) return
+    const { id, name } = pendingMove
+    startLostTransition(async () => {
+      try {
+        await setCallback(id, wall, contact)
+        applyStage(id, "da_richiamare")
+        setAutoscuole((prev) =>
+          prev.map((a) => (a.id === id ? { ...a, followUpWall: wall, callbackContact: contact } : a))
+        )
+      } catch {
+        setError(`${name}: il richiamo non è stato salvato. Riprova.`)
       }
       setPendingMove(null)
     })
@@ -347,6 +375,16 @@ export function PipelineClient({
 
       {newStage && <NewOpportunity stageId={newStage} onClose={() => setNewStage(null)} />}
       {showLegend && <Legend onClose={() => setShowLegend(false)} />}
+      {pendingMove?.stageId === "da_richiamare" && (
+        <CallbackDialog
+          initialContact={
+            autoscuole.find((a) => a.id === pendingMove.id)?.callbackContact === "receptionist" ? "receptionist" : "titolare"
+          }
+          isPending={isLostPending}
+          onConfirm={handleConfirmCallback}
+          onClose={() => setPendingMove(null)}
+        />
+      )}
       {pendingMove && STAGE_PROMPTS[pendingMove.stageId] && (
         <StageMoveDialog
           prompt={STAGE_PROMPTS[pendingMove.stageId]!}
@@ -600,6 +638,16 @@ function TrialBadge({ start, days }: { start: Date; days: number | null }) {
   )
 }
 
+function CallbackBadge({ wall }: { wall: string }) {
+  const now = wallFromInstant(new Date())
+  const late = callbackLateMinutes(wall, now) > 0
+  return (
+    <span className={`${BADGE} tabular-nums ${late ? "bg-[#e0301e] text-white" : "bg-[#f0f0f0] text-[#4a4a4a]"}`}>
+      {callbackDueText(wall, now)}
+    </span>
+  )
+}
+
 const Card = memo(function Card({
   item,
   person,
@@ -632,6 +680,14 @@ const Card = memo(function Card({
       <div className="text-[13px] leading-[1.35] break-words text-[#6a6a6a]">
         {item.owner || `${item.town}, ${formatProvince(item.province)}`}
       </div>
+      {item.stageId === "da_richiamare" && (
+        <span
+          className={`${BADGE} ${item.callbackContact === "receptionist" ? "bg-[#f0f0f0] text-[#4a4a4a]" : "bg-[#111111] text-white"}`}
+        >
+          {item.callbackContact === "receptionist" ? "Receptionist" : "Titolare"}
+        </span>
+      )}
+      {item.stageId === "da_richiamare" && item.followUpWall && <CallbackBadge wall={item.followUpWall} />}
       {item.stageId === "da_risentire" && item.recontactAt && (
         <span className={`${BADGE} bg-[#f1edff] text-[#5b3fc4]`}>Da risentire a {recontactLabel(item.recontactAt, TODAY())}</span>
       )}

@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react"
 import Link from "next/link"
-import { createActivity, setFollowUp, updateActivity, updateAutoscuola, updateAutoscuolaStage } from "@/lib/actions/autoscuole"
+import { createActivity, setCallback, updateActivity, updateAutoscuola, updateAutoscuolaStage } from "@/lib/actions/autoscuole"
+import { CallbackCalendar, CallbackDialog, ContactSwitch } from "@/components/callback-picker"
+import { type CallbackContact, isCallbackContact } from "@/lib/callback"
 import { createGoogleTask } from "@/lib/actions/calendar"
 import { getStage, STAGES, stageChangeText, stageIdFromLabel } from "@/lib/constants"
 import { STAGE_PROMPTS } from "@/lib/stage-rules"
@@ -115,6 +117,11 @@ export function AutoscuolaClient({
   const [moveTo, setMoveTo] = useState<string | null>(null)
 
   function changeStage(next: string, value?: StageMoveValue) {
+    // Da richiamare: prima il prossimo richiamo, lo stato cambia solo dopo Conferma
+    if (next === "da_richiamare" && next !== stageId) {
+      setMoveTo(next)
+      return
+    }
     // Motivo, durata della prova o mese: prima la finestra, lo stato cambia solo dopo Conferma
     if (STAGE_PROMPTS[next] && !value) {
       setMoveTo(next)
@@ -302,7 +309,7 @@ export function AutoscuolaClient({
           </div>
         </section>
         {SEPARATOR}
-        <FollowUp id={autoscuola.id} followUpAt={autoscuola.followUpAt} />
+        <Callback key={`${autoscuola.followUpAt}`} autoscuola={autoscuola} />
         {SEPARATOR}
         <section className="px-6 pt-4 pb-2">
           <h2 className={`mt-2 mb-1 ${SECTION_TITLE}`}>Interessi</h2>
@@ -360,6 +367,25 @@ export function AutoscuolaClient({
       {dialog === "delete" && <DeleteDialog id={autoscuola.id} name={autoscuola.name} onClose={close} />}
       {dialog === "trial" && <TrialDialog id={autoscuola.id} start={autoscuola.trialStartAt} onClose={close} />}
       {dialog === "reason" && <LostReasonView reason={autoscuola.lostReason ?? ""} onClose={close} />}
+      {moveTo === "da_richiamare" && (
+        <CallbackDialog
+          initialContact={isCallbackContact(autoscuola.callbackContact) ? autoscuola.callbackContact : "titolare"}
+          isPending={isStagePending}
+          onClose={() => setMoveTo(null)}
+          onConfirm={(wall, contact) =>
+            startStage(async () => {
+              try {
+                await setCallback(autoscuola.id, wall, contact)
+                setStageId("da_richiamare")
+                setMoveTo(null)
+              } catch {
+                setStageError("Il richiamo non è stato salvato. Riprova.")
+                setMoveTo(null)
+              }
+            })
+          }
+        />
+      )}
       {moveTo && STAGE_PROMPTS[moveTo] && (
         <StageMoveDialog
           prompt={STAGE_PROMPTS[moveTo]!}
@@ -950,80 +976,89 @@ function followUpDistance(wall: string) {
   return { late: false, text: days === 0 ? "" : `Tra ${count(days)}` }
 }
 
-function FollowUp({ id, followUpAt }: { id: string; followUpAt: Date | null }) {
-  const wall = followUpAt ? wallFromStored(followUpAt) : null
-  const [picking, setPicking] = useState<string | null>(null)
+/** «Prossimo richiamo» (Dettaglio.dc.html, recS): sotto «Assegnata a», calendario largo quanto la colonna. */
+function Callback({ autoscuola }: { autoscuola: Autoscuola }) {
+  const wall = autoscuola.followUpAt ? wallFromStored(autoscuola.followUpAt) : null
+  const [contact, setContact] = useState<CallbackContact>(
+    isCallbackContact(autoscuola.callbackContact) ? autoscuola.callbackContact : "titolare"
+  )
+  const [picking, setPicking] = useState(false)
   const [failed, setFailed] = useState(false)
   const [isPending, startTransition] = useTransition()
   const distance = wall ? followUpDistance(wall) : null
 
-  function save(value: string | null) {
-    setPicking(null)
+  function save(value: string | null, who: CallbackContact = contact) {
     setFailed(false)
     startTransition(async () => {
       try {
-        await setFollowUp(id, value)
+        await setCallback(autoscuola.id, value, who)
+        setPicking(false)
       } catch {
         setFailed(true)
       }
     })
   }
 
-  const toggle = () => setPicking(picking ? null : (wall ?? nextQuarter()))
+  function changeContact(next: CallbackContact) {
+    setContact(next)
+    // Con un richiamo già fissato il cambio si salva subito; senza, vale per il prossimo
+    if (wall && next !== contact) save(wall, next)
+  }
 
   return (
     <section className="p-6">
-      <h2 className={`mb-3 ${SECTION_TITLE}`}>Prossimo follow up</h2>
-      <div className="relative">
-        {wall ? (
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={toggle}
-              disabled={isPending}
-              aria-haspopup="dialog"
-              aria-expanded={picking !== null}
-              className={`h-11 flex-1 !justify-start px-[18px] text-[14px] ${OUTLINE_BUTTON}`}
-            >
-              <Icon paths={PATHS.calendar} size={18} className="text-[#6a6a6a]" />
-              <Pending show={isPending}>{wallLabel(wall)}</Pending>
-            </button>
-            <button
-              type="button"
-              onClick={() => save(null)}
-              disabled={isPending}
-              aria-label="Togli follow up"
-              title="Togli follow up"
-              className={`h-11 w-11 ${ROUND_OUTLINE}`}
-            >
-              <Icon paths={PATHS.x} size={16} stroke={2} />
-            </button>
-          </div>
-        ) : (
+      <h2 className={`mb-3 ${SECTION_TITLE}`}>Prossimo richiamo</h2>
+      <div className="mb-2.5">
+        <ContactSwitch value={contact} onChange={changeContact} size="sm" />
+      </div>
+      {wall ? (
+        <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={toggle}
+            onClick={() => setPicking((v) => !v)}
             disabled={isPending}
-            aria-haspopup="dialog"
-            aria-expanded={picking !== null}
-            className={`h-11 w-full px-[18px] text-[14px] ${OUTLINE_BUTTON}`}
+            aria-expanded={picking}
+            className={`h-11 flex-1 !justify-start px-[18px] text-[14px] ${OUTLINE_BUTTON}`}
           >
-            <Icon paths={PATHS.plus} size={18} />
-            <Pending show={isPending}>Programma un follow up</Pending>
+            <Icon paths={PATHS.calendar} size={18} className="text-[#6a6a6a]" />
+            <Pending show={isPending && !picking}>{wallLabel(wall)}</Pending>
           </button>
-        )}
-        {picking && (
-          <DateTimePopover value={picking} side="right" onClose={() => setPicking(null)} onConfirm={save} />
-        )}
-      </div>
-      {distance?.text && (
+          <button
+            type="button"
+            onClick={() => save(null)}
+            disabled={isPending}
+            aria-label="Togli richiamo"
+            title="Togli richiamo"
+            className={`h-11 w-11 ${ROUND_OUTLINE}`}
+          >
+            <Icon paths={PATHS.x} size={16} stroke={2} />
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setPicking((v) => !v)}
+          disabled={isPending}
+          aria-expanded={picking}
+          className={`h-11 w-full px-[18px] text-[14px] ${OUTLINE_BUTTON}`}
+        >
+          <Icon paths={PATHS.plus} size={18} />
+          Programma un richiamo
+        </button>
+      )}
+      {picking && (
+        <div className="mt-3 duration-200 animate-in fade-in slide-in-from-top-1">
+          <CallbackCalendar initial={wall} isPending={isPending} onConfirm={(value) => save(value)} />
+        </div>
+      )}
+      {distance?.text && !picking && (
         <p className={`mt-2 text-[13px] ${distance.late ? "font-medium text-[#c13515]" : "text-[#6a6a6a]"}`}>
           {distance.text}
         </p>
       )}
       {failed && (
         <p role="alert" className="mt-2 text-[14px] font-medium text-[#c13515]">
-          Il follow up non è stato salvato. Riprova.
+          Il richiamo non è stato salvato. Riprova.
         </p>
       )}
     </section>

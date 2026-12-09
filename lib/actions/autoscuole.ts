@@ -5,7 +5,8 @@ import { autoscuole, pipelineStages, activities, users, commissionLines, documen
 import { eq, and, ilike, or, desc, asc, sql, inArray } from "drizzle-orm"
 import { getStage, MONTHS_IT, PROVINCE_NAMES, REGIONI_PROVINCE, STAGES, stageChangeText, TRIAL_DAYS } from "@/lib/constants"
 import { clampTrialDays, isValidReason, recontactDay, STAGE_PROMPTS } from "@/lib/stage-rules"
-import { addMinutes, storedFromWall, toWall, wallFromInstant } from "@/lib/rome-time"
+import { storedFromWall, toWall, wallFromInstant, wallLabel } from "@/lib/rome-time"
+import { CALLBACK_CONTACTS, type CallbackContact, isCallbackContact } from "@/lib/callback"
 import { auth } from "@/lib/auth"
 import { revalidatePath } from "next/cache"
 
@@ -477,93 +478,45 @@ export async function getAutoscuoleBySales(userId: string) {
     .orderBy(asc(autoscuole.name))
 }
 
-export async function setFollowUp(autoscuolaId: string, followUpAt: string | null) {
+/**
+ * Prossimo richiamo (specifiche, sezione 5): data e ora italiane + con chi parlare.
+ * Fissarlo porta l'autoscuola in «Da richiamare»; toglierlo lascia lo stato com'è.
+ * Non crea eventi su Google Calendar: i richiami stanno in Pipeline e in Focus.
+ */
+export async function setCallback(autoscuolaId: string, when: string | null, contact?: CallbackContact) {
   const session = await auth()
   if (!session?.user) throw new Error("Non autorizzato")
 
-  // Il Calendario manda un istante ISO, la scheda l'ora italiana: da qui in poi solo ora italiana
-  const wall = followUpAt ? toWall(followUpAt) : null
+  const wall = when ? toWall(when) : null
+  if (wall && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(wall)) throw new Error("Orario non valido")
+  if (contact !== undefined && !isCallbackContact(contact)) throw new Error("Interlocutore non valido")
 
-  await db
-    .update(autoscuole)
-    .set({ followUpAt: wall ? storedFromWall(wall) : null })
+  const [current] = await db
+    .select({ stageId: autoscuole.stageId })
+    .from(autoscuole)
     .where(eq(autoscuole.id, autoscuolaId))
+  if (!current) throw new Error("Autoscuola non trovata")
 
-  if (wall) {
-    // Create a Google Calendar event (15 min, no Meet) for follow-up
-    const { createCalendarEvent } = await import("@/lib/actions/calendar")
-    const [autoscuola] = await db
-      .select({ name: autoscuole.name, stageId: autoscuole.stageId })
-      .from(autoscuole)
-      .where(eq(autoscuole.id, autoscuolaId))
-      .limit(1)
-
-    if (autoscuola) {
-      let eventId: string | null = null
-      try {
-        const result = await createCalendarEvent({
-          title: `Follow-up con ${autoscuola.name}`,
-          description: `Link CRM: ${process.env.NEXTAUTH_URL ?? ""}/autoscuola/${autoscuolaId}`,
-          // Senza fuso: Google le legge con timeZone "Europe/Rome" (vedi createCalendarEvent)
-          startDateTime: `${wall}:00`,
-          endDateTime: `${addMinutes(wall, 15)}:00`,
-          guests: [],
-          addMeetLink: false,
-          autoscuolaId,
-        })
-        eventId = result.eventId
-      } catch {
-        // Google not connected — still log activity locally
-      }
-
-      // createCalendarEvent already inserts an activity when autoscuolaId is provided,
-      // so we only insert manually if the calendar call failed
-      if (!eventId) {
-        await db.insert(activities).values({
-          autoscuolaId,
-          userId: session.user.id,
-          type: "meeting",
-          title: `Follow-up con ${autoscuola.name}`,
-          scheduledAt: storedFromWall(wall),
-        })
-      }
-
-      // Un richiamo fissato porta l'autoscuola in «Da richiamare» (lo stato «Follow up» non esiste più)
-      if (autoscuola.stageId !== "da_richiamare") {
-        await db.update(autoscuole).set({ stageId: "da_richiamare" }).where(eq(autoscuole.id, autoscuolaId))
-        await db.insert(activities).values({
-          autoscuolaId,
-          userId: session.user.id,
-          type: "stage_change",
-          title: "Stato cambiato",
-          body: stageChangeText(autoscuola.stageId, "da_richiamare"),
-        })
-      }
-    }
-  } else {
-    // Removing follow-up: cancel activity + delete Google Calendar event
-    const { deleteCalendarEvent } = await import("@/lib/actions/calendar")
-    const followUpActivities = await db
-      .select({ id: activities.id, calendarEventId: activities.calendarEventId })
-      .from(activities)
-      .where(
-        and(
-          eq(activities.autoscuolaId, autoscuolaId),
-          eq(activities.type, "meeting"),
-          eq(activities.status, "scheduled"),
-          sql`${activities.title} LIKE 'Follow-up%'`
-        )
-      )
-      .orderBy(desc(activities.createdAt))
-      .limit(1)
-
-    for (const act of followUpActivities) {
-      await db.update(activities).set({ status: "cancelled" }).where(eq(activities.id, act.id))
-      if (act.calendarEventId) {
-        try { await deleteCalendarEvent(act.calendarEventId) } catch {}
-      }
-    }
+  const moves = !!wall && current.stageId !== "da_richiamare"
+  const update: Partial<typeof autoscuole.$inferInsert> = { followUpAt: wall ? storedFromWall(wall) : null }
+  if (contact) update.callbackContact = contact
+  if (moves) {
+    update.stageId = "da_richiamare"
+    // Come in updateAutoscuolaStage: lasciando questi stati i loro dati si azzerano
+    if (current.stageId === "non_chiuso" || current.stageId === "non_valido") update.lostReason = null
+    if (current.stageId === "da_risentire") update.recontactAt = null
   }
+  await db.update(autoscuole).set(update).where(eq(autoscuole.id, autoscuolaId))
+
+  const who = CALLBACK_CONTACTS.find((c) => c.id === (contact ?? "titolare"))!.label
+  const text = wall ? `Richiamo programmato: ${wallLabel(wall)} · ${who}` : "Richiamo tolto"
+  await db.insert(activities).values({
+    autoscuolaId,
+    userId: session.user.id,
+    type: moves ? "stage_change" : "note",
+    title: moves ? "Stato cambiato" : text,
+    body: moves ? `${stageChangeText(current.stageId, "da_richiamare")}\n${text}` : null,
+  })
 
   revalidatePath(`/autoscuola/${autoscuolaId}`)
   revalidatePath("/pipeline")
