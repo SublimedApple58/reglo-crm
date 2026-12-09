@@ -58,6 +58,8 @@ export type PipelineItem = {
   followUpWall: string | null
   callbackContact: string | null
   groupId: string | null
+  /** Sedi unite: quante sono (la card è della principale) */
+  sedi?: number
   assignedTo: string | null
   lat: number | null
   lng: number | null
@@ -903,10 +905,10 @@ const Card = memo(function Card({
     >
       <div className="text-[15px] leading-[1.3] font-semibold break-words text-[#111111]">
         {item.name}
-        {item.groupId && (
-          <span title="Gruppo con più sedi" className="ml-1.5 inline-block align-[-2px] text-[#6a6a6a]">
+        {item.groupId && (item.sedi ?? 1) > 1 && (
+          <span className="ml-1.5 inline-flex items-center gap-1 align-[-2px] text-[13px] font-medium whitespace-nowrap text-[#6a6a6a]">
             <Icon paths={PATHS.building} size={15} />
-            <span className="sr-only">Gruppo con più sedi</span>
+            {item.sedi} sedi
           </span>
         )}
       </div>

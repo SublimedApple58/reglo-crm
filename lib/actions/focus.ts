@@ -1,5 +1,6 @@
 "use server"
 
+import { visibleSede } from "@/lib/groups"
 import { revalidatePath } from "next/cache"
 import { and, asc, desc, eq, gte, inArray, isNull, lte, notInArray, or, sql } from "drizzle-orm"
 import { auth } from "@/lib/auth"
@@ -172,6 +173,7 @@ export async function getFocusData(): Promise<FocusData> {
     .where(
       and(
         eq(autoscuole.assignedTo, user.id),
+        visibleSede,
         or(
           inArray(autoscuole.stageId, ["no_show", "non_risponde"]),
           and(eq(autoscuole.stageId, "da_richiamare"), or(isNull(autoscuole.followUpAt), lte(autoscuole.followUpAt, endOfToday)))
@@ -188,6 +190,7 @@ export async function getFocusData(): Promise<FocusData> {
     .where(
       and(
         eq(autoscuole.assignedTo, user.id),
+        visibleSede,
         eq(autoscuole.stageId, "da_chiamare"),
         called.length ? notInArray(autoscuole.id, called) : undefined
       )
@@ -251,6 +254,7 @@ export async function getMoreFocusItems(exclude: string[]): Promise<FocusItem[]>
     .where(
       and(
         eq(autoscuole.assignedTo, user.id),
+        visibleSede,
         inArray(autoscuole.stageId, ["da_chiamare", "non_risponde"]),
         skip.length ? notInArray(autoscuole.id, skip) : undefined
       )

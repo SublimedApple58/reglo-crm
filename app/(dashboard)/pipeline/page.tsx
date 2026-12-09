@@ -29,7 +29,12 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     searchParams,
   ])
 
-  const autoscuole = results.map(({ autoscuola: a }) => ({
+  // Sedi unite: una card sola, quella della sede principale, con il numero di sedi
+  const sedi = new Map<string, number>()
+  for (const { autoscuola: a } of results) if (a.groupId) sedi.set(a.groupId, (sedi.get(a.groupId) ?? 0) + 1)
+  const autoscuole = results
+    .filter(({ autoscuola: a }) => !a.groupId || a.isGroupPrimary)
+    .map(({ autoscuola: a }) => ({
     id: a.id,
     name: a.name,
     owner: a.owner,
@@ -46,6 +51,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     followUpWall: a.followUpAt ? wallFromStored(a.followUpAt) : null,
     callbackContact: a.callbackContact,
     groupId: a.groupId,
+    sedi: a.groupId ? (sedi.get(a.groupId) ?? 1) : 1,
     assignedTo: a.assignedTo,
     lat: a.lat,
     lng: a.lng,

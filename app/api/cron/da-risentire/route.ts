@@ -5,6 +5,7 @@ import { db } from "@/lib/db"
 import { activities, autoscuole, users } from "@/lib/db/schema"
 import { stageChangeText } from "@/lib/constants"
 import { wallFromInstant } from "@/lib/rome-time"
+import { groupIdsOf, visibleSede } from "@/lib/groups"
 
 export const dynamic = "force-dynamic"
 
@@ -22,7 +23,7 @@ export async function GET(request: Request) {
   const due = await db
     .select({ id: autoscuole.id, assignedTo: autoscuole.assignedTo })
     .from(autoscuole)
-    .where(and(eq(autoscuole.stageId, "da_risentire"), isNotNull(autoscuole.recontactAt), lte(autoscuole.recontactAt, today)))
+    .where(and(eq(autoscuole.stageId, "da_risentire"), isNotNull(autoscuole.recontactAt), lte(autoscuole.recontactAt, today), visibleSede))
 
   if (due.length === 0) return NextResponse.json({ moved: 0 })
 
@@ -37,7 +38,8 @@ export async function GET(request: Request) {
     await db
       .update(autoscuole)
       .set({ stageId: "da_richiamare", recontactAt: null })
-      .where(and(eq(autoscuole.id, a.id), eq(autoscuole.stageId, "da_risentire")))
+      // Sedi unite: si sposta tutto il gruppo, la voce di storico va sulla principale
+      .where(and(inArray(autoscuole.id, await groupIdsOf(a.id)), eq(autoscuole.stageId, "da_risentire")))
     const actor = a.assignedTo ?? fallbackAdmin?.id
     if (actor) {
       await db.insert(activities).values({

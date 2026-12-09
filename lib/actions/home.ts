@@ -1,5 +1,6 @@
 "use server"
 
+import { visibleSede } from "@/lib/groups"
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
 import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
@@ -57,6 +58,7 @@ export async function getHomeData(googleConnected: boolean): Promise<HomeData> {
       .where(
         and(
           eq(autoscuole.assignedTo, me),
+          visibleSede,
           inArray(autoscuole.stageId, ["post_demo", "in_prova", "no_show", "da_richiamare", "non_risponde"])
         )
       ),
@@ -149,7 +151,7 @@ export async function getHomeData(googleConnected: boolean): Promise<HomeData> {
   const [{ daChiamare }] = await db
     .select({ daChiamare: sql<number>`count(*)::int` })
     .from(autoscuole)
-    .where(and(eq(autoscuole.assignedTo, me), eq(autoscuole.stageId, "da_chiamare")))
+    .where(and(eq(autoscuole.assignedTo, me), eq(autoscuole.stageId, "da_chiamare"), visibleSede))
   const endOfToday = storedFromWall(`${today}T23:59`)
   const recall = mine.filter((a) => a.stageId === "da_richiamare")
   const timedRecall = recall.filter((a) => a.followUpAt && a.followUpAt <= endOfToday).length

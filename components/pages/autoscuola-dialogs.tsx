@@ -209,8 +209,8 @@ export function MergeDialog({
               Unisci sedi
             </h2>
             <p className="mt-1.5 text-[14px] leading-[1.5] text-[#6a6a6a]">
-              Collega le schede dello stesso titolare in un gruppo con più sedi. Ogni sede mantiene il suo stato, i
-              follow up, le attività e le provvigioni. In pipeline restano separate, con il segno del gruppo.
+              Le sedi dello stesso titolare diventano un cliente solo: in pipeline resta una card, quella della
+              principale, e stato, venditore, richiamo e prova valgono per tutte. Lo storico le mostra insieme.
             </p>
           </div>
           <CloseButton onClick={onClose} disabled={isPending} />

@@ -9,6 +9,7 @@ import { storedFromWall, toWall, wallFromInstant, wallLabel } from "@/lib/rome-t
 import { CALLBACK_CONTACTS, type CallbackContact, isCallbackContact } from "@/lib/callback"
 import { auth } from "@/lib/auth"
 import { revalidatePath } from "next/cache"
+import { groupIdsOf, visibleSede } from "@/lib/groups"
 
 export async function getAutoscuole(filters?: {
   stageId?: string
@@ -118,7 +119,9 @@ export async function updateAutoscuolaStage(
     update.recontactAt = null
   }
 
-  await db.update(autoscuole).set(update).where(eq(autoscuole.id, id))
+  // Sedi unite: lo stato (e i suoi dati) cambia per tutto il gruppo; la voce di storico resta su questa sede
+  const ids = await groupIdsOf(id)
+  await db.update(autoscuole).set(update).where(inArray(autoscuole.id, ids))
 
   await db.insert(activities).values({
     autoscuolaId: id,
@@ -129,7 +132,7 @@ export async function updateAutoscuolaStage(
   })
 
   revalidatePath("/pipeline")
-  revalidatePath(`/autoscuola/${id}`)
+  for (const s of ids) revalidatePath(`/autoscuola/${s}`)
 }
 
 export async function updateAutoscuola(
@@ -155,7 +158,13 @@ export async function updateAutoscuola(
   // Solo gli admin decidono a chi è assegnata un'autoscuola
   if ("assignedTo" in data) await requireAdmin()
 
-  await db.update(autoscuole).set(data).where(eq(autoscuole.id, id))
+  // Venditore e inizio prova valgono per tutte le sedi unite, il resto solo per questa
+  const { assignedTo, trialStartAt, ...own } = data
+  const shared: Partial<typeof autoscuole.$inferInsert> = {}
+  if ("assignedTo" in data) shared.assignedTo = assignedTo
+  if ("trialStartAt" in data) shared.trialStartAt = trialStartAt
+  if (Object.keys(own).length) await db.update(autoscuole).set(own).where(eq(autoscuole.id, id))
+  if (Object.keys(shared).length) await db.update(autoscuole).set(shared).where(inArray(autoscuole.id, await groupIdsOf(id)))
 
   revalidatePath(`/autoscuola/${id}`)
   revalidatePath("/pipeline")
@@ -223,7 +232,7 @@ export async function getActivities(autoscuolaId: string) {
     })
     .from(activities)
     .innerJoin(users, eq(activities.userId, users.id))
-    .where(eq(activities.autoscuolaId, autoscuolaId))
+    .where(inArray(activities.autoscuolaId, await groupIdsOf(autoscuolaId)))
     .orderBy(desc(activities.createdAt))
 }
 
@@ -288,7 +297,7 @@ export async function getPipelineCounts() {
       count: sql<number>`count(*)::int`,
     })
     .from(autoscuole)
-    .where(isAdmin ? undefined : eq(autoscuole.assignedTo, session.user.id!))
+    .where(and(visibleSede, isAdmin ? undefined : eq(autoscuole.assignedTo, session.user.id!)))
     .groupBy(autoscuole.stageId)
 
   return result
@@ -298,7 +307,7 @@ export async function bulkReassign(autoscuolaIds: string[], newSalesId: string |
   await requireAdmin()
 
   for (const id of autoscuolaIds) {
-    await db.update(autoscuole).set({ assignedTo: newSalesId }).where(eq(autoscuole.id, id))
+    await db.update(autoscuole).set({ assignedTo: newSalesId }).where(inArray(autoscuole.id, await groupIdsOf(id)))
   }
 
   revalidatePath("/admin/assegnazioni")
@@ -419,6 +428,13 @@ export async function setRegionOwner(region: string, userId: string | null): Pro
     )
     SELECT count(*)::int AS changed FROM updated
   `)
+  // Sedi unite: il venditore del gruppo è quello della sede principale
+  await db.execute(sql`
+    UPDATE autoscuole s SET assigned_to = p.assigned_to
+    FROM autoscuole p
+    WHERE p.is_group_primary AND s.group_id = p.group_id AND s.id <> p.id
+      AND s.assigned_to IS DISTINCT FROM p.assigned_to
+  `)
 
   revalidatePath("/admin/assegnazioni")
   revalidatePath("/pipeline", "layout")
@@ -447,7 +463,7 @@ export async function assignAutoscuola(id: string, userId: string) {
   if (!current) throw new Error("Autoscuola non trovata")
   if (current.assignedTo === userId) return
 
-  await db.update(autoscuole).set({ assignedTo: userId }).where(eq(autoscuole.id, id))
+  await db.update(autoscuole).set({ assignedTo: userId }).where(inArray(autoscuole.id, await groupIdsOf(id)))
   await db.insert(activities).values({
     autoscuolaId: id,
     userId: session.user.id!,
@@ -513,7 +529,7 @@ export async function returnToTerritory(id: string) {
   const to = territory?.owner ?? null
   if (row.assignedTo === (to?.id ?? null)) return
 
-  await db.update(autoscuole).set({ assignedTo: to?.id ?? null }).where(eq(autoscuole.id, id))
+  await db.update(autoscuole).set({ assignedTo: to?.id ?? null }).where(inArray(autoscuole.id, await groupIdsOf(id)))
   await db.insert(activities).values({
     autoscuolaId: id,
     userId: session.user.id!,
@@ -612,7 +628,7 @@ export async function setCallback(autoscuolaId: string, when: string | null, con
     if (current.stageId === "non_chiuso" || current.stageId === "non_valido") update.lostReason = null
     if (current.stageId === "da_risentire") update.recontactAt = null
   }
-  await db.update(autoscuole).set(update).where(eq(autoscuole.id, autoscuolaId))
+  await db.update(autoscuole).set(update).where(inArray(autoscuole.id, await groupIdsOf(autoscuolaId)))
 
   const who = CALLBACK_CONTACTS.find((c) => c.id === (contact ?? "titolare"))!.label
   const text = wall ? `Richiamo programmato: ${wallLabel(wall)} · ${who}` : "Richiamo tolto"
@@ -638,6 +654,21 @@ async function requireAdmin() {
   const u = session.user as Record<string, unknown>
   if (u.role !== "admin" && u.role !== "both") throw new Error("Operazione riservata agli admin")
   return session
+}
+
+/**
+ * Sedi unite = un cliente solo: tutte prendono stato, venditore, richiamo, prova, mese e motivo
+ * della principale. Usata quando si uniscono le sedi o cambia la principale.
+ */
+async function alignGroup(groupId: string) {
+  await db.execute(sql`
+    UPDATE autoscuole s SET
+      stage_id = p.stage_id, assigned_to = p.assigned_to, follow_up_at = p.follow_up_at,
+      callback_contact = p.callback_contact, trial_start_at = p.trial_start_at, trial_days = p.trial_days,
+      recontact_at = p.recontact_at, lost_reason = p.lost_reason
+    FROM autoscuole p
+    WHERE p.group_id = ${groupId} AND p.is_group_primary AND s.group_id = p.group_id AND s.id <> p.id
+  `)
 }
 
 // Garantisce l'invariante del gruppo: 0 membri ok, 1 membro → dissolto, N membri → esattamente un primary
@@ -688,6 +719,7 @@ export async function mergeAutoscuole(ids: string[], primaryId: string) {
   const groupId = `grp_${Date.now()}`
   await db.update(autoscuole).set({ groupId, isGroupPrimary: false }).where(inArray(autoscuole.id, allIds))
   await db.update(autoscuole).set({ isGroupPrimary: true }).where(eq(autoscuole.id, primaryId))
+  await alignGroup(groupId)
 
   const names = rows.map((r) => r.name.replace("Autoscuola ", "")).join(", ")
   for (const id of allIds) {
@@ -761,6 +793,7 @@ export async function saveGroup(autoscuolaId: string, memberIds: string[], prima
       .update(autoscuole)
       .set({ isGroupPrimary: sql`${autoscuole.id} = ${primaryId}` })
       .where(inArray(autoscuole.id, final))
+    await alignGroup(current.groupId)
     revalidatePath("/pipeline")
     for (const id of final) revalidatePath(`/autoscuola/${id}`)
   }
