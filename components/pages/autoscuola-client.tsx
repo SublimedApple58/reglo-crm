@@ -124,6 +124,11 @@ export function AutoscuolaClient({
 
   function changeStage(next: string, value?: StageMoveValue) {
     // Da richiamare: prima il prossimo richiamo, lo stato cambia solo dopo Conferma
+    // Appuntamento: prima «Fissa l'appuntamento»; la Demo creata sposta lo stato (sul server)
+    if (next === "appuntamento" && next !== stageId) {
+      setMoveTo(next)
+      return
+    }
     if (next === "da_richiamare" && next !== stageId) {
       setMoveTo(next)
       return
@@ -368,6 +373,18 @@ export function AutoscuolaClient({
       {dialog === "delete" && <DeleteDialog id={autoscuola.id} name={autoscuola.name} onClose={close} />}
       {dialog === "trial" && <TrialDialog id={autoscuola.id} start={autoscuola.trialStartAt} onClose={close} />}
       {dialog === "reason" && <LostReasonView reason={autoscuola.lostReason ?? ""} onClose={close} />}
+      {moveTo === "appuntamento" && (
+        <MeetingDialog
+          autoscuola={autoscuola}
+          heading="Fissa l'appuntamento"
+          initialPreset="demo"
+          colleagues={calendarColleagues}
+          currentUserName={currentUser.name}
+          googleConnected={googleConnected}
+          onCreated={(kind) => kind === "demo" && setStageId("appuntamento")}
+          onClose={() => setMoveTo(null)}
+        />
+      )}
       {moveTo === "da_richiamare" && (
         <CallbackDialog
           initialContact={isCallbackContact(autoscuola.callbackContact) ? autoscuola.callbackContact : "titolare"}

@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { getAutoscuole } from "@/lib/actions/autoscuole"
 import { getSalesTeam } from "@/lib/actions/data"
+import { getSalesWithGoogle, hasGoogleConnected } from "@/lib/actions/calendar"
 import { shouldShowNovita } from "@/lib/actions/novita"
 import { NovitaDialog } from "@/components/novita-dialog"
 import { PipelineClient } from "@/components/pages/pipeline-client"
@@ -18,7 +19,13 @@ export default async function PipelinePage() {
 
   // Sales see only their assigned autoscuole
   const filters = isAdmin ? undefined : { assignedTo: u.id as string }
-  const [results, team, showNovita] = await Promise.all([getAutoscuole(filters), getSalesTeam(), shouldShowNovita()])
+  const [results, team, showNovita, googleConnected, calendarColleagues] = await Promise.all([
+    getAutoscuole(filters),
+    getSalesTeam(),
+    shouldShowNovita(),
+    hasGoogleConnected(),
+    getSalesWithGoogle(),
+  ])
 
   const autoscuole = results.map(({ autoscuola: a }) => ({
     id: a.id,
@@ -28,6 +35,7 @@ export default async function PipelinePage() {
     town: a.town,
     address: a.address,
     phone: a.phone,
+    email: a.email,
     stageId: a.stageId,
     trialStartAt: a.trialStartAt,
     trialDays: a.trialDays,
@@ -47,7 +55,14 @@ export default async function PipelinePage() {
 
   return (
     <Suspense>
-      <PipelineClient autoscuole={autoscuole} people={people} isAdmin={isAdmin} />
+      <PipelineClient
+        autoscuole={autoscuole}
+        people={people}
+        isAdmin={isAdmin}
+        googleConnected={googleConnected}
+        calendarColleagues={calendarColleagues.map((c) => ({ id: c.id, name: c.name }))}
+        currentUserName={session.user.name ?? ""}
+      />
       {showNovita && <NovitaDialog />}
     </Suspense>
   )

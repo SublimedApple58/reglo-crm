@@ -5,6 +5,7 @@ import { Video, ExternalLink, X, Users, Clock, Trash2, Pencil, Search, Building,
 import Link from "next/link"
 import { getCalendarEvents, getCalendarEventsForUser, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent, rsvpCalendarEvent } from "@/lib/actions/calendar"
 import { searchAutoscuole } from "@/lib/actions/autoscuole"
+import { MeetingDialog } from "@/components/meeting-dialog"
 import { EVENT_PRESETS } from "@/lib/constants"
 import { DateTimePicker } from "@/components/date-time-picker"
 import { CalendarSkeleton } from "@/components/skeletons"
@@ -177,6 +178,7 @@ export function CalendarioClient({
 
   // "Nuovo evento" button menu
   const [showNewEventMenu, setShowNewEventMenu] = useState(false)
+  const [newEventPreset, setNewEventPreset] = useState<EventPresetId | null>(null)
   const newEventBtnRef = useRef<HTMLDivElement>(null)
 
   // Vista e periodo. La griglia usa il fuso del browser: si disegna solo dopo il caricamento,
@@ -375,32 +377,14 @@ export function CalendarioClient({
     setDraftAutoscuolaText(text)
   }, [draftAutoscuola])
 
-  // Create a new draft from the "Nuovo evento" button with a specific preset
-  const createDraftWithPreset = useCallback((presetId: EventPresetId) => {
+  // «+» → tipo di evento → finestra «Nuovo evento» (la stessa di scheda e Pipeline, specifiche sezione 7)
+  const openNewEvent = useCallback((presetId: EventPresetId) => {
     clearDraft()
     setSelectedEvent(null)
     setPopoverPos(null)
     setShowNewEventMenu(false)
-
-    const preset = EVENT_PRESETS.find((p) => p.id === presetId)!
-    const now = new Date()
-    now.setMinutes(Math.ceil(now.getMinutes() / 15) * 15, 0, 0)
-    const end = new Date(now.getTime() + preset.duration * 60 * 1000)
-
-    setAnchor(now)
-    setDraft({
-      start: now.toISOString(),
-      end: end.toISOString(),
-      title: "(Senza titolo)",
-    })
-    setDraftTitle("")
-    setDraftPreset(presetId)
-    setDraftMeetLink(preset.meet)
-    setTimeout(() => {
-      document.querySelector(`[data-event-id="${DRAFT_ID}"]`)?.scrollIntoView({ block: "center", inline: "nearest" })
-      updateDraftPopoverPos()
-    }, 120)
-  }, [clearDraft, updateDraftPopoverPos])
+    setNewEventPreset(presetId)
+  }, [clearDraft])
 
   const isCurrentRange = useCallback(
     (start: string, end: string) => currentDateRange.current?.start === start && currentDateRange.current?.end === end,
@@ -689,7 +673,7 @@ export function CalendarioClient({
                 <button
                   key={preset.id}
                   type="button"
-                  onClick={() => createDraftWithPreset(preset.id)}
+                  onClick={() => openNewEvent(preset.id)}
                   className="flex h-10 w-full cursor-pointer items-center rounded-[12px] px-3 text-left text-[14px] font-medium text-[#222222] transition-colors duration-150 hover:bg-[#f0f0f0] focus-visible:bg-[#f0f0f0] focus-visible:outline-none active:bg-[#ebebeb]"
                 >
                   {preset.label}
@@ -1346,6 +1330,22 @@ export function CalendarioClient({
         )
       })()}
 
+      {newEventPreset && (
+        <MeetingDialog
+          heading="Nuovo evento"
+          initialPreset={newEventPreset}
+          colleagues={salesUsers.map((u) => ({ id: u.id, name: u.name }))}
+          currentUserName={currentUser?.name ?? ""}
+          googleConnected
+          callbackUrl="/calendario"
+          onCreated={() => {
+            refreshEvents()
+            const range = currentDateRange.current
+            if (range && activeSales.size) fetchSalesEvents(activeSales, range.start, range.end)
+          }}
+          onClose={() => setNewEventPreset(null)}
+        />
+      )}
     </div>
   )
 }

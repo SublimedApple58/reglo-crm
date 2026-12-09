@@ -480,11 +480,12 @@ export const SOLID_BUTTON = `flex cursor-pointer items-center justify-center gap
 export const OUTLINE_BUTTON = `flex cursor-pointer items-center justify-center gap-2 rounded-full bg-white font-semibold whitespace-nowrap text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] transition-colors duration-150 enabled:hover:bg-[#f0f0f0] disabled:cursor-default ${FOCUS}`
 
 /** Interruttore 44×26 dei mockup (solo la parte grafica). */
-export function SwitchTrack({ on }: { on: boolean }) {
+export function SwitchTrack({ on, color = "#111111" }: { on: boolean; color?: string }) {
   return (
     <span
       aria-hidden="true"
-      className={`flex h-[26px] w-11 shrink-0 rounded-full p-[3px] transition-colors duration-200 ${on ? "bg-[#111111]" : "bg-[#d4d4d4]"}`}
+      style={{ background: on ? color : "#d4d4d4" }}
+      className="flex h-[26px] w-11 shrink-0 rounded-full p-[3px] transition-colors duration-200"
     >
       <span
         className={`h-5 w-5 rounded-full bg-white transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] ${on ? "translate-x-[18px]" : ""}`}

@@ -6,6 +6,7 @@ import { oauthTokens, activities, autoscuole, users } from "@/lib/db/schema"
 import { eq, and, inArray } from "drizzle-orm"
 import { getGoogleCalendarClient, getGoogleTasksClient } from "@/lib/google/client"
 import { revalidatePath } from "next/cache"
+import { updateAutoscuolaStage } from "@/lib/actions/autoscuole"
 import { instantFromWall, storedFromWall } from "@/lib/rome-time"
 import { FOLLOW_UP_DESCRIPTION, followUpSlot, followUpTitle, needsFollowUp } from "@/lib/follow-up"
 import type { EventPresetId } from "@/lib/constants"
@@ -256,6 +257,16 @@ export async function createCalendarEvent(data: {
         : storedFromWall(data.startDateTime),
     })
     revalidatePath(`/autoscuola/${data.autoscuolaId}`)
+
+    // Una Demo sposta l'autoscuola in Appuntamento (specifiche sezione 7; Post demo e Personalizzato no,
+    // decisione di Gabriele del 9/12/2026). Se lo stato non cambia, l'evento resta comunque creato.
+    if (data.kind === "demo") {
+      try {
+        await updateAutoscuolaStage(data.autoscuolaId, "appuntamento")
+      } catch (e) {
+        console.error("Stato Appuntamento non salvato", e)
+      }
+    }
   }
 
   return {

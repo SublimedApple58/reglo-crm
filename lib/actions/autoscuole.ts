@@ -801,6 +801,8 @@ export async function getAutoscuolePhoneMap(ids: string[]) {
 }
 
 export async function searchAutoscuole(query: string) {
+  const session = await auth()
+  if (!session?.user) throw new Error("Non autorizzato")
   if (!query || query.length < 2) return []
 
   return db

@@ -129,7 +129,7 @@ Moving into a stage (pipeline drag or the scheda's stage menu) opens a dialog fo
 - `in_prova`: trial length, 31 days by default (1–120), in `trial_days`; the trial restarts (`trial_start_at` = now) at every entry. **Trials don't end by themselves any more**: when one expires the card says so and the sales picks «Contratto inviato» or «Non chiuso».
 - `da_risentire`: mandatory month; `recontact_at` = first day of that month (Italian midnight written as UTC; the current or a past month means next year). A daily Vercel Cron (`vercel.json` → `app/api/cron/da-risentire/route.ts`, `CRON_SECRET`) moves them back to `da_richiamare` when the month comes.
 - `da_richiamare`: «Prossimo richiamo» dialog (see above), saved with `setCallback`.
-- `appuntamento`: dialog to come (section 7 of the specs); for now the card moves directly.
+- `appuntamento`: «Fissa l'appuntamento» (`MeetingDialog`, type Demo preselected). The stage changes only if a **Demo** is created (`createCalendarEvent` calls `updateAutoscuolaStage`; Post demo and Personalizzato leave the stage alone, Gabriele 9/12/2026); closing the dialog leaves the card where it was.
 
 ### API routes
 
@@ -166,6 +166,6 @@ The older tokens in `app/globals.css` (`@theme inline`: `brand` `#1a1a2e` navy, 
 
 - `components/sales-ui.tsx` — shared pieces of the new Sales CRM pages (black and white, design-file sizes): `Dialog`, `SelectMenu` (never native selects), `SegmentedTabs` (draggable), `SwitchTrack`, `ArrowText` (Geist has no «→»), `shortName`, `SalesAvatar`, `Dot`, `Icon`/`PATHS`, `Pending`, `FIELD`, `FOCUS`, `normalizeText`, `formatCount`. An `sr-only` element inside a scrolling list needs a `relative` parent, or it widens the page on phones
 - `DateTimePicker` (`components/date-time-picker.tsx`) — Calendar grid + optional time picker (custom lists, no native selects), supports `dateOnly` mode; opens upwards when there is no room below
-- `MeetingDialog` (`components/meeting-dialog.tsx`) — «Nuovo meeting» of the autoscuola page (Google Calendar; the Calendario page has its own form). `DateTimePopover` / `DateTimeField` (`components/date-time-popover.tsx`) — calendar with typed time, values are Italian wall-clock strings
+- `MeetingDialog` (`components/meeting-dialog.tsx`, `NuovoAppuntamento.dc.html`, specs section 7) — the one appointment dialog: «Nuovo meeting» (scheda button), «Fissa l'appuntamento» (moving to Appuntamento from scheda or Pipeline), «Nuovo evento» (Calendario «+»). Calendario di, Tipo di evento, Autoscuola (only when not already linked: search, optional), Titolo, Durata 30/45/60 (Gabriele), Inizio/Fine, Ospiti, Google Meet switch (violet `#3b3fb0`, on by default), Note. `onCreated(kind)`. The Calendario slot-click draft popover is still its own form. `DateTimePopover` / `DateTimeField` (`components/date-time-popover.tsx`) — calendar with typed time, values are Italian wall-clock strings
 - `StageChip` (`components/ui/stage-chip.tsx`) — Pipeline stage pill badge
 - `AppSidebar` (`components/layout/app-sidebar.tsx`) — Collapsible sidebar with nav, admin section, count badges; drawer under `md`

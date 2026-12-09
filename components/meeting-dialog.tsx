@@ -1,7 +1,8 @@
 "use client"
 
-import { useId, useState, useTransition } from "react"
+import { useEffect, useId, useState, useTransition } from "react"
 import { createCalendarEvent } from "@/lib/actions/calendar"
+import { searchAutoscuole } from "@/lib/actions/autoscuole"
 import { EVENT_PRESETS, type EventPresetId } from "@/lib/constants"
 import { addMinutes, instantFromWall, nextQuarter, storedFromWall } from "@/lib/rome-time"
 import { GoogleConnectCard } from "@/components/google-connect-card"
@@ -19,8 +20,14 @@ import {
   SwitchTrack,
 } from "@/components/sales-ui"
 
-// «Nuovo meeting» della scheda autoscuola, alle misure del file di design (Dettaglio.dc.html).
-// Crea l'evento su Google Calendar; per Demo e Post demo il server crea anche il follow up 24 ore prima.
+// Finestra «Fissa l'appuntamento» / «Nuovo meeting» / «Nuovo evento» (NuovoAppuntamento.dc.html, specifiche sezione 7),
+// una sola per scheda, Pipeline, Calendario (e Focus). Crea l'evento su Google Calendar; per Demo e Post demo
+// il server crea anche il follow up 24 ore prima, e una Demo sposta l'autoscuola in Appuntamento.
+// Il campo Autoscuola c'è solo se l'autoscuola non è già collegata (dal Calendario).
+
+export const DURATIONS = [30, 45, 60] as const
+
+type Linked = { id: string; name: string; email: string | null }
 
 const LABEL = "text-[14px] font-semibold text-[#222222]"
 const chip = (on: boolean) =>
@@ -29,27 +36,46 @@ const chip = (on: boolean) =>
   }`
 
 export function MeetingDialog({
-  autoscuola,
+  autoscuola: linked,
   colleagues,
   currentUserName,
   googleConnected,
   onClose,
+  onCreated,
+  heading = "Nuovo meeting",
+  initialPreset = "custom",
+  initialStart,
+  callbackUrl,
 }: {
-  autoscuola: { id: string; name: string; email: string | null }
+  /** Autoscuola già collegata; senza, la finestra chiede quale (facoltativa). */
+  autoscuola?: Linked | null
   colleagues: { id: string; name: string }[]
   currentUserName: string
   googleConnected: boolean
   onClose: () => void
+  /** Dopo la creazione (prima di onClose), con il tipo scelto: solo una Demo sposta in Appuntamento. */
+  onCreated?: (kind: EventPresetId) => void
+  heading?: string
+  initialPreset?: EventPresetId
+  /** Ora italiana "YYYY-MM-DDTHH:mm"; vuoto = prossimo quarto d'ora. */
+  initialStart?: string
+  callbackUrl?: string
 }) {
+  const [picked, setPicked] = useState<Linked | null>(null)
+  const autoscuola = linked ?? picked
+  const name = autoscuola?.name ?? ""
+  const fill = (template: string) => (name ? template.replace("{autoscuola}", name) : template.replace(" con {autoscuola}", ""))
   const titleId = useId()
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState("")
   const [forUser, setForUser] = useState<string | null>(null)
-  const [preset, setPreset] = useState<EventPresetId>("custom")
+  const [preset, setPreset] = useState<EventPresetId>(initialPreset)
   const [title, setTitle] = useState("")
-  const [start, setStart] = useState(() => nextQuarter())
-  const [end, setEnd] = useState(() => addMinutes(nextQuarter(), 60))
-  const [guests, setGuests] = useState<string[]>(autoscuola.email ? [autoscuola.email] : [])
+  const [start, setStart] = useState(() => initialStart ?? nextQuarter())
+  const [end, setEnd] = useState(() =>
+    addMinutes(initialStart ?? nextQuarter(), EVENT_PRESETS.find((p) => p.id === initialPreset)!.duration)
+  )
+  const [guests, setGuests] = useState<string[]>(linked?.email ? [linked.email] : [])
   const [guestDraft, setGuestDraft] = useState("")
   const [addMeetLink, setAddMeetLink] = useState(true)
   const [notes, setNotes] = useState("")
@@ -61,7 +87,7 @@ export function MeetingDialog({
         <h2 id={titleId} className="sr-only">
           Collega Google Calendar
         </h2>
-        <GoogleConnectCard callbackUrl={`/autoscuola/${autoscuola.id}`} />
+        <GoogleConnectCard callbackUrl={callbackUrl ?? (linked ? `/autoscuola/${linked.id}` : "/calendario")} />
       </Dialog>
     )
   }
@@ -69,13 +95,24 @@ export function MeetingDialog({
   function applyPreset(id: EventPresetId) {
     const next = EVENT_PRESETS.find((p) => p.id === id)!
     const previous = EVENT_PRESETS.find((p) => p.id === preset)!
-    const fill = (template: string) => template.replace("{autoscuola}", autoscuola.name)
     setError("")
     setPreset(id)
     setAddMeetLink(next.meet)
     setEnd(addMinutes(start, next.duration))
     // Il titolo scritto a mano resta; quello del tipo precedente si sostituisce
     if (!title.trim() || title === fill(previous.titleTemplate)) setTitle(fill(next.titleTemplate))
+  }
+
+  const minutes = (storedFromWall(end).getTime() - storedFromWall(start).getTime()) / 60_000
+
+  function pickAutoscuola(next: Linked | null) {
+    const current = EVENT_PRESETS.find((p) => p.id === preset)!
+    if (!title.trim() || title === fill(current.titleTemplate)) setTitle("")
+    setGuests((g) => {
+      const kept = g.filter((x) => x !== picked?.email)
+      return next?.email && !kept.includes(next.email) ? [next.email, ...kept] : kept
+    })
+    setPicked(next)
   }
 
   function changeStart(value: string) {
@@ -106,16 +143,17 @@ export function MeetingDialog({
     startTransition(async () => {
       try {
         await createCalendarEvent({
-          title: title.trim() || `Meeting con ${autoscuola.name}`,
+          title: title.trim() || fill(EVENT_PRESETS.find((p) => p.id === preset)!.titleTemplate),
           description: notes.trim() || undefined,
           startDateTime: instantFromWall(start).toISOString(),
           endDateTime: instantFromWall(end).toISOString(),
           guests: withDraft(),
           addMeetLink,
-          autoscuolaId: autoscuola.id,
+          autoscuolaId: autoscuola?.id,
           forUserId: forUser ?? undefined,
           kind: preset,
         })
+        onCreated?.(preset)
         onClose()
       } catch {
         setError("L’evento non è stato creato. Controlla il collegamento con Google e riprova.")
@@ -130,7 +168,7 @@ export function MeetingDialog({
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-5">
         <div className="flex items-center justify-between gap-4">
           <h2 id={titleId} className="text-[22px] font-bold tracking-[-0.2px] text-[#111111]">
-            Nuovo meeting
+            {heading}
           </h2>
           <CloseButton onClick={onClose} disabled={isPending} />
         </div>
@@ -175,16 +213,35 @@ export function MeetingDialog({
           </div>
         </div>
 
+        {!linked && <AutoscuolaField value={picked} onChange={pickAutoscuola} />}
+
         <label className="flex flex-col gap-2">
           <span className={LABEL}>Titolo</span>
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder={`Meeting con ${autoscuola.name}`}
+            placeholder={fill(EVENT_PRESETS.find((p) => p.id === preset)!.titleTemplate)}
             className={FIELD}
           />
         </label>
+
+        <div role="group" aria-label="Durata" className="flex flex-col gap-2.5">
+          <span className={LABEL}>Durata</span>
+          <div className="flex flex-wrap gap-2">
+            {DURATIONS.map((d) => (
+              <button
+                key={d}
+                type="button"
+                aria-pressed={minutes === d}
+                onClick={() => setEnd(addMinutes(start, d))}
+                className={chip(minutes === d)}
+              >
+                {d} minuti
+              </button>
+            ))}
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <DateTimeField label="Inizio" value={start} onChange={changeStart} />
@@ -235,7 +292,7 @@ export function MeetingDialog({
               onClick={() => setAddMeetLink((v) => !v)}
               className={`flex cursor-pointer items-center gap-3 rounded-[8px] text-left text-[15px] text-[#222222] ${FOCUS}`}
             >
-              <SwitchTrack on={addMeetLink} />
+              <SwitchTrack on={addMeetLink} color="#3b3fb0" />
               <span className="flex items-center gap-2">
                 <Icon paths={PATHS.video} size={18} className="text-[#6a6a6a]" />
                 Crea link Google Meet
@@ -272,6 +329,109 @@ export function MeetingDialog({
         </div>
       </form>
     </Dialog>
+  )
+}
+
+/** Autoscuola da collegare (solo dal Calendario): ricerca per nome o città, facoltativa. */
+function AutoscuolaField({ value, onChange }: { value: Linked | null; onChange: (value: Linked | null) => void }) {
+  const listId = useId()
+  const [query, setQuery] = useState("")
+  const [results, setResults] = useState<(Linked & { town: string; province: string })[]>([])
+  const [active, setActive] = useState(0)
+
+  useEffect(() => {
+    const q = query.trim()
+    if (value || q.length < 2) return
+    let stale = false
+    const t = setTimeout(async () => {
+      const rows = await searchAutoscuole(q).catch(() => [])
+      if (!stale) {
+        setResults(rows)
+        setActive(0)
+      }
+    }, 200)
+    return () => {
+      stale = true
+      clearTimeout(t)
+    }
+  }, [query, value])
+
+  const shown = query.trim().length >= 2 ? results : []
+
+  return (
+    <div className="flex flex-col gap-2">
+      <span className={LABEL}>
+        Autoscuola <span className="font-medium text-[#8a8a8a]">(facoltativa)</span>
+      </span>
+      <div className="relative">
+        <div className="flex h-11 items-center gap-2.5 rounded-[14px] bg-[#f7f7f7] pr-2 pl-4 transition-shadow duration-150 focus-within:shadow-[inset_0_0_0_1.5px_#111111]">
+          <Icon paths={PATHS.building} size={18} className="shrink-0 text-[#6a6a6a]" />
+          {value ? (
+            <>
+              <span className="min-w-0 flex-1 truncate text-[15px] text-[#222222]">{value.name}</span>
+              <span className="rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold text-[#222222] shadow-[inset_0_0_0_1px_#dddddd]">
+                Collegata
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  onChange(null)
+                  setQuery("")
+                }}
+                aria-label="Scollega autoscuola"
+                className={`flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#6a6a6a] hover:text-[#111111] ${FOCUS}`}
+              >
+                <Icon paths={PATHS.x} size={14} stroke={2} />
+              </button>
+            </>
+          ) : (
+            <input
+              type="text"
+              role="combobox"
+              aria-expanded={shown.length > 0}
+              aria-controls={listId}
+              aria-label="Autoscuola"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (!shown.length) return
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault()
+                  setActive((i) => (i + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length)
+                } else if (e.key === "Enter") {
+                  e.preventDefault()
+                  onChange(shown[active])
+                }
+              }}
+              placeholder="Cerca il nome dell'autoscuola"
+              className="h-10 min-w-0 flex-1 bg-transparent text-[15px] text-[#222222] outline-none placeholder:text-[#9a9a9a]"
+            />
+          )}
+        </div>
+        {!value && shown.length > 0 && (
+          <div
+            id={listId}
+            role="listbox"
+            className="absolute inset-x-0 top-[calc(100%+8px)] z-30 flex max-h-[280px] flex-col overflow-y-auto rounded-[20px] bg-white p-1.5 shadow-[inset_0_0_0_1px_#dddddd,0_16px_40px_-16px_rgba(0,0,0,0.25)]"
+          >
+            {shown.map((r, i) => (
+              <button
+                key={r.id}
+                type="button"
+                role="option"
+                aria-selected={i === active}
+                onMouseEnter={() => setActive(i)}
+                onClick={() => onChange(r)}
+                className={`flex cursor-pointer flex-col rounded-[14px] px-3 py-2 text-left ${i === active ? "bg-[#f0f0f0]" : ""}`}
+              >
+                <span className="truncate text-[15px] font-medium text-[#111111]">{r.name}</span>
+                <span className="text-[13px] text-[#8a8a8a]">{`${r.town} (${r.province})`}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   )
 }
 

@@ -9,6 +9,7 @@ import { getStage, PROVINCE_NAMES, REGIONI_PROVINCE, STAGE_DESCRIPTIONS, STAGES 
 import { recontactLabel, STAGE_PROMPTS, trialDaysLeft, trialText } from "@/lib/stage-rules"
 import { callbackDueText, callbackLateMinutes, callbackRank, type CallbackContact } from "@/lib/callback"
 import { CallbackDialog } from "@/components/callback-picker"
+import { MeetingDialog } from "@/components/meeting-dialog"
 import { setCallback } from "@/lib/actions/autoscuole"
 import { wallFromInstant } from "@/lib/rome-time"
 import { formatProvince } from "@/lib/utils"
@@ -43,6 +44,7 @@ export type PipelineItem = {
   town: string
   address: string | null
   phone: string | null
+  email: string | null
   stageId: string
   trialStartAt: Date | null
   trialDays: number | null
@@ -94,10 +96,16 @@ export function PipelineClient({
   autoscuole: initialAutoscuole,
   people,
   isAdmin,
+  googleConnected,
+  calendarColleagues,
+  currentUserName,
 }: {
   autoscuole: PipelineItem[]
   people: Person[]
   isAdmin: boolean
+  googleConnected: boolean
+  calendarColleagues: { id: string; name: string }[]
+  currentUserName: string
 }) {
   const searchParams = useSearchParams()
   const [search, setSearch] = useState(() => searchParams.get("search") ?? "")
@@ -232,7 +240,11 @@ export function PipelineClient({
     setError("")
 
     // Motivo, durata della prova, mese o prossimo richiamo: la card si sposta solo dopo la conferma
-    if (STAGE_PROMPTS[destination.droppableId] || destination.droppableId === "da_richiamare") {
+    if (
+      STAGE_PROMPTS[destination.droppableId] ||
+      destination.droppableId === "da_richiamare" ||
+      destination.droppableId === "appuntamento"
+    ) {
       setPendingMove({ id: target.id, name: target.name, stageId: destination.droppableId })
       return
     }
@@ -375,6 +387,23 @@ export function PipelineClient({
 
       {newStage && <NewOpportunity stageId={newStage} onClose={() => setNewStage(null)} />}
       {showLegend && <Legend onClose={() => setShowLegend(false)} />}
+      {pendingMove?.stageId === "appuntamento" && (
+        <MeetingDialog
+          autoscuola={{
+            id: pendingMove.id,
+            name: pendingMove.name,
+            email: autoscuole.find((a) => a.id === pendingMove.id)?.email ?? null,
+          }}
+          heading="Fissa l'appuntamento"
+          initialPreset="demo"
+          colleagues={calendarColleagues}
+          currentUserName={currentUserName}
+          googleConnected={googleConnected}
+          callbackUrl="/pipeline"
+          onCreated={(kind) => kind === "demo" && applyStage(pendingMove.id, "appuntamento")}
+          onClose={() => setPendingMove(null)}
+        />
+      )}
       {pendingMove?.stageId === "da_richiamare" && (
         <CallbackDialog
           initialContact={
