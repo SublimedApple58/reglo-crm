@@ -65,6 +65,10 @@ export const autoscuole = pgTable("autoscuole", {
   interesseRinnovo: boolean("interesse_rinnovo"),
   lostReason: text("lost_reason"),
   trialStartAt: timestamp("trial_start_at"),
+  /** Durata della prova scelta quando si sposta in «In prova» (vuoto = TRIAL_DAYS). */
+  trialDays: integer("trial_days"),
+  /** «Da risentire più avanti»: primo giorno del mese in cui ricontattarli (mezzanotte italiana come UTC). */
+  recontactAt: timestamp("recontact_at"),
   groupId: text("group_id"),
   isGroupPrimary: boolean("is_group_primary").notNull().default(false),
   setter: text("setter").references(() => users.id),

@@ -5,9 +5,11 @@ import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { DragDropContext, Draggable, Droppable, type DropResult } from "@hello-pangea/dnd"
 import { createAutoscuola, updateAutoscuolaStage } from "@/lib/actions/autoscuole"
-import { getStage, PROVINCE_NAMES, REGIONI_PROVINCE, STAGE_DESCRIPTIONS, STAGES, TRIAL_DAYS } from "@/lib/constants"
+import { getStage, PROVINCE_NAMES, REGIONI_PROVINCE, STAGE_DESCRIPTIONS, STAGES } from "@/lib/constants"
+import { recontactLabel, STAGE_PROMPTS, trialDaysLeft, trialText } from "@/lib/stage-rules"
+import { wallFromInstant } from "@/lib/rome-time"
 import { formatProvince } from "@/lib/utils"
-import { LostReasonDialog } from "@/components/lost-reason-dialog"
+import { StageMoveDialog, type StageMoveValue } from "@/components/stage-move-dialog"
 import {
   CloseButton,
   Dialog,
@@ -40,6 +42,10 @@ export type PipelineItem = {
   phone: string | null
   stageId: string
   trialStartAt: Date | null
+  trialDays: number | null
+  recontactAt: Date | null
+  /** Motivo di Non chiuso o Non valido. */
+  lostReason: string | null
   groupId: string | null
   assignedTo: string | null
 }
@@ -95,7 +101,7 @@ export function PipelineClient({
   const [showFilters, setShowFilters] = useState(false)
   const [showLegend, setShowLegend] = useState(false)
   const [newStage, setNewStage] = useState<string | null>(null)
-  const [pendingLost, setPendingLost] = useState<{ id: string; name: string } | null>(null)
+  const [pendingMove, setPendingMove] = useState<{ id: string; name: string; stageId: string } | null>(null)
   const [isLostPending, startLostTransition] = useTransition()
   const [error, setError] = useState("")
   const filtersRef = useRef<HTMLDivElement>(null)
@@ -190,18 +196,21 @@ export function PipelineClient({
     (filters.region ? 1 : 0) +
     (filters.province ? 1 : 0)
 
-  const applyStage = useCallback((id: string, stageId: string) => {
+  const applyStage = useCallback((id: string, stageId: string, value: StageMoveValue = {}) => {
     setAutoscuole((prev) =>
-      prev.map((a) =>
-        a.id === id
-          ? {
-              ...a,
-              stageId,
-              // Il server imposta l'inizio della prova al primo ingresso in «In prova»
-              trialStartAt: stageId === "in_prova" && !a.trialStartAt ? new Date() : a.trialStartAt,
-            }
-          : a
-      )
+      prev.map((a) => {
+        if (a.id !== id) return a
+        const next = { ...a, stageId }
+        // Come sul server: la prova riparte da oggi, motivo e mese valgono solo nei loro stati
+        if (stageId === "in_prova") Object.assign(next, { trialStartAt: new Date(), trialDays: value.trialDays ?? null })
+        next.lostReason = value.lostReason ?? (stageId === "non_chiuso" || stageId === "non_valido" ? a.lostReason : null)
+        if (value.recontactMonth != null) {
+          const [y, m] = wallFromInstant(new Date()).split("-").map(Number)
+          const year = value.recontactMonth + 1 > m ? y : y + 1
+          next.recontactAt = new Date(Date.UTC(year, value.recontactMonth, 1))
+        } else if (stageId !== "da_risentire") next.recontactAt = null
+        return next
+      })
     )
   }, [])
 
@@ -211,9 +220,9 @@ export function PipelineClient({
     if (!target) return
     setError("")
 
-    // «Non chiuso» richiede il motivo: la card si sposta solo dopo la conferma
-    if (destination.droppableId === "non_chiuso") {
-      setPendingLost({ id: target.id, name: target.name })
+    // Motivo, durata della prova o mese di ricontatto: la card si sposta solo dopo la conferma
+    if (STAGE_PROMPTS[destination.droppableId]) {
+      setPendingMove({ id: target.id, name: target.name, stageId: destination.droppableId })
       return
     }
 
@@ -226,17 +235,17 @@ export function PipelineClient({
     }
   }
 
-  function handleConfirmLost(reason: string) {
-    if (!pendingLost) return
-    const { id, name } = pendingLost
+  function handleConfirmMove(value: StageMoveValue) {
+    if (!pendingMove) return
+    const { id, name, stageId } = pendingMove
     startLostTransition(async () => {
       try {
-        await updateAutoscuolaStage(id, "non_chiuso", { lostReason: reason })
-        applyStage(id, "non_chiuso")
+        await updateAutoscuolaStage(id, stageId, value)
+        applyStage(id, stageId, value)
       } catch {
         setError(`${name}: lo stato non è stato salvato. Riprova.`)
       }
-      setPendingLost(null)
+      setPendingMove(null)
     })
   }
 
@@ -338,12 +347,13 @@ export function PipelineClient({
 
       {newStage && <NewOpportunity stageId={newStage} onClose={() => setNewStage(null)} />}
       {showLegend && <Legend onClose={() => setShowLegend(false)} />}
-      {pendingLost && (
-        <LostReasonDialog
-          autoscuolaName={pendingLost.name}
+      {pendingMove && STAGE_PROMPTS[pendingMove.stageId] && (
+        <StageMoveDialog
+          prompt={STAGE_PROMPTS[pendingMove.stageId]!}
+          autoscuolaName={pendingMove.name}
           isPending={isLostPending}
-          onConfirm={handleConfirmLost}
-          onClose={() => setPendingLost(null)}
+          onConfirm={handleConfirmMove}
+          onClose={() => setPendingMove(null)}
         />
       )}
     </div>
@@ -569,10 +579,25 @@ const Column = memo(function Column({
   )
 })
 
-function trialLabel(start: Date) {
-  const left = TRIAL_DAYS - Math.floor((Date.now() - new Date(start).getTime()) / 86400000)
-  if (left <= 0) return "In passaggio a Cliente"
-  return `Cliente tra ${left} ${left === 1 ? "giorno" : "giorni"}`
+const BADGE = "inline-flex h-6 items-center gap-1.5 self-start rounded-full px-2.5 text-[12px] font-semibold"
+const TODAY = () => wallFromInstant(new Date()).slice(0, 10)
+
+function TrialBadge({ start, days }: { start: Date; days: number | null }) {
+  const left = trialDaysLeft(start, days)
+  if (left > 5) {
+    return (
+      <div className="flex items-center gap-1.5 text-[13px] font-medium text-[#7a5d0a]">
+        <Icon paths={PATHS.clock} size={15} />
+        {trialText(left)}
+      </div>
+    )
+  }
+  return (
+    <span className={`${BADGE} ${left <= 0 ? "bg-[#fdecea] text-[#b3261e]" : "bg-[#fdf3d7] text-[#7a5d0a]"}`}>
+      <Icon paths={PATHS.clock} size={15} />
+      {trialText(left)}
+    </span>
+  )
 }
 
 const Card = memo(function Card({
@@ -607,12 +632,15 @@ const Card = memo(function Card({
       <div className="text-[13px] leading-[1.35] break-words text-[#6a6a6a]">
         {item.owner || `${item.town}, ${formatProvince(item.province)}`}
       </div>
-      {item.stageId === "in_prova" && item.trialStartAt && (
-        <div className="flex items-center gap-1.5 text-[13px] font-medium text-[#7a5d0a]">
-          <Icon paths={PATHS.clock} size={15} />
-          {trialLabel(item.trialStartAt)}
-        </div>
+      {item.stageId === "da_risentire" && item.recontactAt && (
+        <span className={`${BADGE} bg-[#f1edff] text-[#5b3fc4]`}>Da risentire a {recontactLabel(item.recontactAt, TODAY())}</span>
       )}
+      {(item.stageId === "non_chiuso" || item.stageId === "non_valido") && item.lostReason && (
+        <span className="text-[13px] leading-[1.4] break-words text-[#6a6a6a] italic">
+          {item.stageId === "non_valido" ? item.lostReason : `Motivo: ${item.lostReason}`}
+        </span>
+      )}
+      {item.stageId === "in_prova" && item.trialStartAt && <TrialBadge start={item.trialStartAt} days={item.trialDays} />}
       <div className="mt-1.5 flex items-center justify-between gap-2">
         <span
           className={`flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-[#222222] ${item.phone ? "hover:underline" : ""}`}
@@ -765,8 +793,22 @@ function NewOpportunity({ stageId, onClose }: { stageId: string; onClose: () => 
   )
 }
 
+// Ordine delle chiamate della Legenda (Main.dc.html, prio)
+const CALL_ORDER = [
+  ["appuntamento", "Follow up, conferma appuntamento"],
+  ["post_demo", "Post demo"],
+  ["no_show", "No show"],
+  ["da_richiamare", "Da richiamare con il titolare"],
+  ["da_richiamare", "Da richiamare con la receptionist"],
+] as const
+
 function Legend({ onClose }: { onClose: () => void }) {
   const titleId = useId()
+  const numbered = STAGES.map((s, i) => ({ ...s, n: i + 1 }))
+  const groups = [
+    { title: "Stati attivi", stages: numbered.filter((s) => s.group === "attivi") },
+    { title: "Stati di attesa e di uscita", stages: numbered.filter((s) => s.group === "uscita") },
+  ]
   return (
     <Dialog labelledBy={titleId} onClose={onClose} className="w-[760px]">
       <div className="flex items-center justify-between gap-4">
@@ -774,23 +816,47 @@ function Legend({ onClose }: { onClose: () => void }) {
           <h2 id={titleId} className="text-[22px] font-bold tracking-[-0.2px] text-[#111111]">
             Legenda degli stati
           </h2>
-          <p className="mt-1 text-[14px] text-[#6a6a6a]">Cosa significa ogni colonna della pipeline.</p>
+          <p className="mt-1 text-[14px] text-[#6a6a6a]">Cosa significa ogni colonna della pipeline e in che ordine chiamare.</p>
         </div>
         <CloseButton onClick={onClose} />
       </div>
-      <div className="mt-5 grid gap-x-8 sm:grid-cols-2">
-        {STAGES.map((s) => (
-          <div key={s.id} className="flex gap-3 border-b border-[#f0f0f0] py-3.5">
-            <span className="mt-[5px] flex self-start">
-              <Dot color={s.color} size={10} />
-            </span>
-            <span className="flex min-w-0 flex-col gap-[3px]">
-              <span className="text-[15px] font-semibold text-[#111111]">{s.label}</span>
-              <span className="text-[14px] leading-[1.45] text-[#6a6a6a]">{STAGE_DESCRIPTIONS[s.id]}</span>
-            </span>
-          </div>
-        ))}
+      <div className="mt-5 flex flex-col gap-2.5 rounded-[18px] bg-[#f7f7f7] px-[18px] py-4">
+        <span className="text-[12px] font-semibold tracking-[0.4px] text-[#6a6a6a] uppercase">Ordine delle chiamate</span>
+        <ol className="flex flex-wrap gap-2">
+          {CALL_ORDER.map(([id, label], i) => (
+            <li
+              key={label}
+              className="inline-flex h-[34px] items-center gap-2 rounded-full bg-white pr-3.5 pl-1.5 text-[14px] font-semibold text-[#111111] shadow-[inset_0_0_0_1px_#e3e3e3]"
+            >
+              <span className="inline-flex h-[22px] w-[22px] items-center justify-center rounded-full bg-[#111111] text-[12px] text-white">
+                {i + 1}
+              </span>
+              <Dot color={getStage(id).color} size={8} />
+              {label}
+            </li>
+          ))}
+        </ol>
       </div>
+      {groups.map((g) => (
+        <div key={g.title}>
+          <h3 className="mt-6 mb-1 text-[13px] font-semibold tracking-[0.4px] text-[#6a6a6a] uppercase">{g.title}</h3>
+          <div className="grid gap-x-8 sm:grid-cols-2">
+            {g.stages.map((s) => (
+              <div key={s.id} className="flex gap-3 border-b border-[#f0f0f0] py-3">
+                <span className="mt-[5px] flex self-start">
+                  <Dot color={s.color} size={10} />
+                </span>
+                <span className="flex min-w-0 flex-col gap-[3px]">
+                  <span className="text-[15px] font-semibold text-[#111111]">
+                    {s.n}. {s.label}
+                  </span>
+                  <span className="text-[14px] leading-[1.45] text-[#6a6a6a]">{STAGE_DESCRIPTIONS[s.id]}</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
     </Dialog>
   )
 }

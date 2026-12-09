@@ -74,7 +74,7 @@ export function NovitaDialog() {
     <Dialog
       labelledBy={titleId}
       onClose={close}
-      backdrop="bg-[rgba(17,17,17,0.45)] p-4 sm:p-8"
+      backdrop="bg-[rgba(17,17,17,0.45)] backdrop-blur-[10px] p-4 sm:p-8"
       className="flex h-[720px] w-[560px] flex-col-reverse !overflow-hidden !p-0 lg:grid lg:h-[640px] lg:w-[1000px] lg:grid-cols-2"
     >
       <div className="flex min-h-0 min-w-0 flex-1 flex-col px-6 pt-6 pb-6 lg:px-[52px] lg:pt-14 lg:pb-11">

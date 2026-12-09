@@ -3,8 +3,9 @@
 import { db } from "@/lib/db"
 import { autoscuole, pipelineStages, activities, users, commissionLines, documents, salesTerritories, contractRequests } from "@/lib/db/schema"
 import { eq, and, ilike, or, desc, asc, sql, inArray } from "drizzle-orm"
-import { PROVINCE_NAMES, REGIONI_PROVINCE, stageChangeText } from "@/lib/constants"
-import { addMinutes, storedFromWall, toWall } from "@/lib/rome-time"
+import { getStage, MONTHS_IT, PROVINCE_NAMES, REGIONI_PROVINCE, STAGES, stageChangeText, TRIAL_DAYS } from "@/lib/constants"
+import { clampTrialDays, isValidReason, recontactDay, STAGE_PROMPTS } from "@/lib/stage-rules"
+import { addMinutes, storedFromWall, toWall, wallFromInstant } from "@/lib/rome-time"
 import { auth } from "@/lib/auth"
 import { revalidatePath } from "next/cache"
 
@@ -14,7 +15,7 @@ export async function getAutoscuole(filters?: {
   assignedTo?: string
   search?: string
 }) {
-  let conditions = []
+  const conditions = []
 
   if (filters?.stageId) {
     conditions.push(eq(autoscuole.stageId, filters.stageId))
@@ -65,32 +66,55 @@ export async function getAutoscuola(id: string) {
   return result
 }
 
-export async function updateAutoscuolaStage(id: string, stageId: string, opts?: { lostReason?: string }) {
+export async function updateAutoscuolaStage(
+  id: string,
+  stageId: string,
+  opts?: { lostReason?: string; trialDays?: number; recontactMonth?: number }
+) {
   const session = await auth()
   if (!session?.user) throw new Error("Non autorizzato")
+  if (!STAGES.some((s) => s.id === stageId)) throw new Error("Stato non valido")
 
   const [current] = await db
-    .select({ stageId: autoscuole.stageId, trialStartAt: autoscuole.trialStartAt })
+    .select({ stageId: autoscuole.stageId })
     .from(autoscuole)
     .where(eq(autoscuole.id, id))
   if (!current) throw new Error("Autoscuola non trovata")
-  if (current.stageId === stageId && stageId !== "non_chiuso") return
+  const prompt = STAGE_PROMPTS[stageId]
+  // Con una finestra (motivo, durata, mese) si può confermare anche restando nello stesso stato
+  if (current.stageId === stageId && !prompt) return
 
   const update: Partial<typeof autoscuole.$inferInsert> = { stageId }
+  let detail = ""
 
   const reason = opts?.lostReason?.trim()
-  if (stageId === "non_chiuso") {
-    if (!reason) throw new Error('La motivazione è obbligatoria per "Non chiuso"')
+  if (prompt?.kind === "reason") {
+    if (!isValidReason(stageId, reason)) throw new Error(`Il motivo è obbligatorio per «${getStage(stageId).label}»`)
     update.lostReason = reason
-  } else if (current.stageId === "non_chiuso") {
-    // Uscendo da Non chiuso la colonna si azzera; la storia resta nell'attività
+    detail = `\nMotivo: ${reason}`
+  } else if (current.stageId === "non_chiuso" || current.stageId === "non_valido") {
+    // Uscendo da Non chiuso o Non valido il motivo si azzera; la storia resta nell'attività
     update.lostReason = null
   }
 
-  // Inizio mese di prova: primo ingresso in "In prova", mai sovrascritto.
-  // Da qui il cron promuove a "Cliente" allo scadere dei TRIAL_DAYS.
-  if (stageId === "in_prova" && !current.trialStartAt) {
+  // La prova riparte da oggi a ogni ingresso in «In prova», con la durata scelta
+  if (stageId === "in_prova") {
+    const days = clampTrialDays(opts?.trialDays ?? TRIAL_DAYS)
     update.trialStartAt = new Date()
+    update.trialDays = days
+    detail = `\nProva di ${days} giorni`
+  }
+
+  if (prompt?.kind === "month") {
+    const month = opts?.recontactMonth
+    if (month == null || !Number.isInteger(month) || month < 0 || month > 11) {
+      throw new Error("Il mese di ricontatto è obbligatorio")
+    }
+    const day = recontactDay(month, wallFromInstant(new Date()).slice(0, 10))
+    update.recontactAt = new Date(`${day}T00:00:00.000Z`)
+    detail = `\nDa risentire a ${MONTHS_IT[month]}`
+  } else if (current.stageId === "da_risentire") {
+    update.recontactAt = null
   }
 
   await db.update(autoscuole).set(update).where(eq(autoscuole.id, id))
@@ -100,8 +124,7 @@ export async function updateAutoscuolaStage(id: string, stageId: string, opts?: 
     userId: session.user.id,
     type: "stage_change",
     title: "Stato cambiato",
-    body:
-      stageChangeText(current.stageId, stageId) + (stageId === "non_chiuso" && reason ? `\nMotivo: ${reason}` : ""),
+    body: stageChangeText(current.stageId, stageId) + detail,
   })
 
   revalidatePath("/pipeline")
@@ -505,15 +528,15 @@ export async function setFollowUp(autoscuolaId: string, followUpAt: string | nul
         })
       }
 
-      // Move autoscuola to "follow_up" stage
-      if (autoscuola.stageId !== "follow_up") {
-        await db.update(autoscuole).set({ stageId: "follow_up" }).where(eq(autoscuole.id, autoscuolaId))
+      // Un richiamo fissato porta l'autoscuola in «Da richiamare» (lo stato «Follow up» non esiste più)
+      if (autoscuola.stageId !== "da_richiamare") {
+        await db.update(autoscuole).set({ stageId: "da_richiamare" }).where(eq(autoscuole.id, autoscuolaId))
         await db.insert(activities).values({
           autoscuolaId,
           userId: session.user.id,
           type: "stage_change",
           title: "Stato cambiato",
-          body: stageChangeText(autoscuola.stageId, "follow_up"),
+          body: stageChangeText(autoscuola.stageId, "da_richiamare"),
         })
       }
     }

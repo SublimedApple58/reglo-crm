@@ -41,7 +41,7 @@ async function seed() {
   console.log("✅ Database cleaned")
 
   // 1. Pipeline Stages (structural — always needed)
-  const stages = STAGES.map((stage) => ({ ...stage }))
+  const stages = STAGES.map((stage, order) => ({ id: stage.id, label: stage.label, color: stage.color, tone: stage.group, order }))
   await db.insert(schema.pipelineStages).values(stages)
   console.log("✅ Pipeline stages seeded")
 

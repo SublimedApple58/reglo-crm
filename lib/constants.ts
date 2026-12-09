@@ -1,50 +1,93 @@
 // Fonte unica di nomi, colori e ordine degli stati. Le righe di pipeline_stages servono solo
 // al vincolo su autoscuole.stage_id: label e color nel DB possono essere vecchi, non usarli nella UI.
 export const STAGES = [
-  { id: "da_chiamare", label: "Da chiamare", color: "#8a8a8a", tone: "slate", order: 0 },
-  { id: "da_richiamare", label: "Da richiamare", color: "#5b7a99", tone: "slate", order: 1 },
-  { id: "non_interessato", label: "Non interessato", color: "#c13515", tone: "red", order: 2 },
-  { id: "follow_up", label: "Follow up", color: "#2f5fc4", tone: "blue", order: 3 },
-  { id: "email", label: "Email", color: "#0f8a72", tone: "teal", order: 4 },
-  { id: "in_attesa", label: "In attesa", color: "#7a52e0", tone: "violet", order: 5 },
-  { id: "appuntamento", label: "Appuntamento", color: "#1f9d55", tone: "green", order: 6 },
-  { id: "no_show", label: "No show", color: "#d9822b", tone: "orange", order: 7 },
-  { id: "in_prova", label: "In prova", color: "#b8901a", tone: "yellow", order: 8 },
-  { id: "cliente", label: "Cliente", color: "#111111", tone: "black", order: 9 },
-  { id: "non_chiuso", label: "Non chiuso", color: "#7a1f1f", tone: "red", order: 10 },
-  { id: "abbandonato", label: "Ci hanno abbandonato", color: "#e0561f", tone: "orange", order: 11 },
-  { id: "nuove_features", label: "Nuove features", color: "#a35ce0", tone: "violet", order: 12 },
+  { id: "da_chiamare", label: "Da chiamare", color: "#9CA3AF", group: "attivi" },
+  { id: "non_risponde", label: "Non risponde", color: "#CBD5E1", group: "attivi" },
+  { id: "da_richiamare", label: "Da richiamare", color: "#64748B", group: "attivi" },
+  { id: "appuntamento", label: "Appuntamento", color: "#22A55B", group: "attivi" },
+  { id: "no_show", label: "No show", color: "#F08C3A", group: "attivi" },
+  { id: "post_demo", label: "Post demo", color: "#3B82F6", group: "attivi" },
+  { id: "in_prova", label: "In prova", color: "#C9A227", group: "attivi" },
+  { id: "contratto_inviato", label: "Contratto inviato", color: "#14B8A6", group: "attivi" },
+  { id: "contratto_firmato", label: "Contratto firmato", color: "#0F766E", group: "attivi" },
+  { id: "fattura_inviata", label: "Fattura inviata", color: "#0E7490", group: "attivi" },
+  { id: "cliente", label: "Cliente", color: "#111111", group: "attivi" },
+  { id: "da_risentire", label: "Da risentire più avanti", color: "#C4B5FD", group: "uscita" },
+  { id: "nuove_features", label: "Nuove features", color: "#9B59D0", group: "uscita" },
+  { id: "non_interessato", label: "Non interessato", color: "#D9573B", group: "uscita" },
+  { id: "non_chiuso", label: "Non chiuso", color: "#7F1D1D", group: "uscita" },
+  { id: "ex_cliente", label: "Ex cliente", color: "#8B5E3C", group: "uscita" },
+  { id: "non_valido", label: "Non valido", color: "#57534E", group: "uscita" },
 ] as const
 
 export const STAGE_DESCRIPTIONS: Record<string, string> = {
   da_chiamare: "Nuovi lead inseriti, ancora da contattare.",
-  da_richiamare: "Già chiamati ma senza risposta, o da richiamare più tardi.",
-  non_interessato: "Contattati, non interessati in questo momento.",
-  follow_up: "Da richiamare per un follow up telefonico.",
-  email: "In attesa di risposta a una email.",
-  in_attesa: "Hanno fatto la demo ma aspettano nuove funzioni o devono decidere.",
+  non_risponde: "Nessuna risposta dopo 3 o 4 tentativi. Riprovare in orari diversi.",
+  da_richiamare: "Hanno chiesto di essere richiamati (titolare assente, orario specifico, ecc.).",
   appuntamento: "Demo fissata in calendario.",
-  no_show: "Non si sono presentati all’appuntamento.",
-  in_prova: "Mese di prova in corso, alla scadenza passano a Cliente.",
-  cliente: "Contratto firmato e fattura pagata.",
-  non_chiuso: "Trattativa non andata a buon fine.",
-  abbandonato: "Erano clienti e hanno disdetto.",
+  no_show: "Non si sono presentati all’appuntamento. Da richiamare subito per riprogrammare.",
+  post_demo: "Hanno fatto la demo e devono decidere se acquistare o aspettano altro materiale.",
+  in_prova: "Mese di prova in corso. Alla scadenza passano a Contratto inviato se confermano, altrimenti a Non chiuso.",
+  contratto_inviato: "Contratto inviato su DocuSign, in attesa di firma.",
+  contratto_firmato: "Contratto firmato, fattura ancora da inviare.",
+  fattura_inviata: "Fattura inviata, in attesa di pagamento.",
+  cliente: "Fattura pagata, cliente attivo.",
+  da_risentire: "Interessati ma non ora. Indicare sempre il mese di ricontatto.",
   nuove_features: "Interessati a funzioni non ancora disponibili.",
+  non_interessato: "Contattati, non interessati al servizio.",
+  non_chiuso: "Trattativa non andata a buon fine dopo la demo.",
+  ex_cliente: "Clienti che hanno pagato e poi disdetto.",
+  non_valido: "Numero sbagliato, autoscuola chiusa, doppioni.",
+}
+
+/**
+ * Stati tolti a dicembre 2026 (contatti spostati da scripts/migra-stati-2026-12.ts).
+ * Restano solo per leggere lo storico: non si possono più scegliere.
+ */
+const OLD_STAGE_LABELS: Record<string, string> = {
+  follow_up: "Follow up",
+  email: "Email",
+  in_attesa: "In attesa",
+  abbandonato: "Ci hanno abbandonato",
 }
 
 export function getStage(id: string): (typeof STAGES)[number] {
   return STAGES.find((s) => s.id === id) ?? STAGES[0]
 }
 
+/** Nome di uno stato, anche di quelli tolti (per lo storico). */
+export function stageLabel(id: string) {
+  return OLD_STAGE_LABELS[id] ?? getStage(id).label
+}
+
+/** Id di uno stato dal suo nome, anche tolto: lo storico salva «Da chiamare → Email». */
+export function stageIdFromLabel(label: string) {
+  return (
+    STAGES.find((s) => s.label === label)?.id ??
+    Object.keys(OLD_STAGE_LABELS).find((id) => OLD_STAGE_LABELS[id] === label) ??
+    null
+  )
+}
+
 /** Testo dei cambi di stato nello storico: «Da chiamare → Email». */
 export function stageChangeText(from: string | null, to: string) {
-  return from && from !== to ? `${getStage(from).label} → ${getStage(to).label}` : `→ ${getStage(to).label}`
+  return from && from !== to ? `${stageLabel(from)} → ${stageLabel(to)}` : `→ ${stageLabel(to)}`
 }
+
+/** Motivi obbligatori quando si sposta in «Non chiuso» o «Non valido». */
+export const NON_CHIUSO_REASONS = ["Prezzo", "Hanno già un gestionale", "Timing", "Decisore assente", "Altro"] as const
+export const NON_VALIDO_REASONS = ["Numero sbagliato", "Autoscuola chiusa", "Doppione"] as const
+
+export const MONTHS_IT = [
+  "gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno",
+  "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre",
+] as const
 
 export type StageId = (typeof STAGES)[number]["id"]
 
-// Durata del mese di prova (giorni) — countdown badge in pipeline
-export const TRIAL_DAYS = 30
+// Durata della prova proposta quando si sposta in «In prova» (giorni, si cambia con più e meno)
+export const TRIAL_DAYS = 31
+export const TRIAL_DAYS_MAX = 120
 
 export const ROLES = ["sales", "admin", "both"] as const
 export type Role = (typeof ROLES)[number]

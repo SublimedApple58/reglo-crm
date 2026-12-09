@@ -187,7 +187,7 @@ export function Dialog({
   locked = false,
   keepOpen = false,
   overflow = "panel",
-  backdrop = "bg-[rgba(17,17,17,0.35)] p-4 sm:p-6",
+  backdrop = "bg-[rgba(17,17,17,0.35)] backdrop-blur-[10px] p-4 sm:p-6",
   children,
 }: {
   labelledBy: string

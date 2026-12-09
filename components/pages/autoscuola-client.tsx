@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react"
 import Link from "next/link"
 import { createActivity, setFollowUp, updateActivity, updateAutoscuola, updateAutoscuolaStage } from "@/lib/actions/autoscuole"
 import { createGoogleTask } from "@/lib/actions/calendar"
-import { getStage, STAGES, stageChangeText } from "@/lib/constants"
+import { getStage, STAGES, stageChangeText, stageIdFromLabel } from "@/lib/constants"
+import { STAGE_PROMPTS } from "@/lib/stage-rules"
 import {
   instantFromWall,
   nextQuarter,
@@ -15,7 +16,7 @@ import {
 } from "@/lib/rome-time"
 import { formatProvince } from "@/lib/utils"
 import { DateTimePopover } from "@/components/date-time-popover"
-import { LostReasonDialog } from "@/components/lost-reason-dialog"
+import { StageMoveDialog, type StageMoveValue } from "@/components/stage-move-dialog"
 import { MeetingDialog } from "@/components/meeting-dialog"
 import {
   DeleteDialog,
@@ -63,7 +64,7 @@ const DASHED = (size: number) => (
   />
 )
 
-type DialogName = "meeting" | "merge" | "delete" | "trial" | "reason" | "lost"
+type DialogName = "meeting" | "merge" | "delete" | "trial" | "reason"
 
 export function AutoscuolaClient({
   autoscuola,
@@ -111,23 +112,26 @@ export function AutoscuolaClient({
     return () => document.removeEventListener("pointerdown", onPointerDown)
   }, [moreOpen])
 
-  function changeStage(next: string, lostReason?: string) {
-    if (next === "non_chiuso" && !lostReason) {
-      setDialog("lost")
+  const [moveTo, setMoveTo] = useState<string | null>(null)
+
+  function changeStage(next: string, value?: StageMoveValue) {
+    // Motivo, durata della prova o mese: prima la finestra, lo stato cambia solo dopo Conferma
+    if (STAGE_PROMPTS[next] && !value) {
+      setMoveTo(next)
       return
     }
     const previous = stageId
     setStageError("")
-    if (!lostReason) setStageId(next)
+    if (!value) setStageId(next)
     startStage(async () => {
       try {
-        await updateAutoscuolaStage(autoscuola.id, next, lostReason ? { lostReason } : undefined)
+        await updateAutoscuolaStage(autoscuola.id, next, value)
         setStageId(next)
       } catch {
         setStageId(previous)
         setStageError("Lo stato non è stato salvato. Riprova.")
       }
-      if (lostReason) setDialog(null)
+      if (value) setMoveTo(null)
     })
   }
 
@@ -356,12 +360,13 @@ export function AutoscuolaClient({
       {dialog === "delete" && <DeleteDialog id={autoscuola.id} name={autoscuola.name} onClose={close} />}
       {dialog === "trial" && <TrialDialog id={autoscuola.id} start={autoscuola.trialStartAt} onClose={close} />}
       {dialog === "reason" && <LostReasonView reason={autoscuola.lostReason ?? ""} onClose={close} />}
-      {dialog === "lost" && (
-        <LostReasonDialog
+      {moveTo && STAGE_PROMPTS[moveTo] && (
+        <StageMoveDialog
+          prompt={STAGE_PROMPTS[moveTo]!}
           autoscuolaName={autoscuola.name}
           isPending={isStagePending}
-          onConfirm={(reason) => changeStage("non_chiuso", reason)}
-          onClose={close}
+          onConfirm={(value) => changeStage(moveTo, value)}
+          onClose={() => setMoveTo(null)}
         />
       )}
     </div>
@@ -528,7 +533,7 @@ function stageTarget(body: string | null): string | null {
   const legacy = body?.match(LEGACY_STAGE)
   if (legacy) return legacy[1]
   const label = body?.split("\n")[0].split("→")[1]?.trim()
-  return STAGES.find((s) => s.label === label)?.id ?? null
+  return label ? stageIdFromLabel(label) : null
 }
 
 /**
@@ -544,7 +549,7 @@ function readableStageChanges(activities: ActivityRow[]) {
   for (const a of oldestFirst) {
     const legacy = a.body?.match(LEGACY_STAGE)
     const target = stageTarget(a.body)
-    if (legacy && STAGES.some((s) => s.id === legacy[1])) {
+    if (legacy) {
       texts.set(a.id, stageChangeText(previous, legacy[1]) + (legacy[2] ? `\n${legacy[2]}` : ""))
     }
     previous = target

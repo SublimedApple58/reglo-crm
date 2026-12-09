@@ -3,8 +3,8 @@
   "regions": ["fra1"],
   "crons": [
     {
-      "path": "/api/cron/promote-trials",
-      "schedule": "0 6 * * *"
+      "path": "/api/cron/da-risentire",
+      "schedule": "30 8 * * *"
     }
   ]
 }

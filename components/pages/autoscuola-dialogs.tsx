@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { deleteAutoscuola, saveGroup, searchAutoscuole, updateAutoscuola, updateAutoscuolaInfo } from "@/lib/actions/autoscuole"
 import { deleteDocument } from "@/lib/actions/documents"
-import { TRIAL_DAYS } from "@/lib/constants"
 import { instantFromWall, wallFromInstant, wallLabel } from "@/lib/rome-time"
 import { formatProvince } from "@/lib/utils"
 import { DateTimePopover } from "@/components/date-time-popover"
@@ -456,7 +455,7 @@ export function TrialDialog({ id, start, onClose }: { id: string; start: Date | 
       <div className="flex flex-col gap-5">
         <Header id={titleId} title="Periodo di prova" onClose={onClose} disabled={isPending} />
         <p className="text-[14px] leading-[1.5] text-[#6a6a6a]">
-          La data si imposta da sola quando l’autoscuola entra in «In prova». Dopo {TRIAL_DAYS} giorni passa a «Cliente».
+          La data si imposta da sola quando l’autoscuola entra in «In prova». Alla scadenza scegli tu: «Contratto inviato» o «Non chiuso».
         </p>
         <div className="relative flex flex-col gap-2">
           <span className="text-[14px] font-semibold text-[#222222]">Inizio</span>

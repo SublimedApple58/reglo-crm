@@ -29,6 +29,9 @@ export default async function PipelinePage() {
     phone: a.phone,
     stageId: a.stageId,
     trialStartAt: a.trialStartAt,
+    trialDays: a.trialDays,
+    recontactAt: a.recontactAt,
+    lostReason: a.lostReason,
     groupId: a.groupId,
     assignedTo: a.assignedTo,
   }))
