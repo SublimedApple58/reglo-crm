@@ -353,16 +353,9 @@ export function AutoscuolaClient({
         {/* «Interessi» (quiz, rinnovi) tolto dalla scheda (Gabriele, 9/12/2026): i dati restano nel DB */}
         {(isAdmin || groupMembers.length > 0) && (
           <>
-            {SEPARATOR}
-            <section className="p-6">
-              <div className="flex items-center justify-between gap-3">
-                <h2 className={SECTION_TITLE}>Sedi collegate</h2>
-                {isAdmin && (
-                  <button type="button" onClick={() => setDialog("merge")} className={SMALL_OUTLINE}>
-                    Unisci sedi
-                  </button>
-                )}
-              </div>
+            {/* Senza fascia grigia sopra; «Unisci sedi» come «Programma un richiamo» (Gabriele) */}
+            <section className="px-6 pt-2 pb-6">
+              <h2 className={SECTION_TITLE}>Sedi collegate</h2>
               {groupMembers.length === 0 && <p className="mt-2 text-[14px] text-[#6a6a6a]">Nessuna sede collegata</p>}
               {groupMembers.map((m) => (
                 <div key={m.id} className="flex min-h-11 items-center gap-2.5 border-b border-[#f0f0f0]">
@@ -384,6 +377,16 @@ export function AutoscuolaClient({
                   )}
                 </div>
               ))}
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setDialog("merge")}
+                  className={`mt-4 h-11 w-full px-[18px] text-[14px] ${OUTLINE_BUTTON}`}
+                >
+                  <Icon paths={PATHS.plus} size={18} />
+                  Unisci sedi
+                </button>
+              )}
             </section>
           </>
         )}
