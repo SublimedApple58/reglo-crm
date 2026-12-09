@@ -45,14 +45,13 @@ import {
   SegmentedTabs,
   SelectMenu,
   SOLID_BUTTON,
-  SwitchTrack,
 } from "@/components/sales-ui"
 import { Linkify } from "@/components/ui/linkify"
 import type { Activity, Autoscuola } from "@/lib/db/schema"
 
 // Misure, colori e disposizione del file di design (Dettaglio.dc.html), 1:1.
 // Il cestino è solo per gli admin. Il menu ⋯ ha solo periodo di prova e motivo di «Non chiuso», e si vede solo
-// se c'è almeno una voce. Informazioni, Documenti e Note non si aprono più: restano in autoscuola-dialogs.tsx.
+// se c'è almeno una voce. «Interessi» (quiz, rinnovi) è stato tolto (Gabriele, 9/12/2026). Informazioni, Documenti e Note non si aprono più: restano in autoscuola-dialogs.tsx.
 // In più, perché già c'erano: modifica delle attività; scadenza dei task; quanto manca al follow up.
 
 export type ActivityRow = Activity & { userName: string }
@@ -350,12 +349,7 @@ export function AutoscuolaClient({
         </section>
         {SEPARATOR}
         <Callback key={`${autoscuola.followUpAt}`} autoscuola={autoscuola} />
-        {SEPARATOR}
-        <section className="px-6 pt-4 pb-2">
-          <h2 className={`mt-2 mb-1 ${SECTION_TITLE}`}>Interessi</h2>
-          <Interest label="Quiz patente" field="interesseQuiz" autoscuola={autoscuola} />
-          <Interest label="Rinnovo patenti" field="interesseRinnovo" autoscuola={autoscuola} />
-        </section>
+        {/* «Interessi» (quiz, rinnovi) tolto dalla scheda (Gabriele, 9/12/2026): i dati restano nel DB */}
         {(isAdmin || groupMembers.length > 0) && (
           <>
             {SEPARATOR}
@@ -1206,45 +1200,5 @@ function Callback({ autoscuola }: { autoscuola: Autoscuola }) {
         </p>
       )}
     </section>
-  )
-}
-
-function Interest({
-  label,
-  field,
-  autoscuola,
-}: {
-  label: string
-  field: "interesseQuiz" | "interesseRinnovo"
-  autoscuola: Autoscuola
-}) {
-  const [on, setOn] = useState(autoscuola[field] ?? false)
-  const [isPending, startTransition] = useTransition()
-
-  function toggle() {
-    if (isPending) return
-    const next = !on
-    setOn(next)
-    startTransition(async () => {
-      try {
-        await updateAutoscuola(autoscuola.id, { [field]: next })
-      } catch {
-        setOn(!next)
-      }
-    })
-  }
-
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={on}
-      aria-busy={isPending}
-      onClick={toggle}
-      className={`flex min-h-[52px] w-full cursor-pointer items-center justify-between border-b border-[#efefef] text-left text-[15px] text-[#222222] ${FOCUS}`}
-    >
-      {label}
-      <SwitchTrack on={on} />
-    </button>
   )
 }
