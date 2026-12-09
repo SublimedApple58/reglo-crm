@@ -509,12 +509,15 @@ export function FocusClient({
                     <span className="text-[15px] text-[color:var(--c-6a6a6a)]">{cur.place}</span>
                   </div>
                   <span className="flex max-w-[50%] shrink-0 flex-wrap justify-end gap-1.5 pt-1">
-                    <span
-                      className="inline-flex h-[26px] items-center self-start rounded-full px-2.5 text-[12px] font-semibold tracking-[0.2px]"
-                      style={{ background: heat.color, color: heat.ink }}
-                    >
-                      {heat.label}
-                    </span>
+                    {/* «Da chiamare» non dice niente in Focus: sono tutte nuove chiamate (Gabriele) */}
+                    {cur.kind !== "da_chiamare" && (
+                      <span
+                        className="inline-flex h-[26px] items-center self-start rounded-full px-2.5 text-[12px] font-semibold tracking-[0.2px]"
+                        style={{ background: heat.color, color: heat.ink }}
+                      >
+                        {heat.label}
+                      </span>
+                    )}
                     {when && (
                       <span
                         className={`inline-flex h-[26px] items-center gap-1.5 rounded-full px-2.5 text-[12px] font-semibold ${
