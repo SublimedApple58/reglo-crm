@@ -227,7 +227,10 @@ export function NovitaDialog({ onClose }: { onClose: () => void }) {
         </div>
       </div>
 
-      <div className="relative flex shrink-0 items-center justify-center overflow-hidden bg-[#2b3346] bg-[url(/novita/sfondo-tramonto.jpg)] bg-cover bg-center max-lg:h-[min(300px,38dvh)]">
+      <div
+        style={{ backgroundImage: "url(/novita/sfondo-tramonto.jpg)" }}
+        className="relative flex shrink-0 items-center justify-center overflow-hidden bg-[#2b3346] bg-cover bg-center max-lg:h-[min(300px,38dvh)]"
+      >
         <button
           type="button"
           onClick={onClose}

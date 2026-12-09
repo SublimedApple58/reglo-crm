@@ -1,36 +1,38 @@
-"use client"
+"use client";
 
-import { NovitaDialog } from "@/components/novita-dialog"
-import { markNovitaSeen } from "@/lib/actions/novita"
-import { useState, useEffect, useRef } from "react"
-import Link from "next/link"
-import { usePathname } from "next/navigation"
-import { useSession, signOut } from "next-auth/react"
-import { Menu } from "lucide-react"
-import { getPipelineCounts } from "@/lib/actions/autoscuole"
-import { getAdminStats } from "@/lib/actions/data"
-import { getGoogleTasks } from "@/lib/actions/calendar"
+import { NovitaDialog } from "@/components/novita-dialog";
+import { markNovitaSeen } from "@/lib/actions/novita";
+import { useState, useEffect, useRef } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useSession, signOut } from "next-auth/react";
+import { Menu } from "lucide-react";
+import { getPipelineCounts } from "@/lib/actions/autoscuole";
+import { getAdminStats } from "@/lib/actions/data";
+import { getGoogleTasks } from "@/lib/actions/calendar";
 
 // Cookie letto lato server in app/(dashboard)/layout.tsx: la sidebar nasce già
 // aperta o chiusa, senza sfarfallio al caricamento.
-export const SIDEBAR_COOKIE = "crm_sidebar"
+export const SIDEBAR_COOKIE = "crm_sidebar";
 
 // Chi cambia dei numeri senza cambiare pagina (es. Assegnazioni) lancia questo evento.
-export const COUNTS_EVENT = "crm:counts"
+export const COUNTS_EVENT = "crm:counts";
 
 // Misure, colori e icone del file di design (sidebar.dc.html), 1:1.
 // Da chiusa le icone restano ancorate a sinistra, così non saltano mentre la colonna si stringe.
-const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
-const ROUND_BUTTON = `relative h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 after:absolute after:-inset-1 ${FOCUS}`
+const FOCUS =
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]";
+const ROUND_BUTTON = `relative h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full transition-colors duration-150 after:absolute after:-inset-1 ${FOCUS}`;
 const MENU_ITEM =
-  "flex h-10 w-full cursor-pointer items-center gap-3 rounded-[12px] px-3 text-left text-[14px] font-medium transition-colors duration-150 focus-visible:bg-[#f0f0f0] focus-visible:outline-none active:bg-[#ebebeb]"
+  "flex h-10 w-full cursor-pointer items-center gap-3 rounded-[12px] px-3 text-left text-[14px] font-medium transition-colors duration-150 focus-visible:bg-[#f0f0f0] focus-visible:outline-none active:bg-[#ebebeb]";
 
-const NOTE = "rounded-full px-2 py-[3px] text-[11px] font-semibold tracking-[0.2px] whitespace-nowrap"
+const NOTE =
+  "rounded-full px-2 py-[3px] text-[11px] font-semibold tracking-[0.2px] whitespace-nowrap";
 // Colori chiesti da Gabriele: blu per SOON, lime per NEW
 const NOTE_COLORS = {
   SOON: "bg-[#dbeafe] text-[#1e40af]",
   NEW: "bg-[#d9f99d] text-[#3f6212]",
-}
+};
 
 function Icon({ paths, size = 20 }: { paths: string[]; size?: number }) {
   return (
@@ -50,15 +52,22 @@ function Icon({ paths, size = 20 }: { paths: string[]; size?: number }) {
         <path key={d} d={d} />
       ))}
     </svg>
-  )
+  );
 }
 
-const PANEL = ["M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z", "M9 4v16"]
+const PANEL = [
+  "M4 6a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z",
+  "M9 4v16",
+];
 const ICONS = {
   open: [...PANEL, "M14 10l2 2l-2 2"],
   close: [...PANEL, "M16 10l-2 2l2 2"],
   x: ["M18 6l-12 12", "M6 6l12 12"],
-  home: ["M5 12l-2 0l9 -9l9 9l-2 0", "M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7", "M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6"],
+  home: [
+    "M5 12l-2 0l9 -9l9 9l-2 0",
+    "M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2 -2v-7",
+    "M9 21v-6a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v6",
+  ],
   pipeline: [
     "M4 4h6",
     "M14 4h6",
@@ -85,9 +94,23 @@ const ICONS = {
     "M3 11h16",
     "M18 16.496v1.504l1 1",
   ],
-  attivita: ["M9 11l3 3l8 -8", "M20 12v6a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h9"],
-  classifica: ["M8 21h8", "M12 17v4", "M7 4h10", "M17 4v8a5 5 0 0 1 -10 0v-8", "M5 9m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M19 9m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"],
-  drive: ["M12 10l-6 10l-3 -5l6 -10z", "M9 15h12l-3 5h-12", "M15 15l-6 -10h6l6 10z"],
+  attivita: [
+    "M9 11l3 3l8 -8",
+    "M20 12v6a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h9",
+  ],
+  classifica: [
+    "M8 21h8",
+    "M12 17v4",
+    "M7 4h10",
+    "M17 4v8a5 5 0 0 1 -10 0v-8",
+    "M5 9m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+    "M19 9m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+  ],
+  drive: [
+    "M12 10l-6 10l-3 -5l6 -10z",
+    "M9 15h12l-3 5h-12",
+    "M15 15l-6 -10h6l6 10z",
+  ],
   calcolatore: [
     "M4 5a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z",
     "M8 8a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1v1a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1z",
@@ -104,7 +127,10 @@ const ICONS = {
     "M3 16l5 -5c.928 -.893 2.072 -.893 3 0l5 5",
     "M14 14l1 -1c.928 -.893 2.072 -.893 3 0l3 3",
   ],
-  profilo: ["M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0", "M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2"],
+  profilo: [
+    "M8 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0",
+    "M6 21v-2a4 4 0 0 1 4 -4h4a4 4 0 0 1 4 4v2",
+  ],
   disponibilitaTeam: [
     "M5 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0",
     "M3 21v-2a4 4 0 0 1 4 -4h4",
@@ -117,124 +143,167 @@ const ICONS = {
     "M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
     "M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
   ],
-  esci: ["M14 8v-2a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2 -2v-2", "M9 12h12l-3 -3", "M18 15l3 -3"],
-}
+  esci: [
+    "M14 8v-2a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2 -2v-2",
+    "M9 12h12l-3 -3",
+    "M18 15l3 -3",
+  ],
+};
 
 // «3.992»: in italiano il punto delle migliaia va forzato sui numeri di quattro cifre
 function formatCount(value: number) {
-  return String(value).replace(/\B(?=(\d{3})+$)/g, ".")
+  return String(value).replace(/\B(?=(\d{3})+$)/g, ".");
 }
 
 type NavItem = {
-  label: string
-  href: string
-  icon: string[]
-  badgeKey?: keyof BadgeCounts
+  label: string;
+  href: string;
+  icon: string[];
+  badgeKey?: keyof BadgeCounts;
   /** Voce visibile ma non cliccabile, senza pagina collegata. */
-  disabled?: boolean
-  note?: keyof typeof NOTE_COLORS
+  disabled?: boolean;
+  note?: keyof typeof NOTE_COLORS;
   /** Si apre in una nuova scheda (Drive condiviso del team). */
-  external?: boolean
-}
+  external?: boolean;
+};
 
 // Ordine e tag delle specifiche CRM Sales, sezione 12 (Sidebar.dc.html)
-const DRIVE_URL = "https://drive.google.com/drive/folders/0AO7mn34VlK4AUk9PVA"
+const DRIVE_URL = "https://drive.google.com/drive/folders/0AO7mn34VlK4AUk9PVA";
 const navItems: NavItem[] = [
   { label: "Home", href: "/", icon: ICONS.home, note: "NEW" },
-  { label: "Pipeline", href: "/pipeline", icon: ICONS.pipeline, badgeKey: "pipeline" },
+  {
+    label: "Pipeline",
+    href: "/pipeline",
+    icon: ICONS.pipeline,
+    badgeKey: "pipeline",
+  },
   { label: "Calendario", href: "/calendario", icon: ICONS.calendario },
-  { label: "Attività", href: "/attivita", icon: ICONS.attivita, badgeKey: "pendingTasks" },
-  { label: "Classifica", href: "/classifica", icon: ICONS.classifica, note: "NEW" },
+  {
+    label: "Attività",
+    href: "/attivita",
+    icon: ICONS.attivita,
+    badgeKey: "pendingTasks",
+  },
+  {
+    label: "Classifica",
+    href: "/classifica",
+    icon: ICONS.classifica,
+    note: "NEW",
+  },
   { label: "Disponibilità", href: "/disponibilita", icon: ICONS.disponibilita },
   { label: "Calcolatore", href: "/calcolatore", icon: ICONS.calcolatore },
   { label: "Drive", href: DRIVE_URL, icon: ICONS.drive, external: true },
   { label: "Galleria", href: "/galleria", icon: ICONS.galleria },
-]
+];
 
 const adminItems: NavItem[] = [
-  { label: "Assegnazioni", href: "/admin/assegnazioni", icon: ICONS.assegnazioni, badgeKey: "unassigned" },
-  { label: "Disponibilità team", href: "/admin/disponibilita-team", icon: ICONS.disponibilitaTeam },
-]
+  {
+    label: "Assegnazioni",
+    href: "/admin/assegnazioni",
+    icon: ICONS.assegnazioni,
+    badgeKey: "unassigned",
+  },
+  {
+    label: "Disponibilità team",
+    href: "/admin/disponibilita-team",
+    icon: ICONS.disponibilitaTeam,
+  },
+];
 
 type BadgeCounts = {
-  pipeline: number
-  unassigned: number
-  pendingTasks: number
-}
+  pipeline: number;
+  unassigned: number;
+  pendingTasks: number;
+};
 
 export function AppSidebar({
   defaultCollapsed = false,
   showNews = false,
 }: {
-  defaultCollapsed?: boolean
+  defaultCollapsed?: boolean;
   /** Card «Arriva la modalità Focus» in fondo al menu (sezione 13): finché non si chiude con la X. */
-  showNews?: boolean
+  showNews?: boolean;
 }) {
-  const pathname = usePathname()
-  const { data: session } = useSession()
-  const [userMenuOpen, setUserMenuOpen] = useState(false)
-  const [badges, setBadges] = useState<BadgeCounts>({ pipeline: 0, unassigned: 0, pendingTasks: 0 })
-  const [mobileOpen, setMobileOpen] = useState(false)
-  const [collapsed, setCollapsed] = useState(defaultCollapsed)
-  const [newsVisible, setNewsVisible] = useState(showNews)
-  const [newsOpen, setNewsOpen] = useState(false)
-  const menuRef = useRef<HTMLDivElement>(null)
+  const pathname = usePathname();
+  const { data: session } = useSession();
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [badges, setBadges] = useState<BadgeCounts>({
+    pipeline: 0,
+    unassigned: 0,
+    pendingTasks: 0,
+  });
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  const [newsVisible, setNewsVisible] = useState(showNews);
+  const [newsOpen, setNewsOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
-  const role = (session?.user as Record<string, unknown>)?.role as string | undefined
-  const showAdmin = role === "admin" || role === "both"
-  const userName = session?.user?.name ?? "Sales"
-  const avatar = (session?.user as Record<string, unknown>)?.avatar as string | undefined
+  const role = (session?.user as Record<string, unknown>)?.role as
+    string | undefined;
+  const showAdmin = role === "admin" || role === "both";
+  const userName = session?.user?.name ?? "Sales";
+  const avatar = (session?.user as Record<string, unknown>)?.avatar as
+    string | undefined;
 
   // Load badge counts
   useEffect(() => {
     async function loadBadges() {
       try {
-        const [counts, stats, tasks] = await Promise.all([getPipelineCounts(), getAdminStats(), getGoogleTasks()])
-        const total = counts.reduce((sum, c) => sum + c.count, 0)
-        const pendingTasks = tasks.filter((t) => t.status === "needsAction").length
-        setBadges({ pipeline: total, unassigned: stats.unassigned, pendingTasks })
+        const [counts, stats, tasks] = await Promise.all([
+          getPipelineCounts(),
+          getAdminStats(),
+          getGoogleTasks(),
+        ]);
+        const total = counts.reduce((sum, c) => sum + c.count, 0);
+        const pendingTasks = tasks.filter(
+          (t) => t.status === "needsAction",
+        ).length;
+        setBadges({
+          pipeline: total,
+          unassigned: stats.unassigned,
+          pendingTasks,
+        });
       } catch {
         // ignore
       }
     }
-    loadBadges()
-    window.addEventListener(COUNTS_EVENT, loadBadges)
-    return () => window.removeEventListener(COUNTS_EVENT, loadBadges)
-  }, [pathname]) // reload on navigation
+    loadBadges();
+    window.addEventListener(COUNTS_EVENT, loadBadges);
+    return () => window.removeEventListener(COUNTS_EVENT, loadBadges);
+  }, [pathname]); // reload on navigation
 
   // Close menu on outside click
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setUserMenuOpen(false)
+        setUserMenuOpen(false);
       }
     }
-    document.addEventListener("mousedown", handleClickOutside)
-    return () => document.removeEventListener("mousedown", handleClickOutside)
-  }, [])
-
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   function toggleCollapsed(next: boolean) {
-    setCollapsed(next)
-    setUserMenuOpen(false)
-    document.cookie = `${SIDEBAR_COOKIE}=${next ? "closed" : "open"}; path=/; max-age=31536000; samesite=lax`
+    setCollapsed(next);
+    setUserMenuOpen(false);
+    document.cookie = `${SIDEBAR_COOKIE}=${next ? "closed" : "open"}; path=/; max-age=31536000; samesite=lax`;
   }
 
   // Attiva solo la voce con l'href più lungo che matcha il pathname
   // (così /pipeline/mappa non accende anche «Pipeline»).
   function matchesPath(href: string) {
-    return pathname === href || pathname.startsWith(href + "/")
+    return pathname === href || pathname.startsWith(href + "/");
   }
 
   function isActive(href: string) {
-    if (!matchesPath(href)) return false
+    if (!matchesPath(href)) return false;
     return ![...navItems, ...adminItems].some(
-      (item) => item.href.length > href.length && matchesPath(item.href)
-    )
+      (item) => item.href.length > href.length && matchesPath(item.href),
+    );
   }
 
   function getBadgeValue(key: keyof BadgeCounts) {
-    return badges[key] || 0
+    return badges[key] || 0;
   }
 
   return (
@@ -249,7 +318,9 @@ export function AppSidebar({
         >
           <Menu className="h-5 w-5" />
         </button>
-        <span className="text-[15px] font-semibold tracking-tight text-ink-900">REGLO</span>
+        <span className="text-[15px] font-semibold tracking-tight text-ink-900">
+          REGLO
+        </span>
       </div>
       <div
         aria-hidden
@@ -273,8 +344,12 @@ export function AppSidebar({
           </button>
           <button
             type="button"
-            aria-label={collapsed ? "Apri la barra laterale" : "Chiudi la barra laterale"}
-            title={collapsed ? "Apri la barra laterale" : "Chiudi la barra laterale"}
+            aria-label={
+              collapsed ? "Apri la barra laterale" : "Chiudi la barra laterale"
+            }
+            title={
+              collapsed ? "Apri la barra laterale" : "Chiudi la barra laterale"
+            }
             onClick={() => toggleCollapsed(!collapsed)}
             className={`${ROUND_BUTTON} hidden bg-white shadow-[inset_0_0_0_1px_#dddddd] hover:bg-[#f7f7f7] active:bg-[#ebebeb] md:flex`}
           >
@@ -282,7 +357,10 @@ export function AppSidebar({
           </button>
         </div>
 
-        <nav aria-label="Navigazione CRM" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
+        <nav
+          aria-label="Navigazione CRM"
+          className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto"
+        >
           <div className="flex flex-col gap-0.5 px-3 py-1">
             {navItems.map((item) => (
               <NavRow
@@ -291,7 +369,9 @@ export function AppSidebar({
                 collapsed={collapsed}
                 onNavigate={() => setMobileOpen(false)}
                 isActive={isActive(item.href)}
-                badgeValue={item.badgeKey ? getBadgeValue(item.badgeKey) : undefined}
+                badgeValue={
+                  item.badgeKey ? getBadgeValue(item.badgeKey) : undefined
+                }
               />
             ))}
           </div>
@@ -311,7 +391,9 @@ export function AppSidebar({
                   collapsed={collapsed}
                   onNavigate={() => setMobileOpen(false)}
                   isActive={isActive(item.href)}
-                  badgeValue={item.badgeKey ? getBadgeValue(item.badgeKey) : undefined}
+                  badgeValue={
+                    item.badgeKey ? getBadgeValue(item.badgeKey) : undefined
+                  }
                 />
               ))}
             </div>
@@ -319,34 +401,51 @@ export function AppSidebar({
         </nav>
 
         {newsVisible && (
-          <div className={`shrink-0 px-3 pt-1 pb-3 ${collapsed ? "md:hidden" : ""}`}>
+          <div
+            className={`shrink-0 px-3 pt-1 pb-3 ${collapsed ? "md:hidden" : ""}`}
+          >
             <div className="relative overflow-hidden rounded-[18px] bg-white shadow-[inset_0_0_0_1px_#e6e6e6,0_10px_24px_-18px_rgba(0,0,0,0.35)] transition-shadow duration-150 hover:shadow-[inset_0_0_0_1px_#cfcfcf,0_12px_28px_-16px_rgba(0,0,0,0.4)]">
               <button
                 type="button"
                 onClick={() => {
-                  setMobileOpen(false)
-                  setNewsOpen(true)
+                  setMobileOpen(false);
+                  setNewsOpen(true);
                 }}
                 aria-haspopup="dialog"
                 className="block w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#111111]"
               >
-                <div aria-hidden="true" className="h-24 bg-[#3a2a22] bg-[url(/novita/focus-occhio.jpg)] bg-cover bg-center" />
+                <div
+                  aria-hidden="true"
+                  style={{ backgroundImage: "url(/novita/focus-occhio.jpg)" }}
+                  className="h-24 bg-[#3a2a22] bg-cover bg-center"
+                />
                 <div className="flex flex-col gap-1 px-3.5 pt-3 pb-3.5">
-                  <span className={`${NOTE} self-start ${NOTE_COLORS.NEW}`}>NEWS</span>
-                  <span className="mt-1 text-[14px] leading-[1.3] font-semibold text-[#111111]">Arriva la modalità Focus</span>
-                  <span className="text-[13px] leading-[1.4] text-[#6a6a6a]">E poi Home, script, mappa, richiami e tanto altro.</span>
+                  <span className={`${NOTE} self-start ${NOTE_COLORS.NEW}`}>
+                    NEWS
+                  </span>
+                  <span className="mt-1 text-[14px] leading-[1.3] font-semibold text-[#111111]">
+                    Arriva la modalità Focus
+                  </span>
+                  <span className="text-[13px] leading-[1.4] text-[#6a6a6a]">
+                    E poi Home, script, mappa, richiami e tanto altro.
+                  </span>
                   <span className="mt-1.5 flex items-center gap-1 text-[13px] font-semibold text-[#111111]">
                     Scopri le novità
-                    <Icon paths={["M5 12h14", "M13 18l6 -6", "M13 6l6 6"]} size={14} />
+                    <Icon
+                      paths={["M5 12h14", "M13 18l6 -6", "M13 6l6 6"]}
+                      size={14}
+                    />
                   </span>
                 </div>
               </button>
               <button
                 type="button"
                 onClick={() => {
-                  setNewsVisible(false)
+                  setNewsVisible(false);
                   // Un secondo tentativo se la rete salta; se fallisce anche quello, la card torna al prossimo accesso
-                  markNovitaSeen().catch(() => markNovitaSeen().catch(() => {}))
+                  markNovitaSeen().catch(() =>
+                    markNovitaSeen().catch(() => {}),
+                  );
                 }}
                 aria-label="Chiudi la novità"
                 title="Chiudi"
@@ -366,13 +465,22 @@ export function AppSidebar({
         >
           <div className="relative h-9 w-9 shrink-0">
             {avatar ? (
-              <img src={avatar} alt="" className="h-9 w-9 rounded-full object-cover" />
+              <img
+                src={avatar}
+                alt=""
+                className="h-9 w-9 rounded-full object-cover"
+              />
             ) : (
               <div
                 aria-hidden="true"
                 className="flex h-9 w-9 items-center justify-center rounded-full bg-[#111111] text-[13px] font-semibold text-white"
               >
-                {userName.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)}
+                {userName
+                  .split(" ")
+                  .map((n) => n[0])
+                  .join("")
+                  .toUpperCase()
+                  .slice(0, 2)}
               </div>
             )}
             {/* Da chiusa i tre puntini non ci sono: al profilo si va dalla foto */}
@@ -385,7 +493,11 @@ export function AppSidebar({
               />
             )}
           </div>
-          <div className={`min-w-0 flex-1 truncate text-[14px] font-semibold ${collapsed ? "md:hidden" : ""}`}>{userName}</div>
+          <div
+            className={`min-w-0 flex-1 truncate text-[14px] font-semibold ${collapsed ? "md:hidden" : ""}`}
+          >
+            {userName}
+          </div>
           <button
             type="button"
             aria-label="Menu account"
@@ -401,8 +513,8 @@ export function AppSidebar({
               <Link
                 href="/profilo"
                 onClick={() => {
-                  setUserMenuOpen(false)
-                  setMobileOpen(false)
+                  setUserMenuOpen(false);
+                  setMobileOpen(false);
                 }}
                 className={`${MENU_ITEM} hover:bg-[#f0f0f0]`}
               >
@@ -422,7 +534,7 @@ export function AppSidebar({
         </div>
       </aside>
     </>
-  )
+  );
 }
 
 function NavRow({
@@ -432,24 +544,36 @@ function NavRow({
   badgeValue,
   onNavigate,
 }: {
-  item: NavItem
-  collapsed: boolean
-  isActive: boolean
-  badgeValue?: number
-  onNavigate?: () => void
+  item: NavItem;
+  collapsed: boolean;
+  isActive: boolean;
+  badgeValue?: number;
+  onNavigate?: () => void;
 }) {
   // Sotto md il cassetto è sempre esteso: lo stato «chiusa» vale solo da md in su
-  const row = `flex h-10 shrink-0 items-center gap-3 rounded-[12px] px-3 text-[14px] transition-[height,background-color,color] duration-150 ${collapsed ? "md:ml-[1.5px] md:h-11 md:w-11" : ""}`
-  const hideCollapsed = collapsed ? "md:hidden" : ""
+  const row = `flex h-10 shrink-0 items-center gap-3 rounded-[12px] px-3 text-[14px] transition-[height,background-color,color] duration-150 ${collapsed ? "md:ml-[1.5px] md:h-11 md:w-11" : ""}`;
+  const hideCollapsed = collapsed ? "md:hidden" : "";
 
   if (item.disabled) {
     return (
-      <div title={`${item.label}, in arrivo`} aria-disabled="true" className={`${row} cursor-default font-medium text-[#a3a3a3] select-none`}>
+      <div
+        title={`${item.label}, in arrivo`}
+        aria-disabled="true"
+        className={`${row} cursor-default font-medium text-[#a3a3a3] select-none`}
+      >
         <Icon paths={item.icon} />
-        <span className={`flex-1 whitespace-nowrap ${hideCollapsed}`}>{item.label}</span>
-        {item.note && <span className={`${NOTE} ${NOTE_COLORS[item.note]} ${hideCollapsed}`}>{item.note}</span>}
+        <span className={`flex-1 whitespace-nowrap ${hideCollapsed}`}>
+          {item.label}
+        </span>
+        {item.note && (
+          <span
+            className={`${NOTE} ${NOTE_COLORS[item.note]} ${hideCollapsed}`}
+          >
+            {item.note}
+          </span>
+        )}
       </div>
-    )
+    );
   }
 
   if (item.external) {
@@ -459,17 +583,21 @@ function NavRow({
         target="_blank"
         rel="noopener noreferrer"
         title={`${item.label} condiviso (si apre in una nuova scheda)`}
-        aria-label={collapsed ? `${item.label}, si apre in una nuova scheda` : undefined}
+        aria-label={
+          collapsed ? `${item.label}, si apre in una nuova scheda` : undefined
+        }
         onClick={onNavigate}
         className={`${row} font-medium text-[#222222] no-underline hover:bg-[#f7f7f7] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#111111] active:bg-[#ebebeb]`}
       >
         <Icon paths={item.icon} />
-        <span className={`flex-1 whitespace-nowrap ${hideCollapsed}`}>{item.label}</span>
+        <span className={`flex-1 whitespace-nowrap ${hideCollapsed}`}>
+          {item.label}
+        </span>
         <span className={`flex shrink-0 text-[#a3a3a3] ${hideCollapsed}`}>
           <Icon paths={["M17 7l-10 10", "M8 7l9 0l0 9"]} size={14} />
         </span>
       </a>
-    )
+    );
   }
 
   return (
@@ -482,11 +610,21 @@ function NavRow({
       className={`${row} focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#111111] active:bg-[#ebebeb] ${isActive ? "bg-[#f0f0f0] font-semibold text-[#111111]" : "font-medium text-[#222222] hover:bg-[#f7f7f7]"}`}
     >
       <Icon paths={item.icon} />
-      <span className={`flex-1 whitespace-nowrap ${hideCollapsed}`}>{item.label}</span>
+      <span className={`flex-1 whitespace-nowrap ${hideCollapsed}`}>
+        {item.label}
+      </span>
       {badgeValue !== undefined && badgeValue > 0 && (
-        <span className={`text-[12px] font-medium text-[#6a6a6a] ${hideCollapsed}`}>{formatCount(badgeValue)}</span>
+        <span
+          className={`text-[12px] font-medium text-[#6a6a6a] ${hideCollapsed}`}
+        >
+          {formatCount(badgeValue)}
+        </span>
       )}
-      {item.note && <span className={`${NOTE} ${NOTE_COLORS[item.note]} ${hideCollapsed}`}>{item.note}</span>}
+      {item.note && (
+        <span className={`${NOTE} ${NOTE_COLORS[item.note]} ${hideCollapsed}`}>
+          {item.note}
+        </span>
+      )}
     </Link>
-  )
+  );
 }
