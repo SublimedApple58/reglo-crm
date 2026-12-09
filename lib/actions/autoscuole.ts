@@ -10,6 +10,7 @@ import { CALLBACK_CONTACTS, type CallbackContact, isCallbackContact } from "@/li
 import { auth } from "@/lib/auth"
 import { revalidatePath } from "next/cache"
 import { groupIdsOf, visibleSede } from "@/lib/groups"
+import { removeCallbackEvents, syncCallbackEvent } from "@/lib/google/callback-events"
 
 export async function getAutoscuole(filters?: {
   stageId?: string
@@ -122,6 +123,8 @@ export async function updateAutoscuolaStage(
   // Sedi unite: lo stato (e i suoi dati) cambia per tutto il gruppo; la voce di storico resta su questa sede
   const ids = await groupIdsOf(id)
   await db.update(autoscuole).set(update).where(inArray(autoscuole.id, ids))
+  // Uscendo da «Da richiamare» l'evento del richiamo ancora da venire non serve più
+  if (current.stageId === "da_richiamare" && stageId !== "da_richiamare") await removeCallbackEvents(ids, [session.user.id])
 
   await db.insert(activities).values({
     autoscuolaId: id,
@@ -603,7 +606,8 @@ export async function getAutoscuoleBySales(userId: string) {
 /**
  * Prossimo richiamo (specifiche, sezione 5): data e ora italiane + con chi parlare.
  * Fissarlo porta l'autoscuola in «Da richiamare»; toglierlo lascia lo stato com'è.
- * Non crea eventi su Google Calendar: i richiami stanno in Pipeline e in Focus.
+ * Crea anche un evento di 10 minuti su Google Calendar (lib/google/callback-events.ts):
+ * cambiando il richiamo si sposta, togliendolo sparisce.
  */
 export async function setCallback(autoscuolaId: string, when: string | null, contact?: CallbackContact) {
   const session = await auth()
@@ -628,7 +632,9 @@ export async function setCallback(autoscuolaId: string, when: string | null, con
     if (current.stageId === "non_chiuso" || current.stageId === "non_valido") update.lostReason = null
     if (current.stageId === "da_risentire") update.recontactAt = null
   }
-  await db.update(autoscuole).set(update).where(inArray(autoscuole.id, await groupIdsOf(autoscuolaId)))
+  const ids = await groupIdsOf(autoscuolaId)
+  await db.update(autoscuole).set(update).where(inArray(autoscuole.id, ids))
+  await syncCallbackEvent(autoscuolaId, ids, wall, contact, session.user.id)
 
   const who = CALLBACK_CONTACTS.find((c) => c.id === (contact ?? "titolare"))!.label
   const text = wall ? `Richiamo programmato: ${wallLabel(wall)} · ${who}` : "Richiamo tolto"
