@@ -744,9 +744,10 @@ export function FocusClient({
           currentUserName={currentUserName}
           googleConnected={googleConnected}
           callbackUrl="/focus"
-          onCreated={() => {
-            // Esito e punti solo dopo «Crea evento»
-            void recordOutcome(cur.id, "appuntamento").catch(() =>
+          onCreated={(kind, eventId) => {
+            // Esito e punti solo dopo «Crea evento», e solo per una Demo (come lo stato Appuntamento)
+            if (kind !== "demo") return
+            void recordOutcome(cur.id, "appuntamento", eventId).catch(() =>
               setError("Appuntamento creato, ma i punti non sono stati salvati. Riprova più tardi.")
             )
             void log("appuntamento")

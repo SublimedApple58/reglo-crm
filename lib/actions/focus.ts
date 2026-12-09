@@ -267,8 +267,10 @@ export async function getMoreFocusItems(exclude: string[]): Promise<FocusItem[]>
 /**
  * Registra l'esito di una chiamata in Focus: punti, riga di storico e stato.
  * Appuntamento e Da richiamare arrivano dopo «Crea evento» e «Conferma» (lo stato lo cambiano loro).
+ * Appuntamento vuole la Demo appena creata: i punti restano legati a lei, una volta sola,
+ * e se ne vanno quando la Demo viene eliminata (deleteCalendarEvent).
  */
-export async function recordOutcome(autoscuolaId: string, outcome: OutcomeId) {
+export async function recordOutcome(autoscuolaId: string, outcome: OutcomeId, calendarEventId?: string) {
   const user = await me()
   if (!isOutcome(outcome)) throw new Error("Esito non valido")
   const [school] = await db
@@ -276,6 +278,30 @@ export async function recordOutcome(autoscuolaId: string, outcome: OutcomeId) {
     .from(autoscuole)
     .where(eq(autoscuole.id, autoscuolaId))
   if (!school) throw new Error("Autoscuola non trovata")
+
+  if (outcome === "appuntamento") {
+    if (!calendarEventId) throw new Error("Manca la Demo")
+    const [demo] = await db
+      .select({ status: activities.status })
+      .from(activities)
+      .where(
+        and(
+          eq(activities.calendarEventId, calendarEventId),
+          eq(activities.autoscuolaId, autoscuolaId),
+          eq(activities.type, "meeting")
+        )
+      )
+      .limit(1)
+    if (!demo || demo.status === "cancelled") throw new Error("Demo non trovata")
+    const [counted] = await db
+      .select({ id: focusOutcomes.id })
+      .from(focusOutcomes)
+      .where(eq(focusOutcomes.calendarEventId, calendarEventId))
+      .limit(1)
+    if (counted) return { points: 0 }
+  } else {
+    calendarEventId = undefined
+  }
 
   if (outcome === "non_interessato") await updateAutoscuolaStage(autoscuolaId, "non_interessato")
   // Non risponde resta in coda: un nuovo contatto passa a «Non risponde», gli altri restano dove sono
@@ -289,7 +315,7 @@ export async function recordOutcome(autoscuolaId: string, outcome: OutcomeId) {
     title: `Chiamata in Focus: ${label}`,
     status: "completed",
   })
-  await db.insert(focusOutcomes).values({ userId: user.id, autoscuolaId, outcome, points })
+  await db.insert(focusOutcomes).values({ userId: user.id, autoscuolaId, outcome, points, calendarEventId: calendarEventId ?? null })
   revalidatePath(`/autoscuola/${autoscuolaId}`)
   revalidatePath("/classifica")
   return { points }

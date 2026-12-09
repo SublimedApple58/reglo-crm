@@ -173,6 +173,8 @@ export const focusOutcomes = pgTable("focus_outcomes", {
   autoscuolaId: text("autoscuola_id"),
   outcome: text("outcome").notNull(),
   points: integer("points").notNull(),
+  /** Appuntamento: la Demo su Google che l'ha prodotto. Eliminando la Demo dal CRM la riga se ne va (drizzle/0023). */
+  calendarEventId: text("calendar_event_id"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 })
 
