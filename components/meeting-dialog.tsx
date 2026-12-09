@@ -45,6 +45,8 @@ export function MeetingDialog({
   heading = "Nuovo meeting",
   initialPreset = "custom",
   initialStart,
+  initialEnd,
+  initialForUser = null,
   callbackUrl,
 }: {
   /** Autoscuola già collegata; senza, la finestra chiede quale (facoltativa). */
@@ -59,6 +61,10 @@ export function MeetingDialog({
   initialPreset?: EventPresetId
   /** Ora italiana "YYYY-MM-DDTHH:mm"; vuoto = prossimo quarto d'ora. */
   initialStart?: string
+  /** Fine scelta sulla griglia del Calendario; vuota = durata del tipo. */
+  initialEnd?: string
+  /** Calendario proposto (un collega); null = il proprio. */
+  initialForUser?: string | null
   callbackUrl?: string
 }) {
   const [picked, setPicked] = useState<Linked | null>(null)
@@ -68,12 +74,12 @@ export function MeetingDialog({
   const titleId = useId()
   const [isPending, startTransition] = useTransition()
   const [error, setError] = useState("")
-  const [forUser, setForUser] = useState<string | null>(null)
+  const [forUser, setForUser] = useState<string | null>(initialForUser)
   const [preset, setPreset] = useState<EventPresetId>(initialPreset)
   const [title, setTitle] = useState("")
   const [start, setStart] = useState(() => initialStart ?? nextQuarter())
-  const [end, setEnd] = useState(() =>
-    addMinutes(initialStart ?? nextQuarter(), EVENT_PRESETS.find((p) => p.id === initialPreset)!.duration)
+  const [end, setEnd] = useState(
+    () => initialEnd ?? addMinutes(initialStart ?? nextQuarter(), EVENT_PRESETS.find((p) => p.id === initialPreset)!.duration)
   )
   const [guests, setGuests] = useState<string[]>(linked?.email ? [linked.email] : [])
   const [guestDraft, setGuestDraft] = useState("")

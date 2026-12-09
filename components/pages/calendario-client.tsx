@@ -1,11 +1,11 @@
 "use client"
 
 import { useState, useCallback, useRef, useEffect, useSyncExternalStore, useTransition } from "react"
-import { Video, ExternalLink, X, Users, Clock, Trash2, Pencil, Search, Building, Phone } from "lucide-react"
+import { Video, ExternalLink, X, Users, Clock, Trash2, Pencil, Building, Phone } from "lucide-react"
 import Link from "next/link"
-import { getCalendarEvents, getCalendarEventsForUser, createCalendarEvent, updateCalendarEvent, deleteCalendarEvent, rsvpCalendarEvent } from "@/lib/actions/calendar"
-import { searchAutoscuole } from "@/lib/actions/autoscuole"
+import { getCalendarEvents, getCalendarEventsForUser, updateCalendarEvent, deleteCalendarEvent, rsvpCalendarEvent } from "@/lib/actions/calendar"
 import { MeetingDialog } from "@/components/meeting-dialog"
+import { wallFromInstant } from "@/lib/rome-time"
 import { EVENT_PRESETS } from "@/lib/constants"
 import { DateTimePicker } from "@/components/date-time-picker"
 import { CalendarSkeleton } from "@/components/skeletons"
@@ -102,14 +102,6 @@ type DraftEvent = {
   title: string
 }
 
-type AutoscuolaResult = {
-  id: string
-  name: string
-  town: string
-  province: string
-  email: string | null
-}
-
 type SalesEvent = { id: string; title: string; start: string; end: string; allDay: boolean }
 
 type SalesUser = { id: string; name: string; color: string | null }
@@ -140,30 +132,10 @@ export function CalendarioClient({
   const isDraggingDetail = useRef(false)
   const detailPopoverRef = useRef<HTMLDivElement>(null)
   // Draft state
+  // Spazio scelto sulla griglia mentre è aperta la finestra «Nuovo evento»
   const [draft, setDraft] = useState<DraftEvent | null>(null)
-  const [draftPopoverPos, setDraftPopoverPos] = useState<{ top: number; left: number } | null>(null)
-  const [draftTitle, setDraftTitle] = useState("")
-  const [draftGuests, setDraftGuests] = useState<string[]>([])
-  const [draftGuestInput, setDraftGuestInput] = useState("")
-  const [draftMeetLink, setDraftMeetLink] = useState(true)
-  const [draftNotes, setDraftNotes] = useState("")
-  const [isPending, startTransition] = useTransition()
-  const draftTitleRef = useRef<HTMLInputElement>(null)
-  const draftPopoverRef = useRef<HTMLDivElement>(null)
-
-  // Owner of draft event (null = self, userId = another user)
+  // Calendario proposto: se è acceso solo quello di un collega, il suo
   const [draftForUser, setDraftForUser] = useState<string | null>(null)
-
-  // Preset state
-  const [draftPreset, setDraftPreset] = useState<EventPresetId>("custom")
-
-  // Autoscuola combobox state (free text + optional record selection)
-  const [draftAutoscuolaText, setDraftAutoscuolaText] = useState("")
-  const [draftAutoscuola, setDraftAutoscuola] = useState<AutoscuolaResult | null>(null)
-  const [autoscuolaResults, setAutoscuolaResults] = useState<AutoscuolaResult[]>([])
-  const [showAutoscuolaDropdown, setShowAutoscuolaDropdown] = useState(false)
-  const autoscuolaSearchTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const autoscuolaDropdownRef = useRef<HTMLDivElement>(null)
 
   // RSVP state
   const [isRsvpPending, startRsvpTransition] = useTransition()
@@ -196,116 +168,13 @@ export function CalendarioClient({
     return () => clearInterval(timer)
   }, [])
 
-  // Drag state for popover
-  const [dragOffset, setDragOffset] = useState<{ x: number; y: number } | null>(null)
-  const isDraggingPopover = useRef(false)
+  // Distanza del riquadro dettagli dall’evento
+  const POPOVER_GAP = 12
 
   const clearDraft = useCallback(() => {
     setDraft(null)
-    setDraftPopoverPos(null)
-    setDraftTitle("")
     setDraftForUser(null)
-    setDraftGuests([])
-    setDraftGuestInput("")
-    setDraftMeetLink(true)
-    setDraftNotes("")
-    setDragOffset(null)
-    setDraftPreset("custom")
-    setDraftAutoscuolaText("")
-    setDraftAutoscuola(null)
-    setAutoscuolaResults([])
-    setShowAutoscuolaDropdown(false)
   }, [])
-
-  // Position the draft popover next to the draft event element
-  const POPOVER_W = 400
-  // Altezza del modulo più lungo (evento personalizzato)
-  const POPOVER_H = 770
-  const POPOVER_GAP = 12
-  const updateDraftPopoverPos = useCallback(() => {
-    const el = document.querySelector(`[data-event-id="${DRAFT_ID}"]`) as HTMLElement | null
-    if (!el) {
-      // Bozza fuori dagli orari mostrati: il modulo si apre al centro
-      setDraftPopoverPos({
-        top: Math.max(8, Math.min(window.innerHeight * 0.1, window.innerHeight - POPOVER_H - 8)),
-        left: Math.max(8, (window.innerWidth - POPOVER_W) / 2),
-      })
-      setDragOffset(null)
-      return
-    }
-    const rect = el.getBoundingClientRect()
-
-    // Try right side first; if not enough space, go left
-    const spaceRight = window.innerWidth - rect.right - POPOVER_GAP
-    const spaceLeft = rect.left - POPOVER_GAP
-
-    let left: number
-    if (spaceRight >= POPOVER_W) {
-      left = rect.right + POPOVER_GAP
-    } else if (spaceLeft >= POPOVER_W) {
-      left = rect.left - POPOVER_W - POPOVER_GAP
-    } else {
-      // Fallback: center on screen
-      left = Math.max(8, (window.innerWidth - POPOVER_W) / 2)
-    }
-
-    // Clamp top so popover always has room — prefer aligning to event top,
-    // but slide up so that the buttons at the bottom stay on screen
-    const maxTop = Math.max(8, Math.min(window.innerHeight * 0.2, window.innerHeight - POPOVER_H - 8))
-    setDraftPopoverPos({
-      top: Math.min(Math.max(8, rect.top), maxTop),
-      left,
-    })
-    setDragOffset(null)
-  }, [])
-
-  // Click outside to dismiss draft popover
-  useEffect(() => {
-    if (!draft) return
-    function handleClick(e: MouseEvent) {
-      const popover = draftPopoverRef.current
-      // If clicking inside popover, ignore
-      if (popover && popover.contains(e.target as Node)) return
-      // If clicking the draft event itself (drag/resize), ignore
-      if ((e.target as HTMLElement).closest(`[data-event-id="${DRAFT_ID}"]`)) return
-      // Dismiss draft
-      clearDraft()
-    }
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") clearDraft()
-    }
-    document.addEventListener("mousedown", handleClick)
-    document.addEventListener("keydown", handleKeyDown)
-    return () => {
-      document.removeEventListener("mousedown", handleClick)
-      document.removeEventListener("keydown", handleKeyDown)
-    }
-  }, [draft, clearDraft])
-
-  // Focus title input when draft popover appears
-  useEffect(() => {
-    if (draft && draftPopoverPos) {
-      setTimeout(() => draftTitleRef.current?.focus(), 50)
-    }
-  }, [draft, draftPopoverPos])
-
-  // Autoscuola search debounce — only search when no record is selected (free text mode)
-  useEffect(() => {
-    if (autoscuolaSearchTimeout.current) clearTimeout(autoscuolaSearchTimeout.current)
-    if (draftAutoscuola || draftAutoscuolaText.length < 2) {
-      setAutoscuolaResults([])
-      setShowAutoscuolaDropdown(false)
-      return
-    }
-    autoscuolaSearchTimeout.current = setTimeout(async () => {
-      const results = await searchAutoscuole(draftAutoscuolaText)
-      setAutoscuolaResults(results)
-      setShowAutoscuolaDropdown(results.length > 0)
-    }, 300)
-    return () => {
-      if (autoscuolaSearchTimeout.current) clearTimeout(autoscuolaSearchTimeout.current)
-    }
-  }, [draftAutoscuolaText, draftAutoscuola])
 
   // Close new event menu on outside click
   useEffect(() => {
@@ -318,64 +187,6 @@ export function CalendarioClient({
     document.addEventListener("mousedown", handleClick)
     return () => document.removeEventListener("mousedown", handleClick)
   }, [showNewEventMenu])
-
-  // Close autoscuola dropdown on outside click
-  useEffect(() => {
-    if (!showAutoscuolaDropdown) return
-    function handleClick(e: MouseEvent) {
-      if (autoscuolaDropdownRef.current && !autoscuolaDropdownRef.current.contains(e.target as Node)) {
-        setShowAutoscuolaDropdown(false)
-      }
-    }
-    document.addEventListener("mousedown", handleClick)
-    return () => document.removeEventListener("mousedown", handleClick)
-  }, [showAutoscuolaDropdown])
-
-  // Compute auto-generated title for non-custom presets
-  const computedTitle = (() => {
-    if (draftPreset === "custom") return null
-    const preset = EVENT_PRESETS.find((p) => p.id === draftPreset)!
-    return preset.titleTemplate.replace("{autoscuola}", draftAutoscuolaText.trim())
-  })()
-
-  // Helper: apply preset to draft
-  const applyPreset = useCallback((presetId: EventPresetId, currentDraft: DraftEvent | null) => {
-    const preset = EVENT_PRESETS.find((p) => p.id === presetId)!
-    setDraftPreset(presetId)
-    setDraftMeetLink(preset.meet)
-
-    // Update duration — don't reposition popover (preserve user's drag)
-    if (currentDraft) {
-      const newEnd = new Date(new Date(currentDraft.start).getTime() + preset.duration * 60 * 1000).toISOString()
-      setDraft({ ...currentDraft, end: newEnd })
-    }
-  }, [])
-
-  // Handle autoscuola selection from dropdown
-  const handleSelectAutoscuola = useCallback((result: AutoscuolaResult) => {
-    setDraftAutoscuola(result)
-    setDraftAutoscuolaText(result.name)
-    setAutoscuolaResults([])
-    setShowAutoscuolaDropdown(false)
-
-    // Add email to guests if present and not already there
-    if (result.email && !draftGuests.includes(result.email)) {
-      setDraftGuests((prev) => [...prev, result.email!])
-    }
-  }, [draftGuests])
-
-  // Handle free text change in autoscuola field — clears record selection
-  const handleAutoscuolaTextChange = useCallback((text: string) => {
-    // If user edits text after selecting a record, clear the selection
-    if (draftAutoscuola && text !== draftAutoscuola.name) {
-      // Remove the autoscuola's email from guests
-      if (draftAutoscuola.email) {
-        setDraftGuests((prev) => prev.filter((g) => g !== draftAutoscuola.email))
-      }
-      setDraftAutoscuola(null)
-    }
-    setDraftAutoscuolaText(text)
-  }, [draftAutoscuola])
 
   // «+» → tipo di evento → finestra «Nuovo evento» (la stessa di scheda e Pipeline, specifiche sezione 7)
   const openNewEvent = useCallback((presetId: EventPresetId) => {
@@ -515,10 +326,6 @@ export function CalendarioClient({
       end: end.toISOString(),
       title: "(Senza titolo)",
     })
-    setDraftTitle("")
-    setDraftPreset("custom")
-    setDraftAutoscuolaText("")
-    setDraftAutoscuola(null)
 
     // Pre-set owner: if exactly one other calendar is active (and mine is off), default to them
     if (activeSales.size === 1 && !showMyCalendar) {
@@ -527,9 +334,8 @@ export function CalendarioClient({
       setDraftForUser(null)
     }
 
-    // Wait for draft event to render, then position popover
-    setTimeout(updateDraftPopoverPos, 80)
-  }, [updateDraftPopoverPos, activeSales, showMyCalendar])
+    setNewEventPreset("custom")
+  }, [activeSales, showMyCalendar])
 
   // Draft event drag/resize -> update draft times
   const handleEventChange = useCallback((id: string, start: Date, end: Date) => {
@@ -542,41 +348,6 @@ export function CalendarioClient({
     }
   }, [detailEditMode, selectedEvent?.id])
 
-  const handleEventChangeEnd = useCallback(() => {
-    if (draft) setTimeout(updateDraftPopoverPos, 30)
-  }, [draft, updateDraftPopoverPos])
-
-  // Create event from draft popover
-  const handleDraftSubmit = useCallback(() => {
-    if (!draft) return
-    const title = draftPreset !== "custom"
-      ? (computedTitle?.trim() || "Nuovo evento")
-      : (draftTitle.trim() || "Nuovo evento")
-
-    startTransition(async () => {
-      try {
-        await createCalendarEvent({
-          title,
-          description: draftNotes || undefined,
-          startDateTime: new Date(draft.start).toISOString(),
-          endDateTime: new Date(draft.end).toISOString(),
-          guests: draftGuests,
-          addMeetLink: draftMeetLink,
-          autoscuolaId: draftAutoscuola?.id,
-          forUserId: draftForUser ?? undefined,
-          kind: draftPreset,
-        })
-        clearDraft()
-        refreshEvents()
-        // Refresh the target user's events if creating for someone else
-        if (draftForUser && currentDateRange.current) {
-          fetchSalesEvents(new Set([draftForUser]), currentDateRange.current.start, currentDateRange.current.end)
-        }
-      } catch {
-        // ignore
-      }
-    })
-  }, [draft, draftPreset, computedTitle, draftTitle, draftNotes, draftGuests, draftMeetLink, draftAutoscuola, draftForUser, refreshEvents, clearDraft, fetchSalesEvents])
 
   // RSVP handler
   const handleRsvp = useCallback((eventId: string, status: "accepted" | "declined" | "tentative") => {
@@ -603,12 +374,11 @@ export function CalendarioClient({
     }),
     ...(draft ? [{
       id: DRAFT_ID,
-      title: (draftPreset !== "custom" ? computedTitle : draftTitle) || "(Senza titolo)",
+      title: "Nuovo evento",
       start: new Date(draft.start),
       end: new Date(draft.end),
       allDay: false,
       tone: "draft" as const,
-      editable: true,
     }] : []),
     ...salesUsers.filter((user) => activeSales.has(user.id)).flatMap((user) =>
       (salesEvents[user.id] ?? []).map((e): CalItem => ({
@@ -640,7 +410,7 @@ export function CalendarioClient({
     onSelect: handleSelect,
     onItemClick: handleEventClick,
     onItemChange: handleEventChange,
-    onItemChangeEnd: handleEventChangeEnd,
+    onItemChangeEnd: () => {},
   }
 
   return (
@@ -1050,290 +820,13 @@ export function CalendarioClient({
         </div>
       )}
 
-      {/* Draft popover — no mask, floating next to draft block */}
-      {draft && draftPopoverPos && (() => {
-        const popoverTop = Math.max(8, (dragOffset?.y ?? 0) + draftPopoverPos.top)
-        return (
-        <div
-          ref={draftPopoverRef}
-          className="fixed z-50 w-[400px] max-w-[calc(100vw-16px)] [@media(max-height:785px)]:max-h-[calc(100dvh-16px)] [@media(max-height:785px)]:overflow-y-auto rounded-[20px] border border-border-1 bg-surface shadow-xl"
-          style={{
-            top: popoverTop,
-            left: Math.max(8, Math.min(
-              (dragOffset?.x ?? 0) + draftPopoverPos.left,
-              window.innerWidth - 420
-            )),
-          }}
-        >
-          {/* Drag handle bar */}
-          <div
-            className="flex cursor-grab items-center justify-center rounded-t-[20px] py-2 active:cursor-grabbing"
-            onMouseDown={(e) => {
-              e.preventDefault()
-              isDraggingPopover.current = true
-              const startX = e.clientX
-              const startY = e.clientY
-              const startOffsetX = dragOffset?.x ?? 0
-              const startOffsetY = dragOffset?.y ?? 0
-
-              function onMove(ev: MouseEvent) {
-                if (!isDraggingPopover.current) return
-                setDragOffset({
-                  x: startOffsetX + (ev.clientX - startX),
-                  y: startOffsetY + (ev.clientY - startY),
-                })
-              }
-              function onUp() {
-                isDraggingPopover.current = false
-                document.removeEventListener("mousemove", onMove)
-                document.removeEventListener("mouseup", onUp)
-              }
-              document.addEventListener("mousemove", onMove)
-              document.addEventListener("mouseup", onUp)
-            }}
-          >
-            <div className="h-1 w-8 rounded-full bg-ink-300/50" />
-          </div>
-
-          <div className="px-6 pb-6">
-            {/* Header */}
-            <div className="mb-5 flex items-center justify-between">
-              <h2 className="text-[18px] font-bold text-ink-900">Nuovo meeting</h2>
-              <button
-                onClick={clearDraft}
-                className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-ink-400 transition-colors hover:bg-surface-2 hover:text-ink-600"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-          <div className="flex flex-col gap-4">
-            {/* Owner selector */}
-            {salesUsers.length > 0 && (
-              <div>
-                <label className="mb-1.5 block text-[12.5px] font-medium text-ink-700">Calendario di</label>
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => setDraftForUser(null)}
-                    className="rounded-[999px] px-2.5 py-1 text-[11.5px] font-semibold transition-colors"
-                    style={{
-                      backgroundColor: !draftForUser ? "#111111" : "#f7f7f7",
-                      color: !draftForUser ? "white" : "#6a6a6a",
-                    }}
-                  >
-                    {currentUser?.name?.split(" ")[0] ?? "Tu"} (tu)
-                  </button>
-                  {salesUsers.map((u) => (
-                    <button
-                      key={u.id}
-                      type="button"
-                      onClick={() => setDraftForUser(u.id)}
-                      className="rounded-[999px] px-2.5 py-1 text-[11.5px] font-semibold transition-colors"
-                      style={{
-                        backgroundColor: draftForUser === u.id ? (u.color ?? "#6a6a6a") : "#f7f7f7",
-                        color: draftForUser === u.id ? "white" : "#6a6a6a",
-                      }}
-                    >
-                      {u.name.split(" ")[0]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Preset pills */}
-            <div>
-              <label className="mb-1.5 block text-[12.5px] font-medium text-ink-700">Tipo evento</label>
-              <div className="flex flex-wrap gap-1.5">
-                {EVENT_PRESETS.map((preset) => (
-                  <button
-                    key={preset.id}
-                    onClick={() => applyPreset(preset.id, draft)}
-                    className={`h-7 cursor-pointer rounded-[999px] border px-3 text-[11.5px] font-semibold transition-all ${
-                      draftPreset === preset.id
-                        ? "border-[#111111] bg-[#111111]/10 text-[#111111]"
-                        : "border-border-1 text-ink-500 hover:bg-surface-2"
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Autoscuola combobox */}
-            <div ref={autoscuolaDropdownRef} className="relative">
-              <label className="mb-1.5 block text-[12.5px] font-medium text-ink-700">Autoscuola</label>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-400" />
-                <input
-                  value={draftAutoscuolaText}
-                  onChange={(e) => handleAutoscuolaTextChange(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !showAutoscuolaDropdown) handleDraftSubmit() }}
-                  placeholder="Nome autoscuola (facoltativo)"
-                  className={`h-[38px] w-full rounded-[10px] border bg-surface pl-9 pr-3 text-[13px] text-ink-900 outline-none placeholder:text-ink-400 focus:border-[#111111] focus:ring-2 focus:ring-[#111111]/20 ${
-                    draftAutoscuola ? "border-[#111111]/40" : "border-border-1"
-                  }`}
-                />
-                {draftAutoscuola && (
-                  <span className="absolute right-3 top-1/2 -translate-y-1/2 rounded-[4px] bg-[#111111]/10 px-1.5 py-0.5 text-[10px] font-semibold text-[#111111]">
-                    Collegata
-                  </span>
-                )}
-              </div>
-              {showAutoscuolaDropdown && (
-                <div className="absolute left-0 right-0 top-full z-10 mt-1 max-h-[200px] overflow-y-auto rounded-[12px] border border-border-1 bg-surface shadow-lg">
-                  {autoscuolaResults.map((r) => (
-                    <button
-                      key={r.id}
-                      onClick={() => handleSelectAutoscuola(r)}
-                      className="flex w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left transition-colors hover:bg-surface-2"
-                    >
-                      <Building className="h-3.5 w-3.5 shrink-0 text-ink-400" />
-                      <div className="min-w-0">
-                        <p className="truncate text-[13px] font-medium text-ink-900">{r.name}</p>
-                        <p className="text-[11px] text-ink-400">{r.town}, {r.province}</p>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Title — only shown for "custom" preset */}
-            {draftPreset === "custom" && (
-              <div>
-                <label className="mb-1.5 block text-[12.5px] font-medium text-ink-700">Titolo</label>
-                <input
-                  ref={draftTitleRef}
-                  value={draftTitle}
-                  onChange={(e) => setDraftTitle(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) handleDraftSubmit() }}
-                  placeholder="Meeting con…"
-                  className="h-[38px] w-full rounded-[10px] border border-border-1 bg-surface px-3 text-[13px] text-ink-900 outline-none placeholder:text-ink-400 focus:border-[#111111] focus:ring-2 focus:ring-[#111111]/20"
-                />
-              </div>
-            )}
-
-            {/* Date/time */}
-            <div className="grid grid-cols-2 gap-3">
-              <DateTimePicker
-                label="Inizio"
-                value={toLocalISOString(new Date(draft.start))}
-                onChange={(v) => {
-                  const newStart = new Date(v.replace("T", " "))
-                  const oldDuration = new Date(draft.end).getTime() - new Date(draft.start).getTime()
-                  setDraft({
-                    ...draft,
-                    start: newStart.toISOString(),
-                    end: new Date(newStart.getTime() + oldDuration).toISOString(),
-                  })
-                }}
-              />
-              <DateTimePicker
-                label="Fine"
-                value={toLocalISOString(new Date(draft.end))}
-                onChange={(v) => {
-                  setDraft({ ...draft, end: new Date(v.replace("T", " ")).toISOString() })
-                }}
-              />
-            </div>
-
-            {/* Guests */}
-            <div>
-              <label className="mb-1.5 block text-[12.5px] font-medium text-ink-700">Ospiti</label>
-              <div className="flex flex-wrap gap-1.5 rounded-[10px] border border-border-1 bg-surface p-2">
-                {draftGuests.map((g) => (
-                  <span key={g} className="flex items-center gap-1 rounded-[6px] bg-surface-2 px-2 py-1 text-[12px] text-ink-700">
-                    {g}
-                    <button onClick={() => setDraftGuests(draftGuests.filter((x) => x !== g))} className="cursor-pointer text-ink-400 hover:text-red-500">
-                      <Trash2 className="h-3 w-3" />
-                    </button>
-                  </span>
-                ))}
-                <input
-                  value={draftGuestInput}
-                  onChange={(e) => setDraftGuestInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === ",") {
-                      e.preventDefault()
-                      const email = draftGuestInput.trim()
-                      if (email && email.includes("@") && !draftGuests.includes(email)) {
-                        setDraftGuests([...draftGuests, email])
-                        setDraftGuestInput("")
-                      }
-                    }
-                  }}
-                  onBlur={() => {
-                    const email = draftGuestInput.trim()
-                    if (email && email.includes("@") && !draftGuests.includes(email)) {
-                      setDraftGuests([...draftGuests, email])
-                      setDraftGuestInput("")
-                    }
-                  }}
-                  placeholder={draftGuests.length === 0 ? "email@esempio.com" : ""}
-                  className="min-w-[120px] flex-1 bg-transparent px-1 py-1 text-[12.5px] text-ink-900 outline-none placeholder:text-ink-400"
-                />
-              </div>
-            </div>
-
-            {/* Meet link toggle */}
-            <label className="flex cursor-pointer items-center gap-3">
-              <div
-                onClick={() => setDraftMeetLink(!draftMeetLink)}
-                className="flex h-5 w-9 items-center rounded-full p-0.5 transition-colors"
-                style={{ backgroundColor: draftMeetLink ? "#111111" : "#dddddd" }}
-              >
-                <div
-                  className="h-4 w-4 rounded-full bg-white shadow transition-transform"
-                  style={{ transform: draftMeetLink ? "translateX(16px)" : "translateX(0)" }}
-                />
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Video className="h-3.5 w-3.5 text-ink-500" />
-                <span className="text-[13px] font-medium text-ink-700">Crea link Google Meet</span>
-              </div>
-            </label>
-
-            {/* Notes */}
-            <div>
-              <label className="mb-1.5 block text-[12.5px] font-medium text-ink-700">Note (opzionale)</label>
-              <textarea
-                value={draftNotes}
-                onChange={(e) => setDraftNotes(e.target.value)}
-                placeholder="Aggiungi dettagli…"
-                rows={3}
-                className="w-full resize-none rounded-[10px] border border-border-1 bg-surface p-3 text-[13px] text-ink-900 outline-none placeholder:text-ink-400 focus:border-[#111111] focus:ring-2 focus:ring-[#111111]/20"
-              />
-            </div>
-
-            {/* Actions */}
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                onClick={clearDraft}
-                className="h-9 cursor-pointer rounded-[999px] border border-border-1 px-4 text-[13px] font-medium text-ink-600 transition-colors hover:bg-surface-2"
-              >
-                Annulla
-              </button>
-              <button
-                onClick={handleDraftSubmit}
-                disabled={isPending}
-                className="flex h-9 cursor-pointer items-center gap-1.5 rounded-[999px] bg-[#111111] px-5 text-[13px] font-semibold text-white transition-colors hover:bg-[#111111]/90 disabled:opacity-50"
-              >
-                {isPending ? "Creazione..." : "Crea evento"}
-              </button>
-            </div>
-          </div>
-          </div>
-        </div>
-        )
-      })()}
-
       {newEventPreset && (
         <MeetingDialog
           heading="Nuovo evento"
           initialPreset={newEventPreset}
+          initialStart={draft ? wallFromInstant(new Date(draft.start)) : undefined}
+          initialEnd={draft ? wallFromInstant(new Date(draft.end)) : undefined}
+          initialForUser={draftForUser}
           colleagues={salesUsers.map((u) => ({ id: u.id, name: u.name }))}
           currentUserName={currentUser?.name ?? ""}
           googleConnected
@@ -1343,7 +836,10 @@ export function CalendarioClient({
             const range = currentDateRange.current
             if (range && activeSales.size) fetchSalesEvents(activeSales, range.start, range.end)
           }}
-          onClose={() => setNewEventPreset(null)}
+          onClose={() => {
+            setNewEventPreset(null)
+            clearDraft()
+          }}
         />
       )}
     </div>
