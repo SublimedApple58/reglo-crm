@@ -159,9 +159,8 @@ export function NovitaDialog({ onClose }: { onClose: () => void }) {
             </p>
           </div>
         </div>
-        {/* Se non c'è spazio (passaggio con «Vedi meglio») i pallini vanno interi sopra i pulsanti */}
-        <div className="flex flex-wrap items-center gap-3 max-lg:pt-4">
-          <div className="flex min-w-[170px] flex-1 gap-1.5">
+        <div className="flex items-center gap-3 max-lg:pt-4">
+          <div className="flex min-w-0 flex-1 gap-1.5">
             {STEPS.map((s, i) => (
               <button
                 key={s.key}
@@ -175,23 +174,7 @@ export function NovitaDialog({ onClose }: { onClose: () => void }) {
               />
             ))}
           </div>
-          <div className="ml-auto flex items-center gap-3">
-            {/* Specs: «Vedi meglio» sta allineato ai pulsanti di navigazione */}
-            {current.key === "pay" && (
-              <button
-                type="button"
-                onClick={() => setZoom(true)}
-                aria-haspopup="dialog"
-                className={`flex h-[52px] shrink-0 cursor-pointer items-center gap-2 rounded-full bg-[#f2f2f2] px-[18px] text-[14px] font-semibold text-[#111111] transition-colors duration-[120ms] hover:bg-[#e9e9e9] ${FOCUS}`}
-              >
-                <Icon
-                  paths={["M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"]}
-                  size={16}
-                  stroke={2}
-                />
-                Vedi meglio
-              </button>
-            )}
+          <div className="flex items-center gap-3">
             {step > 0 && (
               <button
                 type="button"
@@ -250,6 +233,22 @@ export function NovitaDialog({ onClose }: { onClose: () => void }) {
               className="block h-auto w-full"
             />
           </div>
+        ) : null}
+        {current.key === "pay" ? (
+          // Come nel design: in basso al centro della foto, alla stessa altezza dei pulsanti di navigazione
+          <button
+            type="button"
+            onClick={() => setZoom(true)}
+            aria-haspopup="dialog"
+            className={`absolute bottom-12 left-1/2 z-[4] flex h-11 -translate-x-1/2 cursor-pointer items-center gap-2 rounded-full bg-[rgba(255,255,255,0.9)] px-[18px] text-[14px] font-semibold text-[#111111] transition-colors duration-150 hover:bg-white max-lg:bottom-4 ${FOCUS}`}
+          >
+            <Icon
+              paths={["M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"]}
+              size={16}
+              stroke={2}
+            />
+            Vedi meglio
+          </button>
         ) : (
           <div
             key={current.key}

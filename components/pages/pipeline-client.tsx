@@ -442,7 +442,7 @@ export function PipelineClient({
 
   return (
     <div className="flex h-[calc(100dvh-3rem)] flex-col bg-white leading-[normal] text-[#222222] md:h-screen">
-      <div className="flex shrink-0 flex-col items-center gap-4 border-b border-[#efefef] px-4 pt-7 pb-5 sm:px-7">
+      <div className="flex shrink-0 flex-col items-center gap-4 px-4 pt-7 pb-1 sm:px-7">
         <h1 className="sr-only">Pipeline</h1>
         <div className="flex w-full flex-wrap items-center justify-center gap-2.5">
           <SegmentedTabs label="Vista" value={view} options={VIEW_OPTIONS} onChange={setView} iconOnly />
@@ -1109,26 +1109,27 @@ function Legend({ onClose }: { onClose: () => void }) {
     { title: "Stati attivi", stages: numbered.filter((s) => s.group === "attivi") },
     { title: "Stati di attesa e di uscita", stages: numbered.filter((s) => s.group === "uscita") },
   ]
+  // Tutta visibile senza scorrere (Gabriele): più larga, tre colonne e testo più piccolo
   return (
-    <Dialog labelledBy={titleId} onClose={onClose} className="w-[760px]">
+    <Dialog labelledBy={titleId} onClose={onClose} className="w-[980px]">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <h2 id={titleId} className="text-[22px] font-bold tracking-[-0.2px] text-[#111111]">
+          <h2 id={titleId} className="text-[20px] font-bold tracking-[-0.2px] text-[#111111]">
             Legenda degli stati
           </h2>
-          <p className="mt-1 text-[14px] text-[#6a6a6a]">Cosa significa ogni colonna della pipeline e in che ordine chiamare.</p>
+          <p className="mt-0.5 text-[13px] text-[#6a6a6a]">Cosa significa ogni colonna della pipeline e in che ordine chiamare.</p>
         </div>
         <CloseButton onClick={onClose} />
       </div>
-      <div className="mt-5 flex flex-col gap-2.5 rounded-[18px] bg-[#f7f7f7] px-[18px] py-4">
-        <span className="text-[12px] font-semibold tracking-[0.4px] text-[#6a6a6a] uppercase">Ordine delle chiamate</span>
+      <div className="mt-4 flex flex-col gap-2 rounded-[16px] bg-[#f7f7f7] px-4 py-3">
+        <span className="text-[11px] font-semibold tracking-[0.4px] text-[#6a6a6a] uppercase">Ordine delle chiamate</span>
         <ol className="flex flex-wrap gap-2">
           {CALL_ORDER.map(([id, label], i) => (
             <li
               key={label}
-              className="inline-flex h-[34px] items-center gap-2 rounded-full bg-white pr-3.5 pl-1.5 text-[14px] font-semibold text-[#111111] shadow-[inset_0_0_0_1px_#e3e3e3]"
+              className="inline-flex h-[30px] items-center gap-2 rounded-full bg-white pr-3 pl-1 text-[13px] font-semibold text-[#111111] shadow-[inset_0_0_0_1px_#e3e3e3]"
             >
-              <span className="inline-flex h-[22px] w-[22px] items-center justify-center rounded-full bg-[#111111] text-[12px] text-white">
+              <span className="inline-flex h-[22px] w-[22px] items-center justify-center rounded-full bg-[#111111] text-[11px] text-white">
                 {i + 1}
               </span>
               <Dot color={getStage(id).color} size={8} />
@@ -1139,18 +1140,18 @@ function Legend({ onClose }: { onClose: () => void }) {
       </div>
       {groups.map((g) => (
         <div key={g.title}>
-          <h3 className="mt-6 mb-1 text-[13px] font-semibold tracking-[0.4px] text-[#6a6a6a] uppercase">{g.title}</h3>
-          <div className="grid gap-x-8 sm:grid-cols-2">
+          <h3 className="mt-4 mb-0.5 text-[11px] font-semibold tracking-[0.4px] text-[#6a6a6a] uppercase">{g.title}</h3>
+          <div className="grid gap-x-6 sm:grid-cols-2 lg:grid-cols-3">
             {g.stages.map((s) => (
-              <div key={s.id} className="flex gap-3 border-b border-[#f0f0f0] py-3">
-                <span className="mt-[5px] flex self-start">
-                  <Dot color={s.color} size={10} />
+              <div key={s.id} className="flex gap-2.5 border-b border-[#f0f0f0] py-2">
+                <span className="mt-[4px] flex self-start">
+                  <Dot color={s.color} size={9} />
                 </span>
-                <span className="flex min-w-0 flex-col gap-[3px]">
-                  <span className="text-[15px] font-semibold text-[#111111]">
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="text-[14px] font-semibold text-[#111111]">
                     {s.n}. {s.label}
                   </span>
-                  <span className="text-[14px] leading-[1.45] text-[#6a6a6a]">{STAGE_DESCRIPTIONS[s.id]}</span>
+                  <span className="text-[12.5px] leading-[1.4] text-[#6a6a6a]">{STAGE_DESCRIPTIONS[s.id]}</span>
                 </span>
               </div>
             ))}
