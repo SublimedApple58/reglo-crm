@@ -322,8 +322,8 @@ export function WeekGrid({ days, now, items, selectable, onSelect, onItemClick, 
                     className="pointer-events-none absolute inset-x-0 z-[3] h-0.5"
                     style={{ top: nowTop, background: NOW }}
                   >
-                    {/* L'orario sta attaccato al pallino, dentro la colonna di oggi (Gabriele) */}
-                    <span className="absolute top-1/2 left-0 flex -translate-y-1/2 items-center">
+                    {/* Pallino sul bordo sinistro di oggi, orario attaccato alla sua sinistra: sporge sul giorno prima (Gabriele) */}
+                    <span className="absolute top-1/2 right-[calc(100%-5px)] flex -translate-y-1/2 items-center">
                       <span
                         className="rounded-[6px] px-[5px] py-0.5 text-[11px] leading-[14px] font-semibold text-white"
                         style={{ background: NOW }}
