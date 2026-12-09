@@ -1,8 +1,9 @@
-import { and, eq, inArray } from "drizzle-orm"
+import { and, eq, gte, inArray } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { autoscuole } from "@/lib/db/schema"
+import { autoscuole, users } from "@/lib/db/schema"
 import { getGoogleCalendarClient } from "@/lib/google/client"
-import { instantFromWall } from "@/lib/rome-time"
+import { instantFromWall, storedFromWall, wallFromInstant, wallFromStored } from "@/lib/rome-time"
+import { groupIdsOf, visibleSede } from "@/lib/groups"
 import { CALLBACK_CONTACTS, type CallbackContact } from "@/lib/callback"
 
 // Prossimo richiamo su Google Calendar (Gabriele, 9/12/2026): un evento di 10 minuti sul calendario
@@ -98,4 +99,36 @@ export async function removeCallbackEvents(groupIds: string[], userIds: (string 
   } catch (e) {
     console.error("Evento del richiamo non tolto da Google", e)
   }
+}
+
+/**
+ * Rimette su Google i richiami futuri già fissati (dalle 5:46 del 9/12 non creavano l'evento).
+ * Senza run elenca soltanto. Si può rilanciare: syncCallbackEvent toglie prima quelli futuri.
+ */
+export async function backfillCallbackEvents(run: boolean) {
+  const now = wallFromInstant(new Date())
+  const rows = await db
+    .select({
+      id: autoscuole.id,
+      name: autoscuole.name,
+      followUpAt: autoscuole.followUpAt,
+      contact: autoscuole.callbackContact,
+      assignedTo: autoscuole.assignedTo,
+      sales: users.name,
+    })
+    .from(autoscuole)
+    .leftJoin(users, eq(users.id, autoscuole.assignedTo))
+    .where(and(eq(autoscuole.stageId, "da_richiamare"), gte(autoscuole.followUpAt, storedFromWall(now)), visibleSede))
+    .orderBy(autoscuole.followUpAt)
+
+  const out: { quando: string; autoscuola: string; sales: string; google: boolean }[] = []
+  for (const r of rows) {
+    const wall = wallFromStored(r.followUpAt!)
+    const google = !!r.assignedTo && !!(await getGoogleCalendarClient(r.assignedTo).catch(() => null))
+    out.push({ quando: wall.replace("T", " "), autoscuola: r.name, sales: r.sales ?? "nessuno", google })
+    if (run && r.assignedTo && google) {
+      await syncCallbackEvent(r.id, await groupIdsOf(r.id), wall, (r.contact || null) as CallbackContact | null, r.assignedTo)
+    }
+  }
+  return out
 }
