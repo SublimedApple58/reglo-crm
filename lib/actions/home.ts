@@ -3,7 +3,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm"
 import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
-import { activities, autoscuole } from "@/lib/db/schema"
+import { activities, autoscuole, homeDone } from "@/lib/db/schema"
 import { getCalendarEvents } from "@/lib/actions/calendar"
 import { addMinutes, instantFromWall, storedFromWall, wallFromInstant } from "@/lib/rome-time"
 import { trialDaysLeft } from "@/lib/stage-rules"
@@ -18,6 +18,8 @@ export type HomeData = {
   trials: (HomeTodo & { left: number })[]
   queue: QueueCounts
   googleConnected: boolean
+  /** Righe segnate come fatte oggi (tabella home_done). */
+  done: string[]
 }
 
 function kindOf(kind: string | null, title: string): AgendaKind {
@@ -159,5 +161,25 @@ export async function getHomeData(googleConnected: boolean): Promise<HomeData> {
     daChiamare,
   }
 
-  return { agenda, confirm, postDemo, trials, queue, googleConnected }
+  const doneRows = await db
+    .select({ itemId: homeDone.itemId })
+    .from(homeDone)
+    .where(and(eq(homeDone.userId, me), eq(homeDone.day, today)))
+
+  return { agenda, confirm, postDemo, trials, queue, googleConnected, done: doneRows.map((r) => r.itemId) }
+}
+
+/** Segna o toglie il cerchio «fatto» di una riga della Home, per oggi (ora italiana). */
+export async function setHomeDone(itemId: string, done: boolean) {
+  const session = await auth()
+  if (!session?.user?.id) throw new Error("Non autorizzato")
+  const day = wallFromInstant(new Date()).slice(0, 10)
+  const id = itemId.slice(0, 200)
+  if (done) {
+    await db.insert(homeDone).values({ userId: session.user.id, day, itemId: id }).onConflictDoNothing()
+  } else {
+    await db
+      .delete(homeDone)
+      .where(and(eq(homeDone.userId, session.user.id), eq(homeDone.day, day), eq(homeDone.itemId, id)))
+  }
 }

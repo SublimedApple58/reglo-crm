@@ -293,3 +293,33 @@
   from { opacity: 0; transform: translateY(10px) scale(0.98); }
   to { opacity: 1; transform: none; }
 }
+
+/* Colori a tema (Focus.dc.html): fuori dal Focus valgono quelli chiari; il Focus mette
+   .fx-theme-dark su <html> e così anche le finestre (in un portal) diventano scure. */
+:root, .fx-theme-light { --c-ffffff:#ffffff;--c-f9f9f9:#f9f9f9;--c-f7f7f7:#f7f7f7;--c-f5f5f5:#f5f5f5;--c-f2f2f2:#f2f2f2;--c-f0f0f0:#f0f0f0;--c-efefef:#efefef;--c-eeeeee:#eeeeee;--c-ececec:#ececec;--c-ebebeb:#ebebeb;--c-e6e6e6:#e6e6e6;--c-dddddd:#dddddd;--c-d9d9d9:#d9d9d9;--c-d4d4d4:#d4d4d4;--c-cfcfcf:#cfcfcf;--c-c9c9c9:#c9c9c9;--c-c4c4c4:#c4c4c4;--c-bdbdbd:#bdbdbd;--c-b5b5b5:#b5b5b5;--c-a3a3a3:#a3a3a3;--c-9a9a9a:#9a9a9a;--c-8a8a8a:#8a8a8a;--c-6a6a6a:#6a6a6a;--c-4a4a4a:#4a4a4a;--c-2b2b2b:#2b2b2b;--c-222222:#222222;--c-111111:#111111;--c-ecedfb:#ecedfb;--c-e3f5ea:#e3f5ea;--c-eef8f1:#eef8f1;--c-fdeee0:#fdeee0;--c-fdecea:#fdecea;--c-c9cbf5:#c9cbf5;--c-on-ink:#ffffff;--c-violet:#3b3fb0;--c-1f7a45:#1f7a45;--c-b3261e:#b3261e;--c-c13515:#c13515;--c-b8901a:#b8901a;--c-thumb:#ffffff }
+.fx-theme-dark { --c-thumb:#3a3a3f;--c-ffffff:#1c1c1f;--c-f9f9f9:#111113;--c-f7f7f7:#242428;--c-f5f5f5:#242428;--c-f2f2f2:#2a2a2e;--c-f0f0f0:#2a2a2e;--c-efefef:#2a2a2e;--c-eeeeee:#2a2a2e;--c-ececec:#2e2e32;--c-ebebeb:#2e2e32;--c-e6e6e6:#323236;--c-dddddd:#2e2e32;--c-d9d9d9:#3a3a3e;--c-d4d4d4:#3a3a3e;--c-cfcfcf:#4a4a4e;--c-c9c9c9:#4a4a4e;--c-c4c4c4:#55555a;--c-bdbdbd:#8a8a8f;--c-b5b5b5:#5f5f64;--c-a3a3a3:#77777c;--c-9a9a9a:#8a8a8f;--c-8a8a8a:#8f8f94;--c-6a6a6a:#a1a1a6;--c-4a4a4a:#c8c8cc;--c-2b2b2b:#dcdcdf;--c-222222:#e6e6e9;--c-111111:#f4f4f6;--c-ecedfb:#25284d;--c-e3f5ea:#163222;--c-eef8f1:#132b1d;--c-fdeee0:#3b2716;--c-fdecea:#3d1c19;--c-c9cbf5:#3a3e86;--c-on-ink:#111113;--c-violet:#9ea2ff;--c-1f7a45:#5fd08f;--c-b3261e:#ff8a80;--c-c13515:#ff7a5c;--c-b8901a:#e8c25a;color-scheme:dark }
+
+/* Animazioni del Focus (Focus.dc.html) */
+@keyframes fx-pop { 0% { transform: scale(0.3) } 60% { transform: scale(1.25) } 100% { transform: scale(1) } }
+@keyframes fx-toast { from { opacity: 0; transform: translate(-50%, 12px) } to { opacity: 1; transform: translate(-50%, 0) } }
+@keyframes fx-card { from { opacity: 0; transform: translateY(10px) } to { opacity: 1; transform: none } }
+@keyframes fx-exp { from { opacity: 0; transform: translateX(-8px) } to { opacity: 1; transform: none } }
+@keyframes fx-climb { 0% { box-shadow: 0 0 0 0 rgba(59,63,176,0) } 35% { box-shadow: 0 10px 24px -10px rgba(59,63,176,0.55) } 100% { box-shadow: 0 0 0 0 rgba(59,63,176,0) } }
+@keyframes fx-conf { 0% { transform: translate(0,0) rotate(0); opacity: 1 } 80% { opacity: 1 } 100% { transform: translate(var(--dx),var(--dy)) rotate(var(--r)); opacity: 0 } }
+@keyframes fx-wave { 0%,100% { transform: rotate(0) } 25% { transform: rotate(-9deg) } 75% { transform: rotate(7deg) } }
+@keyframes fx-glow { 0% { box-shadow: inset 0 0 0 2px #3b3fb0, 0 0 0 0 rgba(59,63,176,0.45) } 40% { box-shadow: inset 0 0 0 2px #3b3fb0, 0 0 0 14px rgba(59,63,176,0) } 100% { box-shadow: inset 0 0 0 2px #3b3fb0, 0 0 0 0 rgba(59,63,176,0) } }
+@keyframes fo-in { from { opacity: 0; transform: scale(1.035); filter: blur(10px) } to { opacity: 1; transform: none; filter: blur(0) } }
+.fx-pop { animation: fx-pop 420ms cubic-bezier(0.22,1,0.36,1) }
+.fx-toast { animation: fx-toast 220ms cubic-bezier(0.22,1,0.36,1) }
+.fx-card { animation: fx-card 320ms cubic-bezier(0.22,1,0.36,1) }
+.fx-exp { animation: fx-exp 260ms cubic-bezier(0.22,1,0.36,1) }
+.fx-climb { animation: fx-climb 1100ms cubic-bezier(0.22,1,0.36,1) }
+.fx-conf { position: absolute; left: 0; top: 0; animation: fx-conf var(--t) cubic-bezier(0.15,0.7,0.35,1) var(--d) both }
+.fx-wave { animation: fx-wave 500ms ease-in-out 4 }
+.fx-glow { animation: fx-glow 1400ms cubic-bezier(0.22,1,0.36,1) 2 }
+.fo-in { animation: fo-in 650ms cubic-bezier(0.22,1,0.36,1) both }
+.fx-noscroll { scrollbar-width: none }
+.fx-noscroll::-webkit-scrollbar { display: none }
+@media (prefers-reduced-motion: reduce) {
+  .fx-pop, .fx-toast, .fx-card, .fx-exp, .fx-climb, .fx-conf, .fx-wave, .fx-glow, .fo-in { animation: none }
+}

@@ -21,7 +21,7 @@ const MONTHS = [
 const WEEKDAYS = ["LUN", "MAR", "MER", "GIO", "VEN", "SAB", "DOM"]
 const pad = (n: number) => String(n).padStart(2, "0")
 const TIME_FIELD =
-  "h-[42px] w-[60px] rounded-[12px] bg-white text-center text-[15px] text-[#111111] shadow-[inset_0_0_0_1px_#dddddd] outline-none focus:shadow-[inset_0_0_0_1.5px_#111111]"
+  "h-[42px] w-[60px] rounded-[12px] bg-[color:var(--c-ffffff)] text-center text-[15px] text-[color:var(--c-111111)] shadow-[inset_0_0_0_1px_var(--c-dddddd)] outline-none focus:shadow-[inset_0_0_0_1.5px_var(--c-111111)]"
 
 /**
  * Calendario con orario dei mockup. `value` è ora italiana "YYYY-MM-DDTHH:mm".
@@ -108,7 +108,7 @@ export function DateTimePopover({
       ref={ref}
       role="dialog"
       aria-label={dateOnly ? "Scegli la data" : "Scegli data e orario"}
-      className={`absolute top-[calc(100%+10px)] z-[60] w-[320px] max-w-[calc(100vw-48px)] scroll-m-4 rounded-[28px] p-4 text-[#222222] duration-150 animate-in fade-in ${POPOVER} ${
+      className={`absolute top-[calc(100%+10px)] z-[60] w-[320px] max-w-[calc(100vw-48px)] scroll-m-4 rounded-[28px] p-4 text-[color:var(--c-222222)] duration-150 animate-in fade-in ${POPOVER} ${
         side === "right" ? "right-0" : "left-0"
       }`}
     >
@@ -116,7 +116,7 @@ export function DateTimePopover({
         <button type="button" onClick={() => shiftMonth(-1)} aria-label="Mese precedente" className={`h-9 w-9 ${ROUND_OUTLINE}`}>
           <Icon paths={PATHS.left} size={16} />
         </button>
-        <span aria-live="polite" className="text-[15px] font-semibold text-[#111111]">
+        <span aria-live="polite" className="text-[15px] font-semibold text-[color:var(--c-111111)]">
           {`${MONTHS[view.month]} ${view.year}`}
         </span>
         <button type="button" onClick={() => shiftMonth(1)} aria-label="Mese successivo" className={`h-9 w-9 ${ROUND_OUTLINE}`}>
@@ -127,7 +127,7 @@ export function DateTimePopover({
         {WEEKDAYS.map((d, i) => (
           <span
             key={d}
-            className={`h-7 text-[11px] leading-7 font-semibold tracking-[0.4px] ${i === 6 ? "text-[#c13515]" : "text-[#8a8a8a]"}`}
+            className={`h-7 text-[11px] leading-7 font-semibold tracking-[0.4px] ${i === 6 ? "text-[color:var(--c-c13515)]" : "text-[color:var(--c-8a8a8a)]"}`}
           >
             {d}
           </span>
@@ -150,10 +150,10 @@ export function DateTimePopover({
               onKeyDown={(e) => onDayKey(e, day)}
               className={`mx-auto h-[38px] w-full max-w-[38px] cursor-pointer rounded-full text-[14px] transition-colors duration-100 ${FOCUS} ${
                 selected
-                  ? "bg-[#111111] font-semibold text-white"
+                  ? "bg-[color:var(--c-111111)] font-semibold text-[color:var(--c-on-ink)]"
                   : day === today
-                    ? "font-semibold text-[#111111] shadow-[inset_0_0_0_1px_#111111] hover:bg-[#f0f0f0]"
-                    : `font-medium hover:bg-[#f0f0f0] ${day < today ? "text-[#c4c4c4]" : sunday ? "text-[#c13515]" : "text-[#222222]"}`
+                    ? "font-semibold text-[color:var(--c-111111)] shadow-[inset_0_0_0_1px_var(--c-111111)] hover:bg-[color:var(--c-f0f0f0)]"
+                    : `font-medium hover:bg-[color:var(--c-f0f0f0)] ${day < today ? "text-[color:var(--c-c4c4c4)]" : sunday ? "text-[color:var(--c-c13515)]" : "text-[color:var(--c-222222)]"}`
               }`}
             >
               {i + 1}
@@ -163,9 +163,9 @@ export function DateTimePopover({
       </div>
       {!dateOnly && (
         <>
-          <div className="my-3 h-px bg-[#efefef]" />
+          <div className="my-3 h-px bg-[color:var(--c-efefef)]" />
           <div className="flex items-center gap-2">
-            <span className="flex flex-1 items-center gap-2 text-[14px] text-[#6a6a6a]">
+            <span className="flex flex-1 items-center gap-2 text-[14px] text-[color:var(--c-6a6a6a)]">
               <Icon paths={PATHS.clock} size={18} />
               Orario
             </span>
@@ -219,18 +219,18 @@ export function DateTimeField({
   const [open, setOpen] = useState(false)
   return (
     <div className="relative flex min-w-0 flex-col gap-2">
-      <span className="text-[14px] font-semibold text-[#222222]">{label}</span>
+      <span className="text-[14px] font-semibold text-[color:var(--c-222222)]">{label}</span>
       <button
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`${label}: ${wallLabel(value)}`}
         onClick={() => setOpen((v) => !v)}
-        className={`flex h-11 cursor-pointer items-center gap-2 rounded-[14px] bg-white px-[18px] text-[15px] font-medium whitespace-nowrap text-[#222222] transition-shadow duration-150 ${
-          open ? "shadow-[inset_0_0_0_1.5px_#111111]" : "shadow-[inset_0_0_0_1px_#dddddd]"
+        className={`flex h-11 cursor-pointer items-center gap-2 rounded-[14px] bg-[color:var(--c-ffffff)] px-[18px] text-[15px] font-medium whitespace-nowrap text-[color:var(--c-222222)] transition-shadow duration-150 ${
+          open ? "shadow-[inset_0_0_0_1.5px_var(--c-111111)]" : "shadow-[inset_0_0_0_1px_var(--c-dddddd)]"
         } ${FOCUS}`}
       >
-        <Icon paths={PATHS.calendar} size={18} className="text-[#6a6a6a]" />
+        <Icon paths={PATHS.calendar} size={18} className="text-[color:var(--c-6a6a6a)]" />
         <span className="truncate">{wallLabel(value)}</span>
       </button>
       {open && (

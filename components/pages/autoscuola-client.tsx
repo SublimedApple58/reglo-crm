@@ -622,7 +622,7 @@ function stageTarget(body: string | null): string | null {
 function isSystemRow(a: ActivityRow) {
   return (
     a.type === "stage_change" ||
-    (a.type === "call" && a.title === SCRIPT_ACTIVITY_TITLE) ||
+    (a.type === "call" && (a.title === SCRIPT_ACTIVITY_TITLE || a.title.startsWith("Chiamata in Focus"))) ||
     (a.type === "note" && (a.title === "Assegnazione cambiata" || a.title.startsWith("Richiamo programmato") || a.title === "Richiamo tolto"))
   )
 }

@@ -163,6 +163,46 @@ export const scriptNotes = pgTable("script_notes", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 })
 
+// Esiti delle chiamate in Focus (specifiche sezione 10): punti per la Classifica e appuntamenti
+// del giorno. autoscuola_id senza vincolo: i punti restano anche se l'autoscuola viene cancellata.
+export const focusOutcomes = pgTable("focus_outcomes", {
+  id: serial("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id),
+  autoscuolaId: text("autoscuola_id"),
+  outcome: text("outcome").notNull(),
+  points: integer("points").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+})
+
+// Preferenze del venditore: tema e Non disturbare del Focus, obiettivo e giorni del Calcolatore
+export const userSettings = pgTable("user_settings", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => users.id),
+  focusTheme: text("focus_theme").notNull().default("dark"),
+  focusDnd: boolean("focus_dnd").notNull().default(false),
+  calcGoal: integer("calc_goal"),
+  /** Giorni lavorativi scelti nel Calcolatore, es. "12345" (lunedì = 1). */
+  calcDays: text("calc_days"),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+})
+
+// Cerchi «fatto» della Home: per venditore, giorno (YYYY-MM-DD, ora italiana) e riga
+export const homeDone = pgTable(
+  "home_done",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id),
+    day: text("day").notNull(),
+    itemId: text("item_id").notNull(),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.day, t.itemId] })]
+)
+
 // Sales territory assignments (region → sales)
 export const salesTerritories = pgTable("sales_territories", {
   userId: text("user_id").notNull().references(() => users.id),

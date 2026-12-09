@@ -5,11 +5,11 @@ import { createPortal } from "react-dom"
 
 // Pezzi comuni alle pagine del nuovo CRM Sales (mockup di Gabriele, dicembre 2026), alle misure dei file.
 
-export const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+export const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--c-111111)]"
 export const FIELD =
-  "h-11 w-full rounded-[14px] bg-white px-4 text-[15px] font-normal text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] outline-none transition-shadow duration-150 placeholder:text-[#9a9a9a] focus:shadow-[inset_0_0_0_1.5px_#111111]"
-export const POPOVER = "bg-white shadow-[inset_0_0_0_1px_#dddddd,0_16px_40px_-16px_rgba(0,0,0,0.25)]"
-export const ROUND_OUTLINE = `flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] transition-colors duration-[120ms] hover:bg-[#f0f0f0] ${FOCUS}`
+  "h-11 w-full rounded-[14px] bg-[color:var(--c-ffffff)] px-4 text-[15px] font-normal text-[color:var(--c-222222)] shadow-[inset_0_0_0_1px_var(--c-dddddd)] outline-none transition-shadow duration-150 placeholder:text-[color:var(--c-9a9a9a)] focus:shadow-[inset_0_0_0_1.5px_var(--c-111111)]"
+export const POPOVER = "bg-[color:var(--c-ffffff)] shadow-[inset_0_0_0_1px_var(--c-dddddd),0_16px_40px_-16px_rgba(0,0,0,0.25)]"
+export const ROUND_OUTLINE = `flex shrink-0 cursor-pointer items-center justify-center rounded-full bg-[color:var(--c-ffffff)] text-[color:var(--c-222222)] shadow-[inset_0_0_0_1px_var(--c-dddddd)] transition-colors duration-[120ms] hover:bg-[color:var(--c-f0f0f0)] ${FOCUS}`
 
 /** Icone Tabler, tratto 1,9. */
 export function Icon({
@@ -126,7 +126,7 @@ export function SalesAvatar({ person, size }: { person: Person | null | undefine
       <span
         aria-hidden="true"
         style={style}
-        className="inline-block shrink-0 rounded-full shadow-[inset_0_0_0_1.5px_#c9c9c9]"
+        className="inline-block shrink-0 rounded-full shadow-[inset_0_0_0_1.5px_var(--c-c9c9c9)]"
       />
     )
   }
@@ -135,7 +135,7 @@ export function SalesAvatar({ person, size }: { person: Person | null | undefine
       <span
         aria-hidden="true"
         style={{ ...style, backgroundImage: `url(${JSON.stringify(person.avatar)})` }}
-        className="inline-block shrink-0 rounded-full bg-[#eeeeee] bg-cover bg-center"
+        className="inline-block shrink-0 rounded-full bg-[color:var(--c-eeeeee)] bg-cover bg-center"
       />
     )
   }
@@ -249,7 +249,7 @@ export function Dialog({
 
   return createPortal(
     <div
-      className={`fixed inset-0 z-50 flex leading-[normal] text-[#222222] duration-150 animate-in fade-in ${backdrop} ${
+      className={`fixed inset-0 z-50 flex leading-[normal] text-[color:var(--c-222222)] duration-150 animate-in fade-in ${backdrop} ${
         overflow === "page" ? "overflow-y-auto" : ""
       }`}
       onPointerDown={(e) => {
@@ -265,7 +265,7 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby={labelledBy}
         tabIndex={-1}
-        className={`m-auto max-w-full rounded-[28px] bg-white p-5 outline-none sm:p-7 ${
+        className={`m-auto max-w-full rounded-[28px] bg-[color:var(--c-ffffff)] p-5 outline-none sm:p-7 ${
           overflow === "page" ? "" : "max-h-full overflow-y-auto"
         } ${className}`}
       >
@@ -420,13 +420,13 @@ export function SelectMenu({
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : show())}
         onKeyDown={onKeyDown}
-        className={`flex cursor-pointer items-center bg-white text-left text-[#222222] disabled:cursor-default ${buttonClass} ${FOCUS} ${
-          open ? "shadow-[inset_0_0_0_1.5px_#111111]" : "shadow-[inset_0_0_0_1px_#dddddd]"
+        className={`flex cursor-pointer items-center bg-[color:var(--c-ffffff)] text-left text-[color:var(--c-222222)] disabled:cursor-default ${buttonClass} ${FOCUS} ${
+          open ? "shadow-[inset_0_0_0_1.5px_var(--c-111111)]" : "shadow-[inset_0_0_0_1px_var(--c-dddddd)]"
         }`}
       >
         {buttonLeading ?? current?.leading}
-        <span className={`min-w-0 flex-1 truncate ${current?.muted ? "text-[#8a8a8a]" : ""}`}>{current?.label}</span>
-        <Icon paths={PATHS.down} size={16} className="text-[#6a6a6a]" />
+        <span className={`min-w-0 flex-1 truncate ${current?.muted ? "text-[color:var(--c-8a8a8a)]" : ""}`}>{current?.label}</span>
+        <Icon paths={PATHS.down} size={16} className="text-[color:var(--c-6a6a6a)]" />
       </button>
       {open && (
         <div
@@ -451,12 +451,12 @@ export function SelectMenu({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(option)}
                 className={`flex h-10 min-w-0 cursor-pointer items-center gap-2.5 rounded-[12px] text-left text-[14px] ${optionClass} ${
-                  option.muted ? "text-[#6a6a6a]" : "text-[#222222]"
-                } ${selected ? "bg-[#f0f0f0] font-semibold" : index === active ? "bg-[#f0f0f0] font-medium" : "font-medium"}`}
+                  option.muted ? "text-[color:var(--c-6a6a6a)]" : "text-[color:var(--c-222222)]"
+                } ${selected ? "bg-[color:var(--c-f0f0f0)] font-semibold" : index === active ? "bg-[color:var(--c-f0f0f0)] font-medium" : "font-medium"}`}
               >
                 {option.leading}
                 <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                {check && selected && <Icon paths={PATHS.check} size={16} stroke={2.2} className="text-[#111111]" />}
+                {check && selected && <Icon paths={PATHS.check} size={16} stroke={2.2} className="text-[color:var(--c-111111)]" />}
               </div>
             )
           })}
@@ -476,15 +476,15 @@ export function Dot({ color, size = 8 }: { color: string; size?: number }) {
   )
 }
 
-export const SOLID_BUTTON = `flex cursor-pointer items-center justify-center gap-2 rounded-full bg-[#111111] font-semibold whitespace-nowrap text-white transition-colors duration-150 enabled:hover:bg-[#2b2b2b] disabled:cursor-default ${FOCUS}`
-export const OUTLINE_BUTTON = `flex cursor-pointer items-center justify-center gap-2 rounded-full bg-white font-semibold whitespace-nowrap text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] transition-colors duration-150 enabled:hover:bg-[#f0f0f0] disabled:cursor-default ${FOCUS}`
+export const SOLID_BUTTON = `flex cursor-pointer items-center justify-center gap-2 rounded-full bg-[color:var(--c-111111)] font-semibold whitespace-nowrap text-[color:var(--c-on-ink)] transition-colors duration-150 enabled:hover:bg-[color:var(--c-2b2b2b)] disabled:cursor-default ${FOCUS}`
+export const OUTLINE_BUTTON = `flex cursor-pointer items-center justify-center gap-2 rounded-full bg-[color:var(--c-ffffff)] font-semibold whitespace-nowrap text-[color:var(--c-222222)] shadow-[inset_0_0_0_1px_var(--c-dddddd)] transition-colors duration-150 enabled:hover:bg-[color:var(--c-f0f0f0)] disabled:cursor-default ${FOCUS}`
 
 /** Interruttore 44×26 dei mockup (solo la parte grafica). */
 export function SwitchTrack({ on, color = "#111111" }: { on: boolean; color?: string }) {
   return (
     <span
       aria-hidden="true"
-      style={{ background: on ? color : "#d4d4d4" }}
+      style={{ background: on ? color : "var(--c-d4d4d4)" }}
       className="flex h-[26px] w-11 shrink-0 rounded-full p-[3px] transition-colors duration-200"
     >
       <span
@@ -570,13 +570,13 @@ export function SegmentedTabs<T extends string>({
       onPointerUp={(e) => end(e, true)}
       onPointerCancel={(e) => end(e, false)}
       style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}
-      className={`relative grid max-w-full touch-none rounded-full bg-[#f5f5f5] p-1 select-none ${
+      className={`relative grid max-w-full touch-none rounded-full bg-[color:var(--c-f5f5f5)] p-1 select-none ${
         disabled ? "cursor-default opacity-50" : drag === null ? "cursor-grab" : "cursor-grabbing"
       } ${className}`}
     >
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-1 rounded-full bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
+        className="pointer-events-none absolute inset-y-1 rounded-full bg-[color:var(--c-ffffff)] shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
         style={{
           left: `calc(4px + (100% - 8px) * ${ratio})`,
           width: `calc((100% - 8px) / ${count})`,
@@ -595,7 +595,7 @@ export function SegmentedTabs<T extends string>({
             if (!justDragged.current) onChange(o.value)
           }}
           className={`relative z-[1] inline-flex h-9 cursor-[inherit] items-center justify-center gap-[7px] rounded-full whitespace-nowrap transition-colors duration-200 ${textClass} ${
-            i === live ? "font-semibold text-[#111111]" : "font-medium text-[#8a8a8a]"
+            i === live ? "font-semibold text-[color:var(--c-111111)]" : "font-medium text-[color:var(--c-8a8a8a)]"
           } ${FOCUS}`}
         >
           {o.icon}

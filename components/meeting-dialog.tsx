@@ -29,10 +29,10 @@ export const DURATIONS = [30, 45, 60] as const
 
 type Linked = { id: string; name: string; email: string | null }
 
-const LABEL = "text-[14px] font-semibold text-[#222222]"
+const LABEL = "text-[14px] font-semibold text-[color:var(--c-222222)]"
 const chip = (on: boolean) =>
   `h-[38px] cursor-pointer rounded-full px-4 text-[14px] font-semibold transition-colors duration-150 ${FOCUS} ${
-    on ? "bg-[#111111] text-white" : "bg-white text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] hover:bg-[#f0f0f0]"
+    on ? "bg-[color:var(--c-111111)] text-[color:var(--c-on-ink)]" : "bg-[color:var(--c-ffffff)] text-[color:var(--c-222222)] shadow-[inset_0_0_0_1px_var(--c-dddddd)] hover:bg-[color:var(--c-f0f0f0)]"
   }`
 
 export function MeetingDialog({
@@ -173,7 +173,7 @@ export function MeetingDialog({
     <Dialog labelledBy={titleId} onClose={onClose} locked={isPending} keepOpen={dirty} overflow="page" className="w-[600px]">
       <form noValidate onSubmit={handleSubmit} className="flex flex-col gap-5">
         <div className="flex items-center justify-between gap-4">
-          <h2 id={titleId} className="text-[22px] font-bold tracking-[-0.2px] text-[#111111]">
+          <h2 id={titleId} className="text-[22px] font-bold tracking-[-0.2px] text-[color:var(--c-111111)]">
             {heading}
           </h2>
           <CloseButton onClick={onClose} disabled={isPending} />
@@ -257,18 +257,18 @@ export function MeetingDialog({
         <>
             <div className="flex flex-col gap-2">
               <span className={LABEL}>Ospiti</span>
-              <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-[14px] px-2 py-1.5 shadow-[inset_0_0_0_1px_#dddddd] transition-shadow duration-150 focus-within:shadow-[inset_0_0_0_1.5px_#111111]">
+              <div className="flex min-h-11 flex-wrap items-center gap-1.5 rounded-[14px] px-2 py-1.5 shadow-[inset_0_0_0_1px_var(--c-dddddd)] transition-shadow duration-150 focus-within:shadow-[inset_0_0_0_1.5px_var(--c-111111)]">
                 {guests.map((g) => (
                   <span
                     key={g}
-                    className="inline-flex h-[30px] max-w-full items-center gap-1 rounded-full bg-[#f0f0f0] pr-1 pl-3 text-[14px] text-[#222222]"
+                    className="inline-flex h-[30px] max-w-full items-center gap-1 rounded-full bg-[color:var(--c-f0f0f0)] pr-1 pl-3 text-[14px] text-[color:var(--c-222222)]"
                   >
                     <span className="truncate">{g}</span>
                     <button
                       type="button"
                       onClick={() => setGuests(guests.filter((x) => x !== g))}
                       aria-label={`Togli ${g}`}
-                      className={`flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#6a6a6a] hover:text-[#111111] ${FOCUS}`}
+                      className={`flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-full text-[color:var(--c-6a6a6a)] hover:text-[color:var(--c-111111)] ${FOCUS}`}
                     >
                       <Icon paths={PATHS.x} size={14} stroke={2} />
                     </button>
@@ -286,7 +286,7 @@ export function MeetingDialog({
                   }}
                   placeholder="Aggiungi email e premi Invio"
                   aria-label="Aggiungi ospite"
-                  className="h-[30px] min-w-[180px] flex-1 bg-transparent px-1.5 text-[14px] text-[#222222] outline-none placeholder:text-[#9a9a9a]"
+                  className="h-[30px] min-w-[180px] flex-1 bg-transparent px-1.5 text-[14px] text-[color:var(--c-222222)] outline-none placeholder:text-[color:var(--c-9a9a9a)]"
                 />
               </div>
             </div>
@@ -296,31 +296,31 @@ export function MeetingDialog({
               role="switch"
               aria-checked={addMeetLink}
               onClick={() => setAddMeetLink((v) => !v)}
-              className={`flex cursor-pointer items-center gap-3 rounded-[8px] text-left text-[15px] text-[#222222] ${FOCUS}`}
+              className={`flex cursor-pointer items-center gap-3 rounded-[8px] text-left text-[15px] text-[color:var(--c-222222)] ${FOCUS}`}
             >
               <SwitchTrack on={addMeetLink} color="#3b3fb0" />
               <span className="flex items-center gap-2">
-                <Icon paths={PATHS.video} size={18} className="text-[#6a6a6a]" />
+                <Icon paths={PATHS.video} size={18} className="text-[color:var(--c-6a6a6a)]" />
                 Crea link Google Meet
               </span>
             </button>
 
             <label className="flex flex-col gap-2">
               <span className={LABEL}>
-                Note <span className="font-medium text-[#8a8a8a]">(facoltative)</span>
+                Note <span className="font-medium text-[color:var(--c-8a8a8a)]">(facoltative)</span>
               </span>
               <textarea
                 rows={3}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Aggiungi dettagli per l'invito"
-                className="min-h-[88px] w-full resize-y rounded-[14px] bg-white px-4 py-3 text-[15px] leading-[1.5] text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] transition-shadow duration-150 outline-none placeholder:text-[#9a9a9a] focus:shadow-[inset_0_0_0_1.5px_#111111]"
+                className="min-h-[88px] w-full resize-y rounded-[14px] bg-[color:var(--c-ffffff)] px-4 py-3 text-[15px] leading-[1.5] text-[color:var(--c-222222)] shadow-[inset_0_0_0_1px_var(--c-dddddd)] transition-shadow duration-150 outline-none placeholder:text-[color:var(--c-9a9a9a)] focus:shadow-[inset_0_0_0_1.5px_var(--c-111111)]"
               />
             </label>
           </>
 
         {error && (
-          <p role="alert" className="text-[14px] font-medium text-[#c13515]">
+          <p role="alert" className="text-[14px] font-medium text-[color:var(--c-c13515)]">
             {error}
           </p>
         )}
@@ -367,15 +367,15 @@ function AutoscuolaField({ value, onChange }: { value: Linked | null; onChange: 
   return (
     <div className="flex flex-col gap-2">
       <span className={LABEL}>
-        Autoscuola <span className="font-medium text-[#8a8a8a]">(facoltativa)</span>
+        Autoscuola <span className="font-medium text-[color:var(--c-8a8a8a)]">(facoltativa)</span>
       </span>
       <div className="relative">
-        <div className="flex h-11 items-center gap-2.5 rounded-[14px] bg-[#f7f7f7] pr-2 pl-4 transition-shadow duration-150 focus-within:shadow-[inset_0_0_0_1.5px_#111111]">
-          <Icon paths={PATHS.building} size={18} className="shrink-0 text-[#6a6a6a]" />
+        <div className="flex h-11 items-center gap-2.5 rounded-[14px] bg-[color:var(--c-f7f7f7)] pr-2 pl-4 transition-shadow duration-150 focus-within:shadow-[inset_0_0_0_1.5px_var(--c-111111)]">
+          <Icon paths={PATHS.building} size={18} className="shrink-0 text-[color:var(--c-6a6a6a)]" />
           {value ? (
             <>
-              <span className="min-w-0 flex-1 truncate text-[15px] text-[#222222]">{value.name}</span>
-              <span className="rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold text-[#222222] shadow-[inset_0_0_0_1px_#dddddd]">
+              <span className="min-w-0 flex-1 truncate text-[15px] text-[color:var(--c-222222)]">{value.name}</span>
+              <span className="rounded-full bg-[color:var(--c-ffffff)] px-2.5 py-1 text-[12px] font-semibold text-[color:var(--c-222222)] shadow-[inset_0_0_0_1px_var(--c-dddddd)]">
                 Collegata
               </span>
               <button
@@ -385,7 +385,7 @@ function AutoscuolaField({ value, onChange }: { value: Linked | null; onChange: 
                   setQuery("")
                 }}
                 aria-label="Scollega autoscuola"
-                className={`flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#6a6a6a] hover:text-[#111111] ${FOCUS}`}
+                className={`flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-[color:var(--c-6a6a6a)] hover:text-[color:var(--c-111111)] ${FOCUS}`}
               >
                 <Icon paths={PATHS.x} size={14} stroke={2} />
               </button>
@@ -410,7 +410,7 @@ function AutoscuolaField({ value, onChange }: { value: Linked | null; onChange: 
                 }
               }}
               placeholder="Cerca il nome dell'autoscuola"
-              className="h-10 min-w-0 flex-1 bg-transparent text-[15px] text-[#222222] outline-none placeholder:text-[#9a9a9a]"
+              className="h-10 min-w-0 flex-1 bg-transparent text-[15px] text-[color:var(--c-222222)] outline-none placeholder:text-[color:var(--c-9a9a9a)]"
             />
           )}
         </div>
@@ -418,7 +418,7 @@ function AutoscuolaField({ value, onChange }: { value: Linked | null; onChange: 
           <div
             id={listId}
             role="listbox"
-            className="absolute inset-x-0 top-[calc(100%+8px)] z-30 flex max-h-[280px] flex-col overflow-y-auto rounded-[20px] bg-white p-1.5 shadow-[inset_0_0_0_1px_#dddddd,0_16px_40px_-16px_rgba(0,0,0,0.25)]"
+            className="absolute inset-x-0 top-[calc(100%+8px)] z-30 flex max-h-[280px] flex-col overflow-y-auto rounded-[20px] bg-[color:var(--c-ffffff)] p-1.5 shadow-[inset_0_0_0_1px_var(--c-dddddd),0_16px_40px_-16px_rgba(0,0,0,0.25)]"
           >
             {shown.map((r, i) => (
               <button
@@ -428,10 +428,10 @@ function AutoscuolaField({ value, onChange }: { value: Linked | null; onChange: 
                 aria-selected={i === active}
                 onMouseEnter={() => setActive(i)}
                 onClick={() => onChange(r)}
-                className={`flex cursor-pointer flex-col rounded-[14px] px-3 py-2 text-left ${i === active ? "bg-[#f0f0f0]" : ""}`}
+                className={`flex cursor-pointer flex-col rounded-[14px] px-3 py-2 text-left ${i === active ? "bg-[color:var(--c-f0f0f0)]" : ""}`}
               >
-                <span className="truncate text-[15px] font-medium text-[#111111]">{r.name}</span>
-                <span className="text-[13px] text-[#8a8a8a]">{`${r.town} (${r.province})`}</span>
+                <span className="truncate text-[15px] font-medium text-[color:var(--c-111111)]">{r.name}</span>
+                <span className="text-[13px] text-[color:var(--c-8a8a8a)]">{`${r.town} (${r.province})`}</span>
               </button>
             ))}
           </div>

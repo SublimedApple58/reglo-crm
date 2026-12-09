@@ -13,11 +13,11 @@ import {
   trialDeadline,
   trialWhy,
 } from "@/lib/home"
-import type { HomeData } from "@/lib/actions/home"
+import { type HomeData, setHomeDone } from "@/lib/actions/home"
 import { FOCUS, Icon } from "@/components/sales-ui"
 
 // Home (specifiche CRM Sales, sezione 9; Home.dc.html 1:1). Prima voce del menu.
-// I cerchi «fatto» valgono per il giorno e restano in questo browser (localStorage).
+// I cerchi «fatto» valgono per il giorno e stanno nel database (home_done): si vedono da ogni dispositivo.
 
 const CARD = "rounded-[22px] bg-white shadow-[inset_0_0_0_1px_#ececec]"
 const FOCUS_ICON = [
@@ -30,9 +30,8 @@ type Row = { id: string; autoscuolaId: string; name: string; why: string; when: 
 
 export function HomeClient({ userName, nowWall: initialNow, data }: { userName: string; nowWall: string; data: HomeData }) {
   const [now, setNow] = useState(initialNow)
-  const [done, setDone] = useState<Record<string, boolean>>({})
-  const today = now.slice(0, 10)
-  const storageKey = `reglo-home-fatto-${today}`
+  const [done, setDone] = useState<Record<string, boolean>>(() => Object.fromEntries(data.done.map((id) => [id, true])))
+  const [saveError, setSaveError] = useState(false)
 
   // L'ora corre: linea rossa, «In corso» e «Tra … min» si aggiornano
   useEffect(() => {
@@ -40,22 +39,14 @@ export function HomeClient({ userName, nowWall: initialNow, data }: { userName: 
     return () => clearInterval(id)
   }, [])
 
-  useEffect(() => {
-    try {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage esiste solo nel browser
-      setDone(JSON.parse(localStorage.getItem(storageKey) ?? "{}"))
-    } catch {
-      setDone({})
-    }
-  }, [storageKey])
-
   function toggle(id: string) {
-    const next = { ...done, [id]: !done[id] }
-    if (!next[id]) delete next[id]
-    setDone(next)
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(next))
-    } catch {}
+    const value = !done[id]
+    setDone((d) => ({ ...d, [id]: value }))
+    setSaveError(false)
+    setHomeDone(id, value).catch(() => {
+      setDone((d) => ({ ...d, [id]: !value }))
+      setSaveError(true)
+    })
   }
 
   const groups: { title: string; color: string; items: Row[] }[] = useMemo(
@@ -93,16 +84,13 @@ export function HomeClient({ userName, nowWall: initialNow, data }: { userName: 
           <span className="text-[18px] font-bold text-[#111111]">Prendi appuntamenti</span>
           <span className="text-[15px] leading-[1.5] text-[#6a6a6a]">{queueText(data.queue)}</span>
         </div>
-        {/* Focus arriva con la sezione 10: fino ad allora il pulsante è spento */}
-        <button
-          type="button"
-          disabled
-          title="La modalità Focus arriva a breve"
-          className="flex h-[52px] cursor-not-allowed items-center gap-2 rounded-full bg-[#3b3fb0] px-6 text-[15px] font-semibold text-white opacity-50"
+        <Link
+          href="/focus"
+          className={`flex h-[52px] items-center gap-2 rounded-full bg-[#3b3fb0] px-6 text-[15px] font-semibold text-white no-underline transition-[background-color,transform] duration-150 hover:bg-[#32359a] active:scale-[0.97] ${FOCUS}`}
         >
           <Icon paths={FOCUS_ICON} size={20} />
           Entra in Focus
-        </button>
+        </Link>
       </div>
 
       <div className="grid items-start gap-6 [grid-template-columns:repeat(auto-fit,minmax(min(400px,100%),1fr))]">
@@ -173,6 +161,11 @@ export function HomeClient({ userName, nowWall: initialNow, data }: { userName: 
             )}
           </div>
           {!all && <p className="m-0 text-[14px] text-[#6a6a6a]">Niente da fare oggi oltre a prendere appuntamenti.</p>}
+          {saveError && (
+            <p role="alert" className="m-0 text-[14px] font-medium text-[#c13515]">
+              Non sono riuscito a salvare. Controlla la connessione e riprova.
+            </p>
+          )}
           {groups.map((g) => (
             <div key={g.title} className="flex flex-col gap-0.5">
               <span className="mb-1 flex items-center gap-2 text-[12px] font-semibold tracking-[0.4px] text-[#6a6a6a] uppercase">

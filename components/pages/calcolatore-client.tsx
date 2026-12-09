@@ -3,6 +3,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
 import { countWorkdays, hasHolidays, PARAMS, reverseFunnel, WORKDAYS, type Workday } from "@/lib/calcolatore"
 import { FOCUS, Icon, PATHS } from "@/components/sales-ui"
+import { saveCalcSettings } from "@/lib/actions/focus"
 
 // Misure, colori e disposizione del file di design (Calcolatore.dc.html), 1:1.
 // Le colonne vanno una sotto l'altra quando la pagina è stretta (container query: conta anche la sidebar).
@@ -70,12 +71,43 @@ function parseDays(raw: string | null) {
 }
 
 // ── Pagina ───────────────────────────────────────────────────────────
-export function CalcolatoreClient({ initialMonth }: { initialMonth: { year: number; month: number } }) {
+const daysCode = (days: Record<Workday, boolean>) => WORKDAYS.filter((d) => days[d]).join("")
+
+export function CalcolatoreClient({
+  initialMonth,
+  saved,
+}: {
+  initialMonth: { year: number; month: number }
+  /** Obiettivo e giorni salvati: da qui Focus e Classifica prendono gli obiettivi (sezione 10). */
+  saved: { goal: number | null; days: string | null }
+}) {
   const [{ year, month }, setMonth] = useState(initialMonth)
-  const [goal, setGoal] = useState(580)
+  const [goal, setGoal] = useState(saved.goal ?? 580)
   const [daily, setDaily] = useState(true)
   const [info, setInfo] = useState<string | null>(null)
   const selected = parseDays(useSyncExternalStore(subscribeDays, readDays, () => null))
+  const lastSaved = useRef(saved.goal != null ? `${saved.goal}|${saved.days ?? "12345"}` : "")
+
+  // I giorni salvati sul server valgono anche su un altro computer
+  useEffect(() => {
+    if (saved.days == null) return
+    const days = Object.fromEntries(WORKDAYS.map((d) => [d, saved.days!.includes(String(d))])) as Record<Workday, boolean>
+    if (daysCode(parseDays(readDays())) !== saved.days) saveDays(days)
+  }, [saved.days])
+
+  // Obiettivo e giorni si salvano da soli, poco dopo l'ultima modifica
+  const code = `${goal}|${daysCode(selected)}`
+  useEffect(() => {
+    if (code === lastSaved.current || (!lastSaved.current && code === "580|12345")) return
+    const id = setTimeout(() => {
+      lastSaved.current = code
+      void saveCalcSettings(goal, daysCode(selected)).catch(() => {
+        lastSaved.current = ""
+      })
+    }, 800)
+    return () => clearTimeout(id)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code])
 
   function shiftMonth(delta: number) {
     setMonth((m) => {

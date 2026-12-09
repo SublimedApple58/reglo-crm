@@ -84,6 +84,7 @@ const ICONS = {
     "M18 16.496v1.504l1 1",
   ],
   attivita: ["M9 11l3 3l8 -8", "M20 12v6a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h9"],
+  classifica: ["M8 21h8", "M12 17v4", "M7 4h10", "M17 4v8a5 5 0 0 1 -10 0v-8", "M5 9m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0", "M19 9m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"],
   calcolatore: [
     "M4 5a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z",
     "M8 8a1 1 0 0 1 1 -1h6a1 1 0 0 1 1 1v1a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1z",
@@ -139,6 +140,7 @@ const navItems: NavItem[] = [
   { label: "Calendario", href: "/calendario", icon: ICONS.calendario },
   { label: "Disponibilità", href: "/disponibilita", icon: ICONS.disponibilita, note: "NEW" },
   { label: "Attività", href: "/attivita", icon: ICONS.attivita, badgeKey: "pendingTasks" },
+  { label: "Classifica", href: "/classifica", icon: ICONS.classifica, note: "NEW" },
   { label: "Calcolatore", href: "/calcolatore", icon: ICONS.calcolatore, note: "NEW" },
   // «The Office Gallery» con NEW non entra nei 248px
   { label: "Galleria", href: "/galleria", icon: ICONS.galleria, note: "NEW" },

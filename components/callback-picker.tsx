@@ -12,9 +12,9 @@ import { wallFromInstant } from "@/lib/rome-time"
 const WEEKDAYS = ["LUN", "MAR", "MER", "GIO", "VEN", "SAB", "DOM"]
 const RED = "#e0301e"
 const ROUND =
-  "flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] transition-colors duration-150 hover:bg-[#f0f0f0]"
+  "flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[color:var(--c-ffffff)] text-[color:var(--c-222222)] shadow-[inset_0_0_0_1px_var(--c-dddddd)] transition-colors duration-150 hover:bg-[color:var(--c-f0f0f0)]"
 const TIME =
-  "h-10 w-14 rounded-[12px] bg-white text-center text-[15px] text-[#111111] tabular-nums shadow-[inset_0_0_0_1px_#dddddd] outline-none transition-shadow duration-150 focus:shadow-[inset_0_0_0_1.5px_#111111]"
+  "h-10 w-14 rounded-[12px] bg-[color:var(--c-ffffff)] text-center text-[15px] text-[color:var(--c-111111)] tabular-nums shadow-[inset_0_0_0_1px_var(--c-dddddd)] outline-none transition-shadow duration-150 focus:shadow-[inset_0_0_0_1.5px_var(--c-111111)]"
 
 const pad = (n: number) => String(n).padStart(2, "0")
 const nowWall = () => wallFromInstant(new Date())
@@ -42,7 +42,7 @@ export function ContactSwitch({
             onClick={() => onChange(c.id)}
             className={`cursor-pointer rounded-full font-semibold transition-colors duration-150 ${
               size === "sm" ? "h-10 px-3.5 text-[13px]" : "h-11 text-[14px]"
-            } ${on ? "bg-[#111111] text-white" : "bg-white text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] hover:bg-[#f7f7f7]"} ${FOCUS}`}
+            } ${on ? "bg-[color:var(--c-111111)] text-[color:var(--c-on-ink)]" : "bg-[color:var(--c-ffffff)] text-[color:var(--c-222222)] shadow-[inset_0_0_0_1px_var(--c-dddddd)] hover:bg-[color:var(--c-f7f7f7)]"} ${FOCUS}`}
           >
             {c.label}
           </button>
@@ -81,12 +81,12 @@ export function CallbackCalendar({
     })
 
   return (
-    <div role="group" aria-label="Scegli data e orario" className="w-full rounded-[28px] bg-white p-4 shadow-[inset_0_0_0_1px_#dddddd]">
+    <div role="group" aria-label="Scegli data e orario" className="w-full rounded-[28px] bg-[color:var(--c-ffffff)] p-4 shadow-[inset_0_0_0_1px_var(--c-dddddd)]">
       <div className="mb-2 flex items-center justify-between">
         <button type="button" onClick={() => move(-1)} aria-label="Mese precedente" className={`${ROUND} ${FOCUS}`}>
           <Icon paths={["M15 6l-6 6l6 6"]} size={16} />
         </button>
-        <span className="text-[15px] font-semibold text-[#111111] capitalize">
+        <span className="text-[15px] font-semibold text-[color:var(--c-111111)] capitalize">
           {MONTHS_IT[view.m]} {view.y}
         </span>
         <button type="button" onClick={() => move(1)} aria-label="Mese successivo" className={`${ROUND} ${FOCUS}`}>
@@ -98,7 +98,7 @@ export function CallbackCalendar({
           <span
             key={w}
             className="h-7 text-[11px] leading-7 font-semibold tracking-[0.4px]"
-            style={{ color: i === 6 ? RED : "#8a8a8a" }}
+            style={{ color: i === 6 ? RED : "var(--c-8a8a8a)" }}
           >
             {w}
           </span>
@@ -125,23 +125,23 @@ export function CallbackCalendar({
                 past ? "cursor-default" : "cursor-pointer"
               } ${
                 sel
-                  ? "bg-[#111111] font-semibold text-white"
+                  ? "bg-[color:var(--c-111111)] font-semibold text-[color:var(--c-on-ink)]"
                   : isToday
-                    ? "font-semibold text-[#111111] shadow-[inset_0_0_0_1.5px_#111111]"
+                    ? "font-semibold text-[color:var(--c-111111)] shadow-[inset_0_0_0_1.5px_var(--c-111111)]"
                     : past
-                      ? "text-[#c4c4c4]"
-                      : "hover:bg-[#f0f0f0]"
+                      ? "text-[color:var(--c-c4c4c4)]"
+                      : "hover:bg-[color:var(--c-f0f0f0)]"
               }`}
-              style={!sel && !isToday && !past ? { color: sunday ? RED : "#222222" } : undefined}
+              style={!sel && !isToday && !past ? { color: sunday ? RED : "var(--c-222222)" } : undefined}
             >
               {d}
             </button>
           )
         })}
       </div>
-      <div className="my-3 h-px bg-[#efefef]" />
+      <div className="my-3 h-px bg-[color:var(--c-efefef)]" />
       <div className="flex items-center gap-2">
-        <span className="flex flex-1 items-center gap-2 text-[14px] text-[#6a6a6a]">
+        <span className="flex flex-1 items-center gap-2 text-[14px] text-[color:var(--c-6a6a6a)]">
           <Icon paths={PATHS.clock} size={18} />
           Orario
         </span>
@@ -154,7 +154,7 @@ export function CallbackCalendar({
           onChange={(e) => setH(clampTimePart(e.target.value, 23))}
           className={TIME}
         />
-        <span className="font-semibold text-[#111111]">:</span>
+        <span className="font-semibold text-[color:var(--c-111111)]">:</span>
         <input
           type="text"
           inputMode="numeric"
@@ -170,7 +170,7 @@ export function CallbackCalendar({
         onClick={() => onConfirm(callbackWall(day, h, m))}
         disabled={isPending}
         aria-busy={isPending}
-        className={`mt-3.5 flex h-11 w-full cursor-pointer items-center justify-center rounded-full bg-[#111111] px-5 text-[14px] font-semibold text-white transition-colors duration-150 hover:bg-[#2b2b2b] disabled:cursor-default ${FOCUS}`}
+        className={`mt-3.5 flex h-11 w-full cursor-pointer items-center justify-center rounded-full bg-[color:var(--c-111111)] px-5 text-[14px] font-semibold text-[color:var(--c-on-ink)] transition-colors duration-150 hover:bg-[color:var(--c-2b2b2b)] disabled:cursor-default ${FOCUS}`}
       >
         <Pending show={isPending}>Conferma</Pending>
       </button>
@@ -198,7 +198,7 @@ export function CallbackDialog({
     <Dialog labelledBy={titleId} onClose={onClose} locked={isPending} className="w-[480px]">
       <div className="flex flex-col gap-5">
         <div className="flex items-start justify-between gap-4">
-          <h2 id={titleId} className="text-[22px] font-bold tracking-[-0.2px] text-[#111111]">
+          <h2 id={titleId} className="text-[22px] font-bold tracking-[-0.2px] text-[color:var(--c-111111)]">
             Prossimo richiamo
           </h2>
           <CloseButton onClick={onClose} disabled={isPending} />
