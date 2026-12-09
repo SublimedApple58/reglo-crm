@@ -14,7 +14,7 @@ import {
   trialWhy,
 } from "@/lib/home"
 import { type HomeData, setHomeDone } from "@/lib/actions/home"
-import { FOCUS, Icon } from "@/components/sales-ui"
+import { FOCUS, Icon, PATHS } from "@/components/sales-ui"
 
 // Home (specifiche CRM Sales, sezione 9; Home.dc.html 1:1). Prima voce del menu.
 // I cerchi «fatto» valgono per il giorno e stanno nel database (home_done): si vedono da ogni dispositivo.
@@ -110,7 +110,7 @@ export function HomeClient({ userName, nowWall: initialNow, data }: { userName: 
             </p>
           )}
           {data.googleConnected && !data.agenda.length && (
-            <p className="m-0 mb-2 text-[14px] text-[#6a6a6a]">Oggi non hai impegni in calendario.</p>
+            <Empty icon={PATHS.calendar} text="Oggi non hai impegni in calendario." />
           )}
           <div className="flex flex-col gap-0.5">
             {rows.map((r) =>
@@ -160,7 +160,7 @@ export function HomeClient({ userName, nowWall: initialNow, data }: { userName: 
               </span>
             )}
           </div>
-          {!all && <p className="m-0 text-[14px] text-[#6a6a6a]">Niente da fare oggi oltre a prendere appuntamenti.</p>}
+          {!all && <Empty icon={PATHS.check} text="Niente da fare oggi oltre a prendere appuntamenti." />}
           {saveError && (
             <p role="alert" className="m-0 text-[14px] font-medium text-[#c13515]">
               Non sono riuscito a salvare. Controlla la connessione e riprova.
@@ -209,6 +209,18 @@ export function TodoRow({ item, done, onToggle }: { item: Row; done: boolean; on
       {item.when && (
         <span className={`shrink-0 text-[13px] font-semibold text-[#6a6a6a] tabular-nums ${faded}`}>{item.when}</span>
       )}
+    </div>
+  )
+}
+
+/** Riquadro vuoto: icona grigia e una riga, così si vede subito che non c'è nulla (Gabriele) */
+function Empty({ icon, text }: { icon: string[]; text: string }) {
+  return (
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-[18px] bg-[#f7f7f7] px-6 py-9 text-center">
+      <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-[#8a8a8a]">
+        <Icon paths={icon} size={22} />
+      </span>
+      <p className="m-0 max-w-[280px] text-[14px] leading-[1.45] text-[#6a6a6a]">{text}</p>
     </div>
   )
 }
