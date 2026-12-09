@@ -2,7 +2,7 @@
 
 import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
-import { oauthTokens, activities, autoscuole, users } from "@/lib/db/schema"
+import { oauthTokens, activities, autoscuole, focusOutcomes, users } from "@/lib/db/schema"
 import { eq, and, inArray } from "drizzle-orm"
 import { getGoogleCalendarClient, getGoogleTasksClient } from "@/lib/google/client"
 import { revalidatePath } from "next/cache"
@@ -316,6 +316,13 @@ export async function deleteCalendarEvent(eventId: string) {
       .where(eq(activities.calendarEventId, eventId))
     revalidatePath(`/autoscuola/${activity.autoscuolaId}`)
   }
+
+  // I punti dell'appuntamento preso in Focus erano di questa Demo: senza Demo non contano più
+  const removed = await db
+    .delete(focusOutcomes)
+    .where(eq(focusOutcomes.calendarEventId, eventId))
+    .returning({ id: focusOutcomes.id })
+  if (removed.length) revalidatePath("/classifica")
 
   await syncFollowUp(calendar, eventId, { remove: true })
   await calendar.events.delete({

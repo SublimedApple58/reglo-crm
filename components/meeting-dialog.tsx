@@ -56,7 +56,8 @@ export function MeetingDialog({
   googleConnected: boolean
   onClose: () => void
   /** Dopo la creazione (prima di onClose), con il tipo scelto: solo una Demo sposta in Appuntamento. */
-  onCreated?: (kind: EventPresetId) => void
+  /** eventId = l'evento Google appena creato (Focus ci lega i punti dell'appuntamento). */
+  onCreated?: (kind: EventPresetId, eventId: string) => void
   heading?: string
   initialPreset?: EventPresetId
   /** Ora italiana "YYYY-MM-DDTHH:mm"; vuoto = prossimo quarto d'ora. */
@@ -148,7 +149,7 @@ export function MeetingDialog({
     }
     startTransition(async () => {
       try {
-        await createCalendarEvent({
+        const created = await createCalendarEvent({
           title: title.trim() || fill(EVENT_PRESETS.find((p) => p.id === preset)!.titleTemplate),
           description: notes.trim() || undefined,
           startDateTime: instantFromWall(start).toISOString(),
@@ -159,7 +160,7 @@ export function MeetingDialog({
           forUserId: forUser ?? undefined,
           kind: preset,
         })
-        onCreated?.(preset)
+        onCreated?.(preset, created.eventId)
         onClose()
       } catch {
         setError("L’evento non è stato creato. Controlla il collegamento con Google e riprova.")
