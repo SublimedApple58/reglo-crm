@@ -135,7 +135,6 @@ type NavItem = {
 const navItems: NavItem[] = [
   { label: "Home", href: "/", icon: ICONS.home },
   { label: "Pipeline", href: "/pipeline", icon: ICONS.pipeline, badgeKey: "pipeline" },
-  { label: "Mappa territorio", href: "/pipeline/mappa", icon: ICONS.mappa },
   { label: "Metriche", href: "/commissioni", icon: ICONS.metriche, disabled: true, note: "SOON" },
   { label: "Calendario", href: "/calendario", icon: ICONS.calendario },
   { label: "Disponibilità", href: "/disponibilita", icon: ICONS.disponibilita, note: "NEW" },

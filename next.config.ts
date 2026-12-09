@@ -24,6 +24,8 @@ const nextConfig: NextConfig = {
       ]),
       // Sostituita dalla finestra delle regioni in Assegnazioni (dicembre 2026)
       { source: "/admin/assegnazioni/:salesId", destination: "/admin/assegnazioni", permanent: false },
+      // La mappa ora è una vista della Pipeline (specifiche sezione 11)
+      { source: "/pipeline/mappa", destination: "/pipeline?vista=mappa", permanent: false },
     ]
   },
 };

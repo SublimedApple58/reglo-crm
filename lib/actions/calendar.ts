@@ -306,6 +306,14 @@ export async function updateCalendarEvent(eventId: string, data: {
     requestBody,
   })
 
+  // La data dell'appuntamento resta giusta anche sulle card della Pipeline
+  if (data.startDateTime) {
+    await db
+      .update(activities)
+      .set({ scheduledAt: new Date(data.startDateTime) })
+      .where(and(eq(activities.calendarEventId, eventId), eq(activities.type, "meeting")))
+  }
+
   if (data.startDateTime || data.title) {
     await syncFollowUp(calendar, eventId, {
       title: data.title,

@@ -865,3 +865,45 @@ export async function searchGlobal(query: string) {
 
   return { autoscuole: autoscuoleResults, users: usersResults }
 }
+
+/**
+ * Date per le card della Pipeline (sezione 11): l'ultima Demo non annullata di chi è in Appuntamento
+ * e da quando è in No show. Ora italiana "YYYY-MM-DDTHH:mm".
+ */
+export async function getPipelineDates(assignedTo?: string) {
+  const session = await auth()
+  if (!session?.user) throw new Error("Non autorizzato")
+  const mine = assignedTo ? eq(autoscuole.assignedTo, assignedTo) : undefined
+
+  const demos = await db
+    .select({ id: activities.autoscuolaId, at: activities.scheduledAt, createdAt: activities.createdAt })
+    .from(activities)
+    .innerJoin(autoscuole, eq(activities.autoscuolaId, autoscuole.id))
+    .where(
+      and(
+        eq(autoscuole.stageId, "appuntamento"),
+        eq(activities.type, "meeting"),
+        ilike(activities.title, "Demo%"),
+        sql`${activities.status} <> 'cancelled'`,
+        sql`${activities.scheduledAt} IS NOT NULL`,
+        mine
+      )
+    )
+    .orderBy(asc(activities.scheduledAt))
+
+  const noShow = await db
+    .select({ id: activities.autoscuolaId, since: sql<Date>`max(${activities.createdAt})` })
+    .from(activities)
+    .innerJoin(autoscuole, eq(activities.autoscuolaId, autoscuole.id))
+    .where(and(eq(autoscuole.stageId, "no_show"), eq(activities.type, "stage_change"), mine))
+    .groupBy(activities.autoscuolaId)
+
+  const out: Record<string, { demoWall?: string; demoCreatedWall?: string; noShowWall?: string }> = {}
+  // In ordine di data: vince l'ultima demo fissata
+  for (const d of demos) {
+    if (!d.at) continue
+    out[d.id] = { demoWall: wallFromInstant(d.at), demoCreatedWall: wallFromInstant(d.createdAt) }
+  }
+  for (const n of noShow) if (n.since) out[n.id] = { ...out[n.id], noShowWall: wallFromInstant(new Date(n.since)) }
+  return out
+}

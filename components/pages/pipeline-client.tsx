@@ -12,6 +12,8 @@ import { CallbackDialog } from "@/components/callback-picker"
 import { MeetingDialog } from "@/components/meeting-dialog"
 import { setCallback } from "@/lib/actions/autoscuole"
 import { wallFromInstant } from "@/lib/rome-time"
+import { demoText, followUpBadge, noShowBadge } from "@/lib/pipeline-badges"
+import { PipelineMap, type MapAutoscuola, type MapTerritory } from "@/components/pages/map-client"
 import { formatProvince } from "@/lib/utils"
 import { StageMoveDialog, type StageMoveValue } from "@/components/stage-move-dialog"
 import {
@@ -28,6 +30,7 @@ import {
   type Person,
   POPOVER,
   SalesAvatar,
+  SegmentedTabs,
   SelectMenu,
 } from "@/components/sales-ui"
 
@@ -56,6 +59,51 @@ export type PipelineItem = {
   callbackContact: string | null
   groupId: string | null
   assignedTo: string | null
+  lat: number | null
+  lng: number | null
+  /** Ultima Demo fissata (solo in Appuntamento) e quando è stata fissata. */
+  demoWall?: string
+  demoCreatedWall?: string
+  /** Da quando è in No show. */
+  noShowWall?: string
+}
+
+/** Vista Colonne o Mappa, ricordata tra una visita e l'altra (specifiche sezione 11). */
+export const PIPE_VIEW_COOKIE = "crm_pipe_view"
+type View = "board" | "map"
+const VIEW_OPTIONS: { value: View; label: string; icon: React.ReactNode }[] = [
+  { value: "board", label: "Colonne", icon: <Icon paths={["M4 4h6v16h-6z", "M14 4h6v10h-6z"]} size={20} /> },
+  {
+    value: "map",
+    label: "Mappa territorio",
+    icon: <Icon paths={["M3 7l6 -3l6 3l6 -3v13l-6 3l-6 -3l-6 3v-13", "M9 4v13", "M15 7v13"]} size={20} />,
+  },
+]
+
+// Ritorno dalla scheda: entro 4 ore la Pipeline torna dov'era (scorrimenti, filtri, ricerca, «mostra altre»)
+const RETURN_KEY = "crm-return"
+const RETURN_TTL = 4 * 3600_000
+// Letto una volta sola: in sviluppo React esegue gli effetti due volte
+let takenReturn: { at: number; value: ReturnState | null } | null = null
+function takeReturn(): ReturnState | null {
+  if (takenReturn && Date.now() - takenReturn.at < 2000) return takenReturn.value
+  let value: ReturnState | null = null
+  try {
+    value = JSON.parse(localStorage.getItem(RETURN_KEY) ?? "null")
+    localStorage.removeItem(RETURN_KEY)
+  } catch {}
+  if (value && Date.now() - value.t > RETURN_TTL) value = null
+  takenReturn = { at: Date.now(), value }
+  return value
+}
+type ReturnState = {
+  t: number
+  id: string
+  x: number
+  cols: Record<string, number>
+  search: string
+  filters: Filters
+  limits: Record<string, number>
 }
 
 const UNASSIGNED = "__unassigned__"
@@ -99,6 +147,8 @@ export function PipelineClient({
   googleConnected,
   calendarColleagues,
   currentUserName,
+  territories,
+  initialView,
 }: {
   autoscuole: PipelineItem[]
   people: Person[]
@@ -106,8 +156,22 @@ export function PipelineClient({
   googleConnected: boolean
   calendarColleagues: { id: string; name: string }[]
   currentUserName: string
+  territories: MapTerritory[]
+  initialView: View
 }) {
   const searchParams = useSearchParams()
+  const [view, setViewState] = useState<View>(initialView)
+  const [mapLegend, setMapLegend] = useState(false)
+  const [limits, setLimits] = useState<Record<string, number>>({})
+  const [seen, setSeen] = useState<string | null>(null)
+  const boardRef = useRef<HTMLDivElement>(null)
+  const restoreRef = useRef<ReturnState | null>(null)
+
+  function setView(next: View) {
+    setViewState(next)
+    setMapLegend(false)
+    document.cookie = `${PIPE_VIEW_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`
+  }
   const [search, setSearch] = useState(() => searchParams.get("search") ?? "")
   const [filters, setFilters] = useState<Filters>(() => readFilters(searchParams))
   const [autoscuole, setAutoscuole] = useState(initialAutoscuole)
@@ -141,6 +205,48 @@ export function PipelineClient({
     const next = qs ? `/pipeline?${qs}` : "/pipeline"
     if (next !== window.location.pathname + window.location.search) window.history.replaceState(null, "", next)
   }, [search, filters])
+
+  // Ritorno dalla scheda: filtri, ricerca e «mostra altre» subito, gli scorrimenti appena le colonne ci sono
+  useEffect(() => {
+    const saved = takeReturn()
+    if (!saved) return
+    restoreRef.current = saved
+    /* eslint-disable react-hooks/set-state-in-effect -- localStorage esiste solo nel browser */
+    setSearch(saved.search)
+    setFilters(saved.filters)
+    setLimits(saved.limits)
+    setSeen(saved.id)
+    setViewState("board")
+    /* eslint-enable react-hooks/set-state-in-effect */
+    const apply = () => {
+      const p = restoreRef.current
+      if (!p) return
+      if (boardRef.current) boardRef.current.scrollLeft = p.x
+      document.querySelectorAll<HTMLElement>("[data-col]").forEach((el) => {
+        const top = p.cols[el.dataset.col!]
+        if (top != null) el.scrollTop = top
+      })
+    }
+    const timers = [setTimeout(apply, 0), setTimeout(apply, 60), setTimeout(apply, 250), setTimeout(() => setSeen(null), 1400)]
+    return () => timers.forEach(clearTimeout)
+  }, [])
+
+  const rememberPosition = useCallback(
+    (id: string) => {
+      const cols: Record<string, number> = {}
+      document.querySelectorAll<HTMLElement>("[data-col]").forEach((el) => (cols[el.dataset.col!] = el.scrollTop))
+      const state: ReturnState = { t: Date.now(), id, x: boardRef.current?.scrollLeft ?? 0, cols, search, filters, limits }
+      try {
+        localStorage.setItem(RETURN_KEY, JSON.stringify(state))
+      } catch {}
+    },
+    [search, filters, limits]
+  )
+
+  const showMore = useCallback(
+    (stageId: string) => setLimits((l) => ({ ...l, [stageId]: (l[stageId] ?? PAGE_SIZE) + MORE_SIZE })),
+    []
+  )
 
   useEffect(() => {
     if (!showFilters) return
@@ -179,12 +285,11 @@ export function PipelineClient({
     [autoscuole]
   )
 
-  const columns = useMemo(() => {
+  const filtered = useMemo(() => {
     const query = normalizeText(search.trim())
     const queryDigits = /^[\d\s+()./-]+$/.test(query) ? digits(query) : ""
     const regionProvinces = filters.region ? (REGIONI_PROVINCE[filters.region] ?? []) : null
-    const byStage = new Map<string, PipelineItem[]>(STAGES.map((s) => [s.id, []]))
-    const now = wallFromInstant(new Date())
+    const out: PipelineItem[] = []
     for (const a of autoscuole) {
       if (filters.hidden.includes(a.stageId)) continue
       if (regionProvinces && !regionProvinces.includes(a.province)) continue
@@ -196,18 +301,64 @@ export function PipelineClient({
         const found = entry?.text.includes(query) || (queryDigits !== "" && entry?.phone.includes(queryDigits))
         if (!found) continue
       }
-      byStage.get(a.stageId)?.push(a)
+      out.push(a)
     }
+    return out
+  }, [autoscuole, index, search, filters])
+
+  const columns = useMemo(() => {
+    const byStage = new Map<string, PipelineItem[]>(STAGES.map((s) => [s.id, []]))
+    const now = wallFromInstant(new Date())
+    for (const a of filtered) byStage.get(a.stageId)?.push(a)
+    const noShowLate = (a: PipelineItem) => (a.noShowWall && noShowBadge(a.noShowWall, now).late ? 0 : 1)
     return STAGES.filter((s) => !filters.hidden.includes(s.id)).map((stage) => ({
       stage,
       // Da richiamare: prima i richiami in ritardo, poi i titolari, poi le receptionist
       items:
         stage.id === "da_richiamare"
           ? [...(byStage.get(stage.id) ?? [])].sort((a, b) => callbackRank(a, now) - callbackRank(b, now))
-          : (byStage.get(stage.id) ?? []),
+          : stage.id === "no_show"
+            ? [...(byStage.get(stage.id) ?? [])].sort((a, b) => noShowLate(a) - noShowLate(b))
+            : (byStage.get(stage.id) ?? []),
     }))
-  }, [autoscuole, index, search, filters])
+  }, [filtered, filters.hidden])
 
+  // Bolle della mappa: le stesse autoscuole delle colonne
+  const mapItems = useMemo<MapAutoscuola[]>(
+    () =>
+      view !== "map"
+        ? []
+        : filtered.map((a) => {
+            const stage = getStage(a.stageId)
+            const person = a.assignedTo ? peopleById.get(a.assignedTo) : undefined
+            return {
+              id: a.id,
+              name: a.name,
+              province: a.province,
+              town: a.town,
+              stageId: a.stageId,
+              lat: a.lat,
+              lng: a.lng,
+              stageColor: stage.color,
+              stageLabel: stage.label,
+              pipelineValue: null,
+              students: null,
+              salesName: person?.name ?? null,
+              salesId: person?.id ?? null,
+              salesColor: person?.color ?? null,
+            }
+          }),
+    [view, filtered, peopleById]
+  )
+  const mapTerritories = useMemo(
+    () =>
+      filters.assignedTo && filters.assignedTo !== UNASSIGNED
+        ? territories.filter((t) => t.userId === filters.assignedTo)
+        : territories,
+    [territories, filters.assignedTo]
+  )
+
+  const closeMapLegend = useCallback(() => setMapLegend(false), [])
   const shown = columns.reduce((sum, c) => sum + c.items.length, 0)
   const filterCount =
     (filters.assignedTo ? 1 : 0) +
@@ -292,10 +443,9 @@ export function PipelineClient({
   return (
     <div className="flex h-[calc(100dvh-3rem)] flex-col bg-white leading-[normal] text-[#222222] md:h-screen">
       <div className="flex shrink-0 flex-col items-center gap-4 border-b border-[#efefef] px-4 pt-7 pb-5 sm:px-7">
-        <h1 className="text-center text-[28px] font-bold tracking-[-0.3px] text-[#111111]">
-          {`${formatCount(shown)} ${shown === 1 ? "autoscuola" : "autoscuole"}`}
-        </h1>
+        <h1 className="sr-only">Pipeline</h1>
         <div className="flex w-full flex-wrap items-center justify-center gap-2.5">
+          <SegmentedTabs label="Vista" value={view} options={VIEW_OPTIONS} onChange={setView} iconOnly />
           <label
             className={`flex h-[52px] w-[520px] max-w-full items-center gap-3 rounded-full bg-white px-5 text-[#6a6a6a] transition-shadow duration-150 ${RING} focus-within:shadow-[inset_0_0_0_1.5px_#111111]`}
           >
@@ -304,7 +454,7 @@ export function PipelineClient({
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cerca autoscuola, città o telefono"
+              placeholder={`Cerca per autoscuola, città o telefono su ${formatCount(shown)} ${shown === 1 ? "autoscuola" : "autoscuole"}`}
               aria-label="Cerca autoscuola"
               className="min-w-0 flex-1 bg-transparent px-0.5 py-px text-[15px] text-[#222222] outline-none placeholder:text-[#9a9a9a] [&::-webkit-search-cancel-button]:cursor-pointer [&::-webkit-search-cancel-button]:brightness-[0.15] [&::-webkit-search-cancel-button]:grayscale"
             />
@@ -352,15 +502,25 @@ export function PipelineClient({
           </div>
           <button
             type="button"
+            data-legend-toggle
+            aria-expanded={view === "map" ? mapLegend : undefined}
             onClick={() => {
               setShowFilters(false)
-              setShowLegend(true)
+              if (view === "map") setMapLegend((v) => !v)
+              else setShowLegend(true)
             }}
-            className={`${TOOL} ${RING}`}
+            className={`${TOOL} ${view === "map" && mapLegend ? RING_ON : RING}`}
           >
             <Icon size={18} paths={["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 9h.01", "M11 12h1v4h1"]} />
             Legenda
           </button>
+          <Link
+            href="/focus"
+            className={`flex h-[52px] items-center gap-2 rounded-full bg-[#3b3fb0] px-[22px] text-[14px] font-semibold text-white no-underline transition-[background-color,transform] duration-150 hover:bg-[#32359a] active:scale-[0.97] ${FOCUS}`}
+          >
+            <Icon size={18} paths={["M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"]} />
+            Focus
+          </Link>
         </div>
         {error && (
           <p role="alert" className="text-center text-[14px] font-medium text-[#c13515]">
@@ -369,7 +529,19 @@ export function PipelineClient({
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-4 pt-5 sm:px-7">
+      {view === "map" ? (
+        <div className="min-h-0 flex-1 px-4 pt-5 sm:px-7">
+          <PipelineMap
+            autoscuole={mapItems}
+            territories={mapTerritories}
+            search={search}
+            isAdmin={isAdmin}
+            legendOpen={mapLegend}
+            onCloseLegend={closeMapLegend}
+          />
+        </div>
+      ) : (
+      <div ref={boardRef} className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-4 pt-5 sm:px-7">
         <DragDropContext onDragEnd={handleDragEnd}>
           <div className="flex h-full items-stretch gap-4">
             {columns.map(({ stage, items }) => (
@@ -379,11 +551,16 @@ export function PipelineClient({
                 items={items}
                 peopleById={peopleById}
                 onAdd={setNewStage}
+                limit={limits[stage.id] ?? PAGE_SIZE}
+                onMore={showMore}
+                onOpen={rememberPosition}
+                seen={seen}
               />
             ))}
           </div>
         </DragDropContext>
       </div>
+      )}
 
       {newStage && <NewOpportunity stageId={newStage} onClose={() => setNewStage(null)} />}
       {showLegend && <Legend onClose={() => setShowLegend(false)} />}
@@ -569,13 +746,20 @@ const Column = memo(function Column({
   items,
   peopleById,
   onAdd,
+  limit,
+  onMore,
+  onOpen,
+  seen,
 }: {
   stage: (typeof STAGES)[number]
   items: PipelineItem[]
   peopleById: Map<string, Person>
   onAdd: (stageId: string) => void
+  limit: number
+  onMore: (stageId: string) => void
+  onOpen: (id: string) => void
+  seen: string | null
 }) {
-  const [limit, setLimit] = useState(PAGE_SIZE)
   const rest = items.length - limit
 
   return (
@@ -602,6 +786,7 @@ const Column = memo(function Column({
           <div
             ref={drop.innerRef}
             {...drop.droppableProps}
+            data-col={stage.id}
             className={`kanban-scroll flex min-h-0 flex-1 flex-col overflow-y-auto px-2.5 pb-1.5 transition-colors duration-150 ${
               dropState.isDraggingOver ? "bg-[#efefef]" : ""
             }`}
@@ -621,6 +806,8 @@ const Column = memo(function Column({
                       item={item}
                       person={item.assignedTo ? peopleById.get(item.assignedTo) : null}
                       dragging={dragState.isDragging}
+                      seen={seen === item.id}
+                      onOpen={onOpen}
                     />
                   </div>
                 )}
@@ -630,7 +817,7 @@ const Column = memo(function Column({
             {rest > 0 && (
               <button
                 type="button"
-                onClick={() => setLimit((n) => n + MORE_SIZE)}
+                onClick={() => onMore(stage.id)}
                 className={`mb-2.5 h-11 shrink-0 cursor-pointer rounded-full text-[13px] font-semibold text-[#6a6a6a] transition-colors duration-150 hover:bg-[#ebebeb] hover:text-[#111111] ${FOCUS}`}
               >
                 Mostra altre ({formatCount(rest)})
@@ -681,21 +868,38 @@ const Card = memo(function Card({
   item,
   person,
   dragging,
+  seen,
+  onOpen,
 }: {
   item: PipelineItem
   person: Person | null | undefined
   dragging: boolean
+  seen: boolean
+  onOpen: (id: string) => void
 }) {
+  const now = wallFromInstant(new Date())
+  const appt = item.stageId === "appuntamento" && item.demoWall ? item.demoWall : null
+  const followUp = appt && item.demoCreatedWall ? followUpBadge(appt, item.demoCreatedWall, now) : null
+  const noShow = item.stageId === "no_show" && item.noShowWall ? noShowBadge(item.noShowWall, now) : null
+  const late =
+    !!noShow?.late ||
+    (item.stageId === "da_richiamare" && !!item.followUpWall && callbackLateMinutes(item.followUpWall, now) > 0)
+  // Tornando dalla scheda l'autoscuola aperta si evidenzia per un attimo (bordo del colore dello stato)
+  const ring = dragging
+    ? "shadow-[inset_0_0_0_1.5px_#111111]"
+    : seen
+      ? "pl-seen"
+      : late
+        ? "shadow-[inset_0_0_0_1.5px_#e0301e]"
+        : "shadow-[inset_0_0_0_1px_#dddddd] hover:shadow-[inset_0_0_0_1px_#bdbdbd]"
   return (
     <Link
       href={`/autoscuola/${item.id}`}
       prefetch={false}
       draggable={false}
-      className={`relative flex cursor-pointer flex-col gap-1.5 rounded-[18px] bg-white px-4 py-3.5 text-[#222222] transition-shadow duration-[120ms] ${
-        dragging
-          ? "shadow-[inset_0_0_0_1.5px_#111111]"
-          : "shadow-[inset_0_0_0_1px_#dddddd] hover:shadow-[inset_0_0_0_1px_#bdbdbd]"
-      } ${FOCUS}`}
+      onClick={() => onOpen(item.id)}
+      style={seen ? { boxShadow: `inset 0 0 0 2px ${getStage(item.stageId).color}` } : undefined}
+      className={`relative flex cursor-pointer flex-col gap-1.5 rounded-[18px] bg-white px-4 py-3.5 text-[#222222] transition-shadow duration-[400ms] ${ring} ${FOCUS}`}
     >
       <div className="text-[15px] leading-[1.3] font-semibold break-words text-[#111111]">
         {item.name}
@@ -717,6 +921,17 @@ const Card = memo(function Card({
         </span>
       )}
       {item.stageId === "da_richiamare" && item.followUpWall && <CallbackBadge wall={item.followUpWall} />}
+      {noShow && (
+        <span className={`${BADGE} tabular-nums ${noShow.late ? "bg-[#e0301e] text-white" : "bg-[#fff1e6] text-[#a34a0b]"}`}>
+          {noShow.text}
+        </span>
+      )}
+      {appt && <span className={`${BADGE} tabular-nums bg-[#e3f5ea] text-[#1f7a45]`}>{demoText(appt, now)}</span>}
+      {followUp && (
+        <span className={`${BADGE} tabular-nums ${followUp.late ? "bg-[#e0301e] text-white" : "bg-[#e3f5ea] text-[#1f7a45]"}`}>
+          {followUp.text}
+        </span>
+      )}
       {item.stageId === "da_risentire" && item.recontactAt && (
         <span className={`${BADGE} bg-[#f1edff] text-[#5b3fc4]`}>Da risentire a {recontactLabel(item.recontactAt, TODAY())}</span>
       )}

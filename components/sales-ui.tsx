@@ -503,6 +503,7 @@ export function SegmentedTabs<T extends string>({
   className = "",
   textClass = "text-[14px]",
   disabled = false,
+  iconOnly = false,
 }: {
   label: string
   value: T
@@ -511,6 +512,8 @@ export function SegmentedTabs<T extends string>({
   className?: string
   textClass?: string
   disabled?: boolean
+  /** Solo icone (44px), il nome resta per lettori di schermo e tooltip. */
+  iconOnly?: boolean
 }) {
   const count = options.length
   const index = Math.max(0, options.findIndex((o) => o.value === value))
@@ -591,15 +594,17 @@ export function SegmentedTabs<T extends string>({
           aria-selected={i === index}
           disabled={disabled}
           tabIndex={i === index ? 0 : -1}
+          aria-label={iconOnly ? o.label : undefined}
+          title={iconOnly ? o.label : undefined}
           onClick={() => {
             if (!justDragged.current) onChange(o.value)
           }}
-          className={`relative z-[1] inline-flex h-9 cursor-[inherit] items-center justify-center gap-[7px] rounded-full whitespace-nowrap transition-colors duration-200 ${textClass} ${
+          className={`relative z-[1] inline-flex ${iconOnly ? "h-11 w-11" : "h-9"} cursor-[inherit] items-center justify-center gap-[7px] rounded-full whitespace-nowrap transition-colors duration-200 ${textClass} ${
             i === live ? "font-semibold text-[color:var(--c-111111)]" : "font-medium text-[color:var(--c-8a8a8a)]"
           } ${FOCUS}`}
         >
           {o.icon}
-          {o.label}
+          {!iconOnly && o.label}
         </button>
       ))}
     </div>

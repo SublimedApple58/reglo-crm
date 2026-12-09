@@ -2,14 +2,15 @@ import { wallFromStored } from "@/lib/rome-time"
 import { Suspense } from "react"
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
-import { getAutoscuole } from "@/lib/actions/autoscuole"
+import { cookies } from "next/headers"
+import { getAllSalesTerritories, getAutoscuole, getPipelineDates } from "@/lib/actions/autoscuole"
 import { getSalesTeam } from "@/lib/actions/data"
 import { getSalesWithGoogle, hasGoogleConnected } from "@/lib/actions/calendar"
 import { shouldShowNovita } from "@/lib/actions/novita"
 import { NovitaDialog } from "@/components/novita-dialog"
-import { PipelineClient } from "@/components/pages/pipeline-client"
+import { PIPE_VIEW_COOKIE, PipelineClient } from "@/components/pages/pipeline-client"
 
-export default async function PipelinePage() {
+export default async function PipelinePage({ searchParams }: { searchParams: Promise<{ vista?: string }> }) {
   const session = await auth()
   if (!session?.user) redirect("/sign-in")
 
@@ -19,12 +20,16 @@ export default async function PipelinePage() {
 
   // Sales see only their assigned autoscuole
   const filters = isAdmin ? undefined : { assignedTo: u.id as string }
-  const [results, team, showNovita, googleConnected, calendarColleagues] = await Promise.all([
+  const [results, team, showNovita, googleConnected, calendarColleagues, territories, dates, cookieStore, params] = await Promise.all([
     getAutoscuole(filters),
     getSalesTeam(),
     shouldShowNovita(),
     hasGoogleConnected(),
     getSalesWithGoogle(),
+    getAllSalesTerritories(),
+    getPipelineDates(isAdmin ? undefined : (u.id as string)),
+    cookies(),
+    searchParams,
   ])
 
   const autoscuole = results.map(({ autoscuola: a }) => ({
@@ -45,6 +50,9 @@ export default async function PipelinePage() {
     callbackContact: a.callbackContact,
     groupId: a.groupId,
     assignedTo: a.assignedTo,
+    lat: a.lat,
+    lng: a.lng,
+    ...dates[a.id],
   }))
 
   // Chi non è più attivo resta solo se ha ancora autoscuole
@@ -52,6 +60,20 @@ export default async function PipelinePage() {
     .filter((t) => t.user.active || t.autoscuoleCount > 0)
     .sort((a, b) => b.autoscuoleCount - a.autoscuoleCount)
     .map(({ user }) => ({ id: user.id, name: user.name, color: user.color, avatar: user.avatar }))
+
+  // Territori da Assegnazioni: chi non è admin vede solo i suoi
+  const colorOf = new Map(team.map((t) => [t.user.id, t.user.color]))
+  const mapTerritories = territories
+    .filter((t) => isAdmin || t.territory.userId === u.id)
+    .map((t) => ({
+      region: t.territory.region,
+      userId: t.territory.userId,
+      name: t.user.name,
+      color: colorOf.get(t.territory.userId) ?? "#929292",
+    }))
+
+  // Colonne o Mappa: la scelta resta salvata (cookie); /pipeline/mappa porta qui con ?vista=mappa
+  const view = params.vista === "mappa" || (!params.vista && cookieStore.get(PIPE_VIEW_COOKIE)?.value === "map") ? "map" : "board"
 
   return (
     <Suspense>
@@ -62,6 +84,8 @@ export default async function PipelinePage() {
         googleConnected={googleConnected}
         calendarColleagues={calendarColleagues.map((c) => ({ id: c.id, name: c.name }))}
         currentUserName={session.user.name ?? ""}
+        territories={mapTerritories}
+        initialView={view}
       />
       {showNovita && <NovitaDialog />}
     </Suspense>
