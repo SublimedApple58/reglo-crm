@@ -208,8 +208,21 @@ export function AutoscuolaClient({
                 {`${autoscuola.town}, ${formatProvince(autoscuola.province)}`}
               </p>
             </div>
-            {/* Su telefono, se i cerchi sono tre, si accorcia la scritta dello stato */}
-            <div className="relative flex items-center gap-2 max-sm:max-w-full max-sm:[&>:first-child]:min-w-0">
+            {/* Su telefono, se i cerchi sono tre, si accorcia la scritta dello stato.
+                Script/Storico sta accanto allo stato, alto uguale (52px, Gabriele); su telefono va a capo */}
+            <div className="relative flex items-center gap-2 max-sm:max-w-full max-sm:flex-wrap max-sm:[&>:nth-child(2)]:min-w-0">
+              {/* Due viste (specifiche sezione 6): si apre su Script */}
+              <SegmentedTabs
+                label="Vista"
+                value={view}
+                onChange={setView}
+                options={[
+                  { value: "script", label: "Script" },
+                  { value: "storico", label: "Storico" },
+                ]}
+                className="w-[220px] shrink-0 max-sm:w-full"
+                textClass="!h-11 text-[15px] font-semibold"
+              />
               <SelectMenu
                 label="Stato"
                 value={stageId}
@@ -297,20 +310,6 @@ export function AutoscuolaClient({
           )}
         </div>
 
-        {/* Due viste (specifiche sezione 6): si apre su Script */}
-        <div className="px-4 pt-6 sm:px-8">
-          <SegmentedTabs
-            label="Vista"
-            value={view}
-            onChange={setView}
-            options={[
-              { value: "script", label: "Script" },
-              { value: "storico", label: "Storico" },
-            ]}
-            className="w-[280px]"
-            textClass="text-[13px]"
-          />
-        </div>
         <div className="px-4 pt-6 pb-12 sm:px-8 min-[1100px]:min-h-0 min-[1100px]:flex-1 min-[1100px]:overflow-y-auto min-[1100px]:[mask-image:linear-gradient(to_bottom,transparent_0,black_28px)]">
           {view === "script" ? (
             <CallScript
