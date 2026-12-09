@@ -12,6 +12,7 @@ import {
   uniqueIndex,
   date,
 } from "drizzle-orm/pg-core"
+import type { ScriptState } from "@/lib/script"
 
 export const users = pgTable("users", {
   id: text("id").primaryKey(),
@@ -149,6 +150,16 @@ export const resources = pgTable("resources", {
   color: text("color"),
   coverImage: text("cover_image"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+})
+
+// Script di chiamata per autoscuola (specifiche sezione 8): fasi barrate, note e problema scelto.
+// activity_id = la voce «Chiamata con lo script» dello storico che si aggiorna mentre si scrive.
+export const scriptNotes = pgTable("script_notes", {
+  autoscuolaId: text("autoscuola_id").primaryKey().references(() => autoscuole.id),
+  state: jsonb("state").$type<ScriptState>().notNull(),
+  activityId: integer("activity_id"),
+  updatedBy: text("updated_by").references(() => users.id),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 })
 

@@ -1,7 +1,7 @@
 "use server"
 
 import { db } from "@/lib/db"
-import { autoscuole, pipelineStages, activities, users, commissionLines, documents, salesTerritories, contractRequests } from "@/lib/db/schema"
+import { autoscuole, pipelineStages, activities, users, commissionLines, documents, salesTerritories, contractRequests, scriptNotes } from "@/lib/db/schema"
 import { eq, and, ilike, or, desc, asc, sql, inArray } from "drizzle-orm"
 import { getStage, MONTHS_IT, PROVINCE_NAMES, REGIONI_PROVINCE, regionOfProvince, STAGES, stageChangeText, TRIAL_DAYS } from "@/lib/constants"
 import { clampTrialDays, isValidReason, recontactDay, STAGE_PROMPTS } from "@/lib/stage-rules"
@@ -317,7 +317,8 @@ export async function deleteAutoscuola(id: string) {
   await db.delete(commissionLines).where(eq(commissionLines.autoscuolaId, id))
   // Delete documents
   await db.delete(documents).where(eq(documents.autoscuolaId, id))
-  // Delete activities
+  // Script e attività
+  await db.delete(scriptNotes).where(eq(scriptNotes.autoscuolaId, id))
   await db.delete(activities).where(eq(activities.autoscuolaId, id))
   // Delete contract requests (FK notNull: senza questo il delete fallisce)
   await db.delete(contractRequests).where(eq(contractRequests.autoscuolaId, id))

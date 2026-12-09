@@ -4,6 +4,7 @@ import { getAutoscuola, getActivities, getGroupMembers, getTerritoryOf } from "@
 import { hasGoogleConnected, getSalesWithGoogle } from "@/lib/actions/calendar"
 import { getSalesTeam } from "@/lib/actions/data"
 import { AutoscuolaClient } from "@/components/pages/autoscuola-client"
+import { getScript } from "@/lib/actions/script"
 
 export default async function AutoscuolaPage(props: {
   params: Promise<{ id: string }>
@@ -24,9 +25,10 @@ export default async function AutoscuolaPage(props: {
   if (!result) notFound()
   const { autoscuola, salesUser } = result
 
-  const [groupMembers, territory] = await Promise.all([
+  const [groupMembers, territory, script] = await Promise.all([
     autoscuola.groupId ? getGroupMembers(autoscuola.groupId) : [],
     getTerritoryOf(autoscuola.province),
+    getScript(autoscuola.id),
   ])
 
   const role = (session.user as Record<string, unknown>).role
@@ -65,6 +67,7 @@ export default async function AutoscuolaPage(props: {
         .sort((a, b) => rank(a.id) - rank(b.id))}
       groupMembers={groupMembers}
       territory={territory}
+      script={script}
       sellers={team
         .filter((t) => t.user.active && (t.user.role === "sales" || t.user.role === "both"))
         .sort((a, b) => b.autoscuoleCount - a.autoscuoleCount)

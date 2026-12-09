@@ -16,10 +16,12 @@ import {
   wallFromStored,
   wallLabel,
 } from "@/lib/rome-time"
-import { formatProvince } from "@/lib/utils"
+import { formatCity, formatProvince } from "@/lib/utils"
 import { DateTimePopover } from "@/components/date-time-popover"
 import { StageMoveDialog, type StageMoveValue } from "@/components/stage-move-dialog"
 import { MeetingDialog } from "@/components/meeting-dialog"
+import { CallScript } from "@/components/call-script"
+import { SCRIPT_ACTIVITY_TITLE, type ScriptState } from "@/lib/script"
 import {
   DeleteDialog,
   type GroupMember,
@@ -80,6 +82,7 @@ export function AutoscuolaClient({
   groupMembers,
   territory,
   sellers,
+  script,
 }: {
   autoscuola: Autoscuola
   salesPerson: Person | null
@@ -94,8 +97,10 @@ export function AutoscuolaClient({
   territory: { region: string; owner: { id: string; name: string } | null } | null
   /** Sales a cui un admin può assegnarla. */
   sellers: Person[]
+  script: ScriptState
 }) {
   const [dialog, setDialog] = useState<DialogName | null>(null)
+  const [view, setView] = useState<"script" | "storico">("script")
   const [moreOpen, setMoreOpen] = useState(false)
   const moreRef = useRef<HTMLDivElement>(null)
   const [stageId, setStageId] = useState(autoscuola.stageId)
@@ -291,9 +296,38 @@ export function AutoscuolaClient({
           )}
         </div>
 
+        {/* Due viste (specifiche sezione 6): si apre su Script */}
+        <div className="px-4 pt-6 sm:px-8">
+          <SegmentedTabs
+            label="Vista"
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "script", label: "Script" },
+              { value: "storico", label: "Storico" },
+            ]}
+            className="w-[280px]"
+            textClass="text-[13px]"
+          />
+        </div>
         <div className="px-4 pt-6 pb-12 sm:px-8">
-          <Composer autoscuola={autoscuola} googleConnected={googleConnected} />
-          <Feed activities={activities} currentUserId={currentUser.id} isAdmin={isAdmin} />
+          {view === "script" ? (
+            <CallScript
+              autoscuolaId={autoscuola.id}
+              initial={script}
+              values={{
+                autoscuola: autoscuola.name,
+                venditore: currentUser.name.split(" ")[0] ?? "",
+                città: formatCity(autoscuola).replace(/\s*\([A-Z]{2}\)$/, ""),
+                titolare: autoscuola.owner ?? "",
+              }}
+            />
+          ) : (
+            <>
+              <Composer autoscuola={autoscuola} googleConnected={googleConnected} />
+              <Feed activities={activities} currentUserId={currentUser.id} isAdmin={isAdmin} />
+            </>
+          )}
         </div>
       </div>
 
@@ -588,6 +622,7 @@ function stageTarget(body: string | null): string | null {
 function isSystemRow(a: ActivityRow) {
   return (
     a.type === "stage_change" ||
+    (a.type === "call" && a.title === SCRIPT_ACTIVITY_TITLE) ||
     (a.type === "note" && (a.title === "Assegnazione cambiata" || a.title.startsWith("Richiamo programmato") || a.title === "Richiamo tolto"))
   )
 }
