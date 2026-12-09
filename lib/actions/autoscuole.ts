@@ -3,7 +3,7 @@
 import { db } from "@/lib/db"
 import { autoscuole, pipelineStages, activities, users, commissionLines, documents, salesTerritories, contractRequests } from "@/lib/db/schema"
 import { eq, and, ilike, or, desc, asc, sql, inArray } from "drizzle-orm"
-import { getStage, MONTHS_IT, PROVINCE_NAMES, REGIONI_PROVINCE, STAGES, stageChangeText, TRIAL_DAYS } from "@/lib/constants"
+import { getStage, MONTHS_IT, PROVINCE_NAMES, REGIONI_PROVINCE, regionOfProvince, STAGES, stageChangeText, TRIAL_DAYS } from "@/lib/constants"
 import { clampTrialDays, isValidReason, recontactDay, STAGE_PROMPTS } from "@/lib/stage-rules"
 import { storedFromWall, toWall, wallFromInstant, wallLabel } from "@/lib/rome-time"
 import { CALLBACK_CONTACTS, type CallbackContact, isCallbackContact } from "@/lib/callback"
@@ -362,7 +362,8 @@ export async function getAllSalesTerritories() {
 
 /**
  * Passa una regione a un sales (o la libera, con null) insieme alle sue autoscuole.
- * - A un sales: passano tutte le autoscuole della regione, anche clienti o assegnate a mano.
+ * - A un sales: passano le autoscuole del sales di prima e quelle da assegnare, anche clienti.
+ *   Quelle fuori territorio (assegnate a mano a un altro) restano a chi le segue (decisione di Gabriele, 9/12/2026).
  * - Libera: tornano da assegnare solo quelle del sales che la seguiva.
  * È un'unica istruzione SQL: regione, autoscuole e registro cambiano insieme o per niente.
  * Restituisce quante autoscuole sono cambiate.
@@ -395,7 +396,9 @@ export async function setRegionOwner(region: string, userId: string | null): Pro
     ), changed AS (
       SELECT id, assigned_to FROM autoscuole
       WHERE ${inRegion} AND ${
-        userId ? sql`assigned_to IS DISTINCT FROM ${to}` : sql`assigned_to = (SELECT user_id FROM owner)`
+        userId
+          ? sql`assigned_to IS DISTINCT FROM ${to} AND (assigned_to IS NULL OR assigned_to = (SELECT user_id FROM owner))`
+          : sql`assigned_to = (SELECT user_id FROM owner)`
       }
       FOR UPDATE
     ), territory AS (
@@ -419,6 +422,108 @@ export async function setRegionOwner(region: string, userId: string | null): Pro
   revalidatePath("/admin/assegnazioni")
   revalidatePath("/pipeline", "layout")
   return result.rows[0]?.changed ?? 0
+}
+
+/**
+ * «Assegnata a» della scheda (solo admin): passa questa sola autoscuola a un sales, anche fuori territorio.
+ * Il territorio non cambia; se il sales non è quello della regione l'autoscuola diventa un'eccezione
+ * («Fuori territorio» in Assegnazioni), che resta anche quando la regione cambia sales.
+ */
+export async function assignAutoscuola(id: string, userId: string) {
+  const session = await requireAdmin()
+  const [target] = await db
+    .select({ name: users.name, role: users.role, active: users.active })
+    .from(users)
+    .where(eq(users.id, userId))
+  if (!target?.active || (target.role !== "sales" && target.role !== "both")) {
+    throw new Error("Questo utente non può seguire autoscuole")
+  }
+  const [current] = await db
+    .select({ assignedTo: autoscuole.assignedTo, name: users.name })
+    .from(autoscuole)
+    .leftJoin(users, eq(users.id, autoscuole.assignedTo))
+    .where(eq(autoscuole.id, id))
+  if (!current) throw new Error("Autoscuola non trovata")
+  if (current.assignedTo === userId) return
+
+  await db.update(autoscuole).set({ assignedTo: userId }).where(eq(autoscuole.id, id))
+  await db.insert(activities).values({
+    autoscuolaId: id,
+    userId: session.user.id!,
+    type: "note",
+    title: "Assegnazione cambiata",
+    body: `${current.name ?? "Non assegnata"} → ${target.name}`,
+  })
+
+  revalidatePath(`/autoscuola/${id}`)
+  revalidatePath("/pipeline")
+  revalidatePath("/admin/assegnazioni")
+}
+
+/** Sales che segue la regione della provincia (null se nessuno o provincia sconosciuta). */
+export async function getTerritoryOf(province: string) {
+  const region = regionOfProvince(province)
+  if (!region) return null
+  const [row] = await db
+    .select({ id: users.id, name: users.name })
+    .from(salesTerritories)
+    .innerJoin(users, eq(users.id, salesTerritories.userId))
+    .where(eq(salesTerritories.region, region))
+  return { region, owner: row ?? null }
+}
+
+/** Autoscuole seguite da un sales diverso da quello della loro regione (eccezioni di Assegnazioni). */
+export async function getOutOfTerritory() {
+  await requireAdmin()
+  const [rows, territories] = await Promise.all([
+    db
+      .select({
+        id: autoscuole.id,
+        name: autoscuole.name,
+        town: autoscuole.town,
+        address: autoscuole.address,
+        province: autoscuole.province,
+        assignedTo: autoscuole.assignedTo,
+      })
+      .from(autoscuole)
+      .where(sql`${autoscuole.assignedTo} IS NOT NULL`)
+      .orderBy(asc(autoscuole.name)),
+    db.select({ region: salesTerritories.region, userId: salesTerritories.userId }).from(salesTerritories),
+  ])
+  const owners = new Map(territories.map((t) => [t.region, t.userId]))
+  return rows.flatMap((r) => {
+    const region = regionOfProvince(r.province)
+    if (!region) return []
+    const owner = owners.get(region) ?? null
+    return owner === r.assignedTo ? [] : [{ ...r, region, regionOwner: owner }]
+  })
+}
+
+/** «Riporta a …» / «Rimetti in regione» di Assegnazioni: l'autoscuola torna al sales della sua regione. */
+export async function returnToTerritory(id: string) {
+  const session = await requireAdmin()
+  const [row] = await db
+    .select({ province: autoscuole.province, assignedTo: autoscuole.assignedTo, name: users.name })
+    .from(autoscuole)
+    .leftJoin(users, eq(users.id, autoscuole.assignedTo))
+    .where(eq(autoscuole.id, id))
+  if (!row) throw new Error("Autoscuola non trovata")
+  const territory = await getTerritoryOf(row.province)
+  const to = territory?.owner ?? null
+  if (row.assignedTo === (to?.id ?? null)) return
+
+  await db.update(autoscuole).set({ assignedTo: to?.id ?? null }).where(eq(autoscuole.id, id))
+  await db.insert(activities).values({
+    autoscuolaId: id,
+    userId: session.user.id!,
+    type: "note",
+    title: "Assegnazione cambiata",
+    body: `${row.name ?? "Non assegnata"} → ${to?.name ?? "Non assegnata"}`,
+  })
+
+  revalidatePath(`/autoscuola/${id}`)
+  revalidatePath("/pipeline")
+  revalidatePath("/admin/assegnazioni")
 }
 
 // Usate solo dalla vecchia pagina del singolo sales, non più raggiungibile

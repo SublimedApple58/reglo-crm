@@ -175,17 +175,6 @@ export function MeetingDialog({
           </div>
         </div>
 
-        <div className="flex flex-col gap-2">
-          <span className={LABEL}>Autoscuola</span>
-          <div className="flex h-11 items-center gap-2.5 rounded-[14px] bg-[#f7f7f7] pr-2 pl-4">
-            <Icon paths={PATHS.building} size={18} className="text-[#6a6a6a]" />
-            <span className="min-w-0 flex-1 truncate text-[15px] text-[#222222]">{autoscuola.name}</span>
-            <span className="rounded-full bg-white px-2.5 py-1 text-[12px] font-semibold text-[#222222] shadow-[inset_0_0_0_1px_#dddddd]">
-              Collegata
-            </span>
-          </div>
-        </div>
-
         <label className="flex flex-col gap-2">
           <span className={LABEL}>Titolo</span>
           <input

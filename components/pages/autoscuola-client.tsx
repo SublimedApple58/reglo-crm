@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, useTransition } from "react"
 import Link from "next/link"
-import { createActivity, setCallback, updateActivity, updateAutoscuola, updateAutoscuolaStage } from "@/lib/actions/autoscuole"
+import { assignAutoscuola, createActivity, setCallback, updateActivity, updateAutoscuola, updateAutoscuolaStage } from "@/lib/actions/autoscuole"
 import { CallbackCalendar, CallbackDialog, ContactSwitch } from "@/components/callback-picker"
 import { type CallbackContact, isCallbackContact } from "@/lib/callback"
 import { createGoogleTask } from "@/lib/actions/calendar"
@@ -78,6 +78,8 @@ export function AutoscuolaClient({
   currentUser,
   calendarColleagues,
   groupMembers,
+  territory,
+  sellers,
 }: {
   autoscuola: Autoscuola
   salesPerson: Person | null
@@ -88,6 +90,10 @@ export function AutoscuolaClient({
   currentUser: { id: string; name: string }
   calendarColleagues: { id: string; name: string }[]
   groupMembers: GroupMember[]
+  /** Regione dell'autoscuola e sales che la segue. */
+  territory: { region: string; owner: { id: string; name: string } | null } | null
+  /** Sales a cui un admin può assegnarla. */
+  sellers: Person[]
 }) {
   const [dialog, setDialog] = useState<DialogName | null>(null)
   const [moreOpen, setMoreOpen] = useState(false)
@@ -293,12 +299,7 @@ export function AutoscuolaClient({
           {isAdmin ? (
             <>
               <h2 className={`mb-3 ${SECTION_TITLE}`}>Assegnata a</h2>
-              <div className="flex items-center gap-3">
-                <SalesAvatar person={salesPerson} size={36} />
-                <span className={`text-[15px] font-medium ${salesPerson ? "" : "text-[#8a8a8a]"}`}>
-                  {salesPerson?.name ?? "Non assegnata"}
-                </span>
-              </div>
+              <AssignedTo autoscuolaId={autoscuola.id} current={salesPerson} sellers={sellers} territory={territory} />
             </>
           ) : (
             <h2 className={SECTION_TITLE}>Setter e closer</h2>
@@ -566,6 +567,14 @@ function stageTarget(body: string | null): string | null {
  * I vecchi cambi salvavano solo l'arrivo: la partenza è l'arrivo del cambio precedente,
  * e solo se è diverso (altrimenti manca un passaggio e non la inventiamo).
  */
+/** Voci scritte dal CRM (cambi di stato, assegnazione, richiamo): non si modificano e le frecce si disegnano. */
+function isSystemRow(a: ActivityRow) {
+  return (
+    a.type === "stage_change" ||
+    (a.type === "note" && (a.title === "Assegnazione cambiata" || a.title.startsWith("Richiamo programmato") || a.title === "Richiamo tolto"))
+  )
+}
+
 function readableStageChanges(activities: ActivityRow[]) {
   const texts = new Map<number, string>()
   const oldestFirst = activities
@@ -620,7 +629,7 @@ function Feed({
           activity={a}
           isNew={!known.has(a.id)}
           stageText={stageTexts.get(a.id)}
-          canEdit={a.type !== "stage_change" && a.status !== "cancelled" && (isAdmin || a.userId === currentUserId)}
+          canEdit={!isSystemRow(a) && a.status !== "cancelled" && (isAdmin || a.userId === currentUserId)}
         />
       ))}
     </ol>
@@ -726,7 +735,7 @@ function FeedItem({
         ) : (
           body && (
             <div className="mt-1 text-[15px] leading-[1.5] break-words whitespace-pre-line text-[#222222]">
-              {a.type === "stage_change" ? <ArrowText text={body} /> : <Linkify text={body} />}
+              {isSystemRow(a) ? <ArrowText text={body} /> : <Linkify text={body} />}
             </div>
           )
         )}
@@ -904,6 +913,89 @@ function Contacts({ autoscuola }: { autoscuola: Autoscuola }) {
         </>
       )}
     </section>
+  )
+}
+
+/** «Assegnata a» (solo admin, Dettaglio.dc.html «own»): qualsiasi sales, anche fuori territorio. */
+function AssignedTo({
+  autoscuolaId,
+  current,
+  sellers,
+  territory,
+}: {
+  autoscuolaId: string
+  current: Person | null
+  sellers: Person[]
+  territory: { region: string; owner: { id: string; name: string } | null } | null
+}) {
+  const [value, setValue] = useState(current?.id ?? "")
+  const [failed, setFailed] = useState(false)
+  const [isPending, startTransition] = useTransition()
+  const options = current && !sellers.some((p) => p.id === current.id) ? [current, ...sellers] : sellers
+  const person = options.find((p) => p.id === value)
+  const out = !!territory && !!value && value !== territory.owner?.id
+
+  function change(next: string) {
+    if (!next || next === value) return
+    const previous = value
+    setFailed(false)
+    setValue(next)
+    startTransition(async () => {
+      try {
+        await assignAutoscuola(autoscuolaId, next)
+      } catch {
+        setValue(previous)
+        setFailed(true)
+      }
+    })
+  }
+
+  const first = (name: string) => name.split(" ")[0]
+  const hint = !territory
+    ? "Provincia senza regione: puoi assegnarla a chiunque"
+    : out
+      ? territory.owner
+        ? `Fuori territorio: la ${territory.region} è di ${territory.owner.name}, solo questa autoscuola va a ${first(person?.name ?? "")}`
+        : `Fuori territorio: la ${territory.region} non ha un sales, solo questa autoscuola va a ${first(person?.name ?? "")}`
+      : territory.owner
+        ? `Segue la ${territory.region}, come da territorio. Puoi assegnarla a chiunque, anche fuori territorio`
+        : `La ${territory.region} non ha un sales. Puoi assegnarla a chiunque`
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div className="relative">
+        <SelectMenu
+          label="Assegnata a"
+          value={value}
+          onChange={change}
+          disabled={isPending}
+          check
+          options={[
+            ...(value ? [] : [{ value: "", label: "Non assegnata", muted: true, leading: DASHED(24) }]),
+            ...options.map((p) => ({ value: p.id, label: p.name, leading: <SalesAvatar person={p} size={24} /> })),
+          ]}
+          buttonLeading={person ? <SalesAvatar person={person} size={26} /> : DASHED(26)}
+          buttonClass={`h-11 w-full gap-2 rounded-[14px] pr-3 pl-2 text-[14px] ${person ? "font-medium" : "font-normal"}`}
+          panelClass="inset-x-0 gap-0"
+          optionClass="px-2.5"
+        />
+      </div>
+      {out ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex h-6 items-center rounded-full bg-[#fff1e6] px-2.5 text-[12px] font-semibold text-[#a34a0b]">
+            Fuori territorio
+          </span>
+          <span className="text-[13px] text-[#6a6a6a]">{hint}</span>
+        </div>
+      ) : (
+        <span className="text-[13px] text-[#8a8a8a]">{hint}</span>
+      )}
+      {failed && (
+        <span role="alert" className="text-[13px] font-medium text-[#c13515]">
+          Non salvato. Riprova.
+        </span>
+      )}
+    </div>
   )
 }
 

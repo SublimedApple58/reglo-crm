@@ -1,6 +1,6 @@
 import { auth } from "@/lib/auth"
 import { redirect, notFound } from "next/navigation"
-import { getAutoscuola, getActivities, getGroupMembers } from "@/lib/actions/autoscuole"
+import { getAutoscuola, getActivities, getGroupMembers, getTerritoryOf } from "@/lib/actions/autoscuole"
 import { hasGoogleConnected, getSalesWithGoogle } from "@/lib/actions/calendar"
 import { getSalesTeam } from "@/lib/actions/data"
 import { AutoscuolaClient } from "@/components/pages/autoscuola-client"
@@ -24,7 +24,10 @@ export default async function AutoscuolaPage(props: {
   if (!result) notFound()
   const { autoscuola, salesUser } = result
 
-  const groupMembers = autoscuola.groupId ? await getGroupMembers(autoscuola.groupId) : []
+  const [groupMembers, territory] = await Promise.all([
+    autoscuola.groupId ? getGroupMembers(autoscuola.groupId) : [],
+    getTerritoryOf(autoscuola.province),
+  ])
 
   const role = (session.user as Record<string, unknown>).role
   const isAdmin = role === "admin" || role === "both"
@@ -61,6 +64,11 @@ export default async function AutoscuolaPage(props: {
         .map((u) => ({ id: u.id, name: u.name }))
         .sort((a, b) => rank(a.id) - rank(b.id))}
       groupMembers={groupMembers}
+      territory={territory}
+      sellers={team
+        .filter((t) => t.user.active && (t.user.role === "sales" || t.user.role === "both"))
+        .sort((a, b) => b.autoscuoleCount - a.autoscuoleCount)
+        .map((t) => toPerson(t.user))}
     />
   )
 }

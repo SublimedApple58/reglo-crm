@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
-import { getRegionAutoscuole, setRegionOwner } from "@/lib/actions/autoscuole"
+import { getRegionAutoscuole, returnToTerritory, setRegionOwner } from "@/lib/actions/autoscuole"
 import { getStage, REGIONI_PROVINCE } from "@/lib/constants"
 import { REGION_PATHS, REGION_VIEWBOX } from "@/lib/region-paths"
 import { formatCity } from "@/lib/utils"
@@ -55,7 +55,9 @@ export function AssegnazioniClient({
   owners,
   cards,
   people,
+  outOfTerritory,
 }: {
+  outOfTerritory: OutOfTerritoryRow[]
   counts: AssignmentCount[]
   /** Regione → id del sales. */
   owners: Record<string, string>
@@ -105,7 +107,7 @@ export function AssegnazioniClient({
 
   return (
     <div className="@container min-h-full bg-white leading-[normal] text-[#222222]">
-      <div className="mx-auto max-w-[1180px] px-4 pt-8 pb-12 sm:px-7">
+      <div className="mx-auto max-w-[1180px] px-4 pt-8 pb-3 sm:px-7">
         <h1 className="text-[28px] font-bold tracking-[-0.3px] text-[#111111]">Assegnazioni</h1>
         <p className="mt-1.5 text-[15px] text-[#6a6a6a]">
           Ogni sales segue le autoscuole delle sue regioni. Clicca su un sales per cambiarle.
@@ -230,6 +232,10 @@ export function AssegnazioniClient({
         </div>
       </div>
 
+      <div className="mx-auto max-w-[1180px] px-4 pb-12 sm:px-7">
+        <OutOfTerritory rows={outOfTerritory} peopleById={peopleById} />
+      </div>
+
       {selected && (
         <RegionsDialog
           key={selected.id}
@@ -244,6 +250,97 @@ export function AssegnazioniClient({
         />
       )}
     </div>
+  )
+}
+
+type OutOfTerritoryRow = {
+  id: string
+  name: string
+  town: string
+  address: string | null
+  province: string
+  region: string
+  assignedTo: string | null
+  regionOwner: string | null
+}
+
+/** Autoscuole passate a mano a un sales diverso da quello della regione (Assegnazioni.dc.html, «ft»). */
+function OutOfTerritory({ rows, peopleById }: { rows: OutOfTerritoryRow[]; peopleById: Map<string, Person> }) {
+  const [gone, setGone] = useState<string[]>([])
+  const [busy, setBusy] = useState<string | null>(null)
+  const [error, setError] = useState("")
+  const [, startTransition] = useTransition()
+  const shown = rows.filter((r) => !gone.includes(r.id))
+  const short = (id: string) => {
+    const p = peopleById.get(id)
+    return p ? shortName(p, [...peopleById.values()]) : "un altro sales"
+  }
+
+  function back(row: OutOfTerritoryRow) {
+    setError("")
+    setBusy(row.id)
+    startTransition(async () => {
+      try {
+        await returnToTerritory(row.id)
+        setGone((g) => [...g, row.id])
+        window.dispatchEvent(new Event(COUNTS_EVENT))
+      } catch {
+        setError(`${row.name}: non è stata spostata. Riprova.`)
+      }
+      setBusy(null)
+    })
+  }
+
+  return (
+    <section aria-labelledby="ft-title" className={`px-5 pt-5 pb-3 ${CARD}`}>
+      <div className="flex items-baseline gap-2.5">
+        <h2 id="ft-title" className="text-[17px] font-bold text-[#111111]">
+          Fuori territorio
+        </h2>
+        <span className="text-[14px] font-medium text-[#8a8a8a]">{formatCount(shown.length)}</span>
+      </div>
+      <p className="mt-1 mb-3 text-[14px] text-[#6a6a6a]">
+        {shown.length
+          ? "Autoscuole passate a mano a un sales diverso da quello della regione."
+          : "Nessuna autoscuola passata a mano a un altro sales."}
+      </p>
+      {error && (
+        <p role="alert" className="mb-2 text-[14px] font-medium text-[#c13515]">
+          {error}
+        </p>
+      )}
+      {shown.map((r) => {
+        const who = r.assignedTo ? peopleById.get(r.assignedTo) : undefined
+        return (
+          <div
+            key={r.id}
+            className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[14px] p-3 transition-colors duration-[120ms] hover:bg-[#f7f7f7]"
+          >
+            <Link href={`/autoscuola/${r.id}`} className={`min-w-[200px] flex-1 rounded-[8px] ${FOCUS}`}>
+              <span className="block truncate text-[15px] font-semibold text-[#111111]">{r.name}</span>
+              <span className="mt-0.5 block text-[13px] text-[#8a8a8a]">
+                {`${formatCity(r)}, ${r.region} · ${r.regionOwner ? `regione di ${short(r.regionOwner)}` : "regione senza sales"}`}
+              </span>
+            </Link>
+            <span className="flex w-[200px] items-center gap-2 text-[14px] font-medium whitespace-nowrap text-[#222222]">
+              <SalesAvatar person={who} size={26} />
+              <span className="truncate">{who?.name ?? "Un altro utente"}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => back(r)}
+              disabled={busy !== null}
+              aria-busy={busy === r.id}
+              className={`h-9 px-3.5 text-[13px] ${OUTLINE_BUTTON}`}
+            >
+              <Pending show={busy === r.id}>
+                {r.regionOwner ? `Riporta a ${short(r.regionOwner)}` : "Rimetti in regione"}
+              </Pending>
+            </button>
+          </div>
+        )
+      })}
+    </section>
   )
 }
 
@@ -590,7 +687,7 @@ function Confirmation({
 }) {
   // Stesse regole di setRegionOwner
   const moving = [...row]
-    .filter(([id, n]) => n > 0 && (change.to ? id !== change.to : id === current))
+    .filter(([id, n]) => n > 0 && (change.to ? id !== change.to && (id === "" || id === current) : id === current))
     .sort((a, b) => b[1] - a[1])
   const total = moving.reduce((sum, [, n]) => sum + n, 0)
 
@@ -604,7 +701,7 @@ function Confirmation({
           {total === 0
             ? "Nessuna autoscuola cambia assegnazione."
             : change.to
-              ? `${schoolsLabel(total)} ${total === 1 ? "passa" : "passano"} ${toName(person.name)}, comprese quelle già clienti o assegnate a mano. Le nuove della regione andranno sempre ${toName(person.name.split(" ")[0])}.`
+              ? `${schoolsLabel(total)} ${total === 1 ? "passa" : "passano"} ${toName(person.name)}, comprese quelle già clienti. Quelle fuori territorio restano a chi le segue. Le nuove della regione andranno sempre ${toName(person.name.split(" ")[0])}.`
               : `${schoolsLabel(total)} di ${person.name} ${total === 1 ? "torna" : "tornano"} da assegnare, comprese quelle già clienti. Quelle seguite da altri non cambiano.`}
         </p>
       </div>

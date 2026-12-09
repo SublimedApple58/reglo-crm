@@ -1,7 +1,7 @@
 import { Suspense } from "react"
 import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
-import { getAllSalesTerritories, getAssignmentCounts } from "@/lib/actions/autoscuole"
+import { getAllSalesTerritories, getAssignmentCounts, getOutOfTerritory } from "@/lib/actions/autoscuole"
 import { getSalesTeam } from "@/lib/actions/data"
 import { AssegnazioniClient } from "@/components/pages/admin/assegnazioni-client"
 
@@ -12,10 +12,11 @@ export default async function AssegnazioniPage() {
   const role = (session.user as Record<string, unknown>).role as string
   if (role !== "admin" && role !== "both") redirect("/pipeline")
 
-  const [counts, territories, team] = await Promise.all([
+  const [counts, territories, team, outOfTerritory] = await Promise.all([
     getAssignmentCounts(),
     getAllSalesTerritories(),
     getSalesTeam(),
+    getOutOfTerritory(),
   ])
 
   const owners = Object.fromEntries(territories.map((t) => [t.territory.region, t.territory.userId]))
@@ -41,6 +42,7 @@ export default async function AssegnazioniPage() {
         owners={owners}
         cards={cards.map(toPerson)}
         people={sorted.map(toPerson)}
+        outOfTerritory={outOfTerritory}
       />
     </Suspense>
   )

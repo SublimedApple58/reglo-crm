@@ -146,6 +146,12 @@ export const REGIONI_PROVINCE: Record<string, string[]> = {
   "Veneto": ["BL", "PD", "RO", "TV", "VE", "VR", "VI"],
 }
 
+/** Regione di una sigla di provincia (null se la sigla non è riconosciuta). */
+export function regionOfProvince(province: string): string | null {
+  for (const [region, provinces] of Object.entries(REGIONI_PROVINCE)) if (provinces.includes(province)) return region
+  return null
+}
+
 export const PROVINCE_NAMES: Record<string, string> = {
   AG: "Agrigento", AL: "Alessandria", AN: "Ancona", AO: "Aosta", AP: "Ascoli Piceno",
   AQ: "L'Aquila", AR: "Arezzo", AT: "Asti", AV: "Avellino", BA: "Bari",
