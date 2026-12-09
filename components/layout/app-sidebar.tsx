@@ -1,5 +1,7 @@
 "use client"
 
+import { NovitaDialog } from "@/components/novita-dialog"
+import { markNovitaSeen } from "@/lib/actions/novita"
 import { useState, useEffect, useRef } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -160,13 +162,22 @@ type BadgeCounts = {
   pendingTasks: number
 }
 
-export function AppSidebar({ defaultCollapsed = false }: { defaultCollapsed?: boolean }) {
+export function AppSidebar({
+  defaultCollapsed = false,
+  showNews = false,
+}: {
+  defaultCollapsed?: boolean
+  /** Card «Arriva la modalità Focus» in fondo al menu (sezione 13): finché non si chiude con la X. */
+  showNews?: boolean
+}) {
   const pathname = usePathname()
   const { data: session } = useSession()
   const [userMenuOpen, setUserMenuOpen] = useState(false)
   const [badges, setBadges] = useState<BadgeCounts>({ pipeline: 0, unassigned: 0, pendingTasks: 0 })
   const [mobileOpen, setMobileOpen] = useState(false)
   const [collapsed, setCollapsed] = useState(defaultCollapsed)
+  const [newsVisible, setNewsVisible] = useState(showNews)
+  const [newsOpen, setNewsOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
   const role = (session?.user as Record<string, unknown>)?.role as string | undefined
@@ -306,6 +317,47 @@ export function AppSidebar({ defaultCollapsed = false }: { defaultCollapsed?: bo
             </div>
           )}
         </nav>
+
+        {newsVisible && (
+          <div className={`shrink-0 px-3 pt-1 pb-3 ${collapsed ? "md:hidden" : ""}`}>
+            <div className="relative overflow-hidden rounded-[18px] bg-white shadow-[inset_0_0_0_1px_#e6e6e6,0_10px_24px_-18px_rgba(0,0,0,0.35)] transition-shadow duration-150 hover:shadow-[inset_0_0_0_1px_#cfcfcf,0_12px_28px_-16px_rgba(0,0,0,0.4)]">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileOpen(false)
+                  setNewsOpen(true)
+                }}
+                aria-haspopup="dialog"
+                className="block w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#111111]"
+              >
+                <div aria-hidden="true" className="h-24 bg-[#3a2a22] bg-[url(/novita/focus-occhio.jpg)] bg-cover bg-center" />
+                <div className="flex flex-col gap-1 px-3.5 pt-3 pb-3.5">
+                  <span className={`${NOTE} self-start ${NOTE_COLORS.NEW}`}>NEWS</span>
+                  <span className="mt-1 text-[14px] leading-[1.3] font-semibold text-[#111111]">Arriva la modalità Focus</span>
+                  <span className="text-[13px] leading-[1.4] text-[#6a6a6a]">E poi Home, script, mappa, richiami e tanto altro.</span>
+                  <span className="mt-1.5 flex items-center gap-1 text-[13px] font-semibold text-[#111111]">
+                    Scopri le novità
+                    <Icon paths={["M5 12h14", "M13 18l6 -6", "M13 6l6 6"]} size={14} />
+                  </span>
+                </div>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setNewsVisible(false)
+                  // Un secondo tentativo se la rete salta; se fallisce anche quello, la card torna al prossimo accesso
+                  markNovitaSeen().catch(() => markNovitaSeen().catch(() => {}))
+                }}
+                aria-label="Chiudi la novità"
+                title="Chiudi"
+                className="absolute top-2 right-2 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-[rgba(255,255,255,0.92)] text-[#222222] shadow-[0_1px_4px_rgba(0,0,0,0.15)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#111111]"
+              >
+                <Icon paths={["M18 6l-12 12", "M6 6l12 12"]} size={14} />
+              </button>
+            </div>
+          </div>
+        )}
+        {newsOpen && <NovitaDialog onClose={() => setNewsOpen(false)} />}
 
         {/* User card */}
         <div

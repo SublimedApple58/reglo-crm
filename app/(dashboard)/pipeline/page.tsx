@@ -6,8 +6,6 @@ import { cookies } from "next/headers"
 import { getAllSalesTerritories, getAutoscuole, getPipelineDates } from "@/lib/actions/autoscuole"
 import { getSalesTeam } from "@/lib/actions/data"
 import { getSalesWithGoogle, hasGoogleConnected } from "@/lib/actions/calendar"
-import { shouldShowNovita } from "@/lib/actions/novita"
-import { NovitaDialog } from "@/components/novita-dialog"
 import { PIPE_VIEW_COOKIE, PipelineClient } from "@/components/pages/pipeline-client"
 
 export default async function PipelinePage({ searchParams }: { searchParams: Promise<{ vista?: string }> }) {
@@ -20,10 +18,9 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
 
   // Sales see only their assigned autoscuole
   const filters = isAdmin ? undefined : { assignedTo: u.id as string }
-  const [results, team, showNovita, googleConnected, calendarColleagues, territories, dates, cookieStore, params] = await Promise.all([
+  const [results, team, googleConnected, calendarColleagues, territories, dates, cookieStore, params] = await Promise.all([
     getAutoscuole(filters),
     getSalesTeam(),
-    shouldShowNovita(),
     hasGoogleConnected(),
     getSalesWithGoogle(),
     getAllSalesTerritories(),
@@ -87,7 +84,6 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         territories={mapTerritories}
         initialView={view}
       />
-      {showNovita && <NovitaDialog />}
     </Suspense>
   )
 }
