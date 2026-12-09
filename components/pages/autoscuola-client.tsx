@@ -186,9 +186,11 @@ export function AutoscuolaClient({
     items[(next + items.length) % items.length]?.focus()
   }
 
+  // Da 1100px (colonne affiancate anche con la barra laterale aperta) la pagina è alta quanto lo schermo:
+  // testata e colonna destra restano ferme, scorre solo lo script/storico, con una sfumatura in alto (Gabriele)
   return (
-    <div className="flex min-h-[calc(100dvh-3rem)] flex-wrap bg-white leading-[normal] text-[#222222] md:min-h-screen">
-      <div className="min-w-0 flex-[999_1_520px] max-sm:basis-full">
+    <div className="flex min-h-[calc(100dvh-3rem)] flex-wrap bg-white leading-[normal] text-[#222222] md:min-h-screen min-[1100px]:h-screen min-[1100px]:flex-nowrap min-[1100px]:overflow-hidden">
+      <div className="min-w-0 flex-[999_1_520px] max-sm:basis-full min-[1100px]:flex min-[1100px]:min-h-0 min-[1100px]:flex-col">
         <div className="px-4 pt-5 sm:px-8">
           <Link
             href="/pipeline"
@@ -309,7 +311,7 @@ export function AutoscuolaClient({
             textClass="text-[13px]"
           />
         </div>
-        <div className="px-4 pt-6 pb-12 sm:px-8">
+        <div className="px-4 pt-6 pb-12 sm:px-8 min-[1100px]:min-h-0 min-[1100px]:flex-1 min-[1100px]:overflow-y-auto min-[1100px]:[mask-image:linear-gradient(to_bottom,transparent_0,black_28px)]">
           {view === "script" ? (
             <CallScript
               autoscuolaId={autoscuola.id}
@@ -330,7 +332,7 @@ export function AutoscuolaClient({
         </div>
       </div>
 
-      <aside className="min-w-0 flex-[1_1_320px] border-[#efefef] max-sm:basis-full max-sm:border-t sm:max-w-[380px] sm:border-l">
+      <aside className="min-w-0 flex-[1_1_320px] border-[#efefef] max-sm:basis-full max-sm:border-t sm:max-w-[380px] sm:border-l min-[1100px]:overflow-y-auto min-[1100px]:overscroll-contain">
         <Contacts autoscuola={autoscuola} />
         {SEPARATOR}
         <section className="p-6">
