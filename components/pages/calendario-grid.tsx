@@ -270,14 +270,6 @@ export function WeekGrid({ days, now, items, selectable, onSelect, onItemClick, 
         <div className="relative w-14 shrink-0">
           {/* 45px e non 52: la prima etichetta sporge di 7px sopra la griglia */}
           <div className="sticky top-0 z-[6] mb-[7px] h-[45px] bg-white" />
-          {showNow && (
-            <span
-              className="absolute right-1 z-[2] rounded-[6px] px-[5px] py-0.5 text-[11px] leading-[14px] font-semibold text-white"
-              style={{ top: 52 + nowTop - 9, background: NOW }}
-            >
-              {String(now.getHours()).padStart(2, "0")}:{String(now.getMinutes()).padStart(2, "0")}
-            </span>
-          )}
           {Array.from({ length: DAY_END - DAY_START }, (_, i) => (
             <div
               key={i}
@@ -292,8 +284,6 @@ export function WeekGrid({ days, now, items, selectable, onSelect, onItemClick, 
         {days.map((day, column) => {
           const sunday = column === 6
           const today = dayKey(day) === dayKey(now)
-          // Dall'orario a sinistra fino a oggi una linea sottile li unisce (Gabriele)
-          const beforeToday = days.slice(column + 1).some((d) => dayKey(d) === dayKey(now))
           return (
             <div key={dayKey(day)} className="min-w-24 flex-1 border-l border-[#efefef]">
               <div className="sticky top-0 z-[5] flex h-[53px] flex-col items-center justify-center gap-0.5 border-b border-[#efefef] bg-white">
@@ -326,20 +316,22 @@ export function WeekGrid({ days, now, items, selectable, onSelect, onItemClick, 
                     "repeating-linear-gradient(to bottom, transparent 0, transparent 63px, #efefef 63px, #efefef 64px)",
                 }}
               >
-                {beforeToday && showNow && (
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-x-0 z-[3] h-px opacity-40"
-                    style={{ top: nowTop + 0.5, background: NOW }}
-                  />
-                )}
                 {today && showNow && (
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-x-0 z-[3] h-0.5"
                     style={{ top: nowTop, background: NOW }}
                   >
-                    <span className="absolute -top-1 -left-[5px] h-2.5 w-2.5 rounded-full" style={{ background: NOW }} />
+                    {/* L'orario sta attaccato al pallino, dentro la colonna di oggi (Gabriele) */}
+                    <span className="absolute top-1/2 left-0 flex -translate-y-1/2 items-center">
+                      <span
+                        className="rounded-[6px] px-[5px] py-0.5 text-[11px] leading-[14px] font-semibold text-white"
+                        style={{ background: NOW }}
+                      >
+                        {String(now.getHours()).padStart(2, "0")}:{String(now.getMinutes()).padStart(2, "0")}
+                      </span>
+                      <span className="-ml-px h-2.5 w-2.5 rounded-full" style={{ background: NOW }} />
+                    </span>
                   </div>
                 )}
                 {selection &&
