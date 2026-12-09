@@ -154,7 +154,7 @@ export async function createBooking(data: BookingData): Promise<BookingResult> {
   }
 
   // Chi segue già l'autoscuola viene invitato, così la demo compare anche sul suo calendario
-  const guests = [{ email: data.email, displayName: data.name }]
+  const guests = [{ email: data.email, displayName: data.name }, ...data.guests.map((email) => ({ email, displayName: "" }))]
   if (existing?.assignedTo && existing.assignedTo !== person.id) {
     const [owner] = await db.select({ email: users.email }).from(users).where(eq(users.id, existing.assignedTo))
     if (owner?.email) guests.push({ email: owner.email, displayName: "" })
@@ -170,6 +170,7 @@ export async function createBooking(data: BookingData): Promise<BookingResult> {
     `Durata: ${data.minutes} min`,
     `Telefono: ${data.phone}`,
     `Email: ${data.email}`,
+    ...(data.guests.length ? [`Ospiti: ${data.guests.join(", ")}`] : []),
     ...(data.notes ? [`Note: ${data.notes}`] : []),
   ].join("\n")
 
@@ -313,6 +314,7 @@ async function createRequest(data: BookingData, person: BookablePerson, existing
     `Autoscuola: ${data.autoscuola} (${data.town}, ${data.province})`,
     `Telefono: ${data.phone}`,
     `Email: ${data.email}`,
+    ...(data.guests.length ? [`Ospiti: ${data.guests.join(", ")}`] : []),
     ...(data.notes ? [`Note: ${data.notes}`] : []),
   ].join("\n")
 

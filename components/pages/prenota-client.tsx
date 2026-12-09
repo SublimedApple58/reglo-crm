@@ -3,7 +3,7 @@
 import { useMemo, useState, useTransition } from "react"
 import { bookDemo, refreshSlots } from "@/lib/actions/booking"
 import { type DaySlots, type Duration, DURATIONS, bookingLabel, parseBooking } from "@/lib/booking"
-import { FIELD, FOCUS, Icon, PATHS, Pending, type Person, SalesAvatar, SelectMenu } from "@/components/sales-ui"
+import { FOCUS, Icon, PATHS, Pending, type Person, SalesAvatar, SelectMenu } from "@/components/sales-ui"
 
 // Pagine pubbliche di prenotazione (/prenota e /prenota/<nome>), per telefono e computer.
 // Copia della scheda Cal.com scelta da Gabriele (9/12/2026), misure prese dal suo screenshot:
@@ -14,7 +14,7 @@ import { FIELD, FOCUS, Icon, PATHS, Pending, type Person, SalesAvatar, SelectMen
 type ByDuration = Record<Duration, DaySlots[]>
 type Province = { code: string; name: string }
 
-const EMPTY = { name: "", autoscuola: "", province: "", town: "", phone: "", email: "", notes: "", website: "" }
+const EMPTY = { name: "", autoscuola: "", province: "", town: "", phone: "", email: "", notes: "", guests: "", website: "" }
 const ENTER = "animate-in fade-in duration-200 ease-out"
 const MONTH_NAMES = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"]
 const GRID_DAYS = ["LUN", "MAR", "MER", "GIO", "VEN", "SAB", "DOM"]
@@ -35,6 +35,21 @@ function monthCells(month: string) {
   const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7
   const count = new Date(Date.UTC(y, m, 0)).getUTCDate()
   return [...Array<null>(lead).fill(null), ...Array.from({ length: count }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`)]
+}
+
+const LONG_DAYS = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"]
+
+/** «venerdì 11 dicembre 2026». */
+function longDate(day: string) {
+  const d = new Date(`${day}T00:00:00.000Z`)
+  return `${LONG_DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()]} ${d.getUTCFullYear()}`
+}
+
+/** «09:30» + 45 minuti = «10:15». */
+function addClock(t: string, minutes: number) {
+  const [h, m] = t.split(":").map(Number)
+  const total = h * 60 + m + minutes
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`
 }
 
 /** «09:30» oppure «9:30am». */
@@ -118,6 +133,7 @@ export function PrenotaClient({
   const [form, setForm] = useState(EMPTY)
   const [error, setError] = useState("")
   const [done, setDone] = useState<{ when: string; email: string; meetLink: string | null; request: boolean; salesName: string } | null>(null)
+  const [showGuests, setShowGuests] = useState(false)
   const [isPending, startTransition] = useTransition()
 
   const free = slotsBy[minutes]
@@ -167,23 +183,18 @@ export function PrenotaClient({
     })
   }
 
-  const whenLabel = start ? bookingLabel(start) : ""
 
-  // Colonna di sinistra: chi siamo, cosa si fa, quanto dura
+  // Colonna di sinistra: chi siamo, cosa si fa, quanto dura. Nel passo 1 come la scheda Cal.com del
+  // calendario, nel passo 2 come quella del modulo (più larga, testo e righe più grandi).
   const info = (editable: boolean) => (
     <div>
       <Faces people={people} />
-      <p className="mt-2 text-[14px] leading-5 font-medium text-[#6a6a6a]">Reglo Srl</p>
+      <p className={`mt-2 font-medium text-[#6a6a6a] ${editable ? "text-[14px] leading-5" : "text-[15px] leading-[22px]"}`}>Reglo Srl</p>
       <h1 className="mt-1 text-[20px] leading-[25px] font-semibold text-[#111111]">{TITLE}</h1>
-      <p className="mt-3 text-[14px] leading-5 text-[#4a4a4a]">{DESCRIPTION}</p>
-      <div className="mt-8 flex flex-col gap-3">
-        {!editable && start && (
-          <MetaRow icon={PATHS.calendar}>
-            <span className="first-letter:uppercase">{clock(whenLabel, false)}</span>
-          </MetaRow>
-        )}
-        <MetaRow icon={PATHS.clock}>
-          {editable ? (
+      <p className={`mt-3 text-[#4a4a4a] ${editable ? "text-[14px] leading-5" : "text-[15px] leading-[23px]"}`}>{DESCRIPTION}</p>
+      {editable ? (
+        <div className="mt-8 flex flex-col gap-3">
+          <MetaRow icon={PATHS.clock}>
             <span className="flex items-center gap-2">
               <Toggle
                 label="Durata"
@@ -196,13 +207,23 @@ export function PrenotaClient({
               />
               <span className="font-normal text-[#6a6a6a]">min</span>
             </span>
-          ) : (
-            `${minutes} min`
-          )}
-        </MetaRow>
-        <MetaRow icon={<MeetMark />}>Google Meet</MetaRow>
-        <MetaRow icon={GLOBE}>Europe/Rome</MetaRow>
-      </div>
+          </MetaRow>
+          <MetaRow icon={<MeetMark />}>Google Meet</MetaRow>
+          <MetaRow icon={GLOBE}>Europe/Rome</MetaRow>
+        </div>
+      ) : (
+        <div className="mt-9 flex flex-col gap-[18px] text-[15px] leading-[23px] text-[#222222]">
+          <BigRow icon={<Icon paths={PATHS.calendar} size={18} className="text-[#6a6a6a]" />}>
+            <span className="block">{longDate(start.slice(0, 10))}</span>
+            <span className="block tabular-nums">
+              {clock(start.slice(11, 16), h12)}–{clock(addClock(start.slice(11, 16), minutes), h12)}
+            </span>
+          </BigRow>
+          <BigRow icon={<Icon paths={PATHS.clock} size={18} className="text-[#6a6a6a]" />}>{minutes} min</BigRow>
+          <BigRow icon={<MeetMark />}>Google Meet</BigRow>
+          <BigRow icon={<Icon paths={GLOBE} size={18} className="text-[#6a6a6a]" />}>Europe/Rome</BigRow>
+        </div>
+      )}
     </div>
   )
 
@@ -263,7 +284,7 @@ export function PrenotaClient({
     )
   }
 
-  // Passo 2: i vostri dati, con il riepilogo a sinistra
+  // Passo 2: i vostri dati, copia del modulo Cal.com (colonne 388 / 479)
   if (start) {
     return (
       <Shell>
@@ -271,46 +292,85 @@ export function PrenotaClient({
           key="form"
           onSubmit={submit}
           noValidate
-          aria-labelledby="dati"
-          className={`mx-auto grid w-full max-w-[1040px] lg:grid-cols-[280px_1fr] ${CARD} ${ENTER}`}
+          aria-label="I vostri dati"
+          className={`mx-auto grid w-full max-w-[867px] lg:grid-cols-[388px_1fr] ${CARD} ${ENTER}`}
         >
-          <div className="border-b border-[#e5e5e5] p-6 lg:border-r lg:border-b-0">{info(false)}</div>
-          <div className="p-6">
-            <h2 id="dati" className="m-0 text-[16px] font-semibold text-[#111111]">
-              I vostri dati
-            </h2>
+          <div className="border-b border-[#e5e5e5] p-7 lg:border-r lg:border-b-0">{info(false)}</div>
+          <div className="p-7">
             {isRequest && (
-              <p className="mt-3 rounded-[8px] bg-[#f3f3f3] px-3 py-2.5 text-[14px] leading-5 text-[#222222]">
-                Questo orario è fuori dai nostri orari liberi: arriva come richiesta e vi confermiamo noi.
+              <p className="mb-5 rounded-[10px] bg-[#f3f3f3] px-3.5 py-2.5 text-[14px] leading-5 text-[#222222]">
+                Questo orario è fuori dai nostri orari liberi: arriva come richiesta e ti confermiamo noi.
               </p>
             )}
-            <div className="mt-5 grid gap-4">
-              <Field label="Nome e cognome" autoComplete="name" value={form.name} onChange={(v) => set("name", v)} />
+            <div className="grid gap-4">
+              <Field label="Il tuo nome" autoComplete="name" value={form.name} onChange={(v) => set("name", v)} />
+              <Field label="Indirizzo email" type="email" autoComplete="email" inputMode="email" value={form.email} onChange={(v) => set("email", v)} />
+              <label className="block">
+                <Label required>Numero di telefono</Label>
+                <span className={`flex h-9 overflow-hidden ${BOX}`}>
+                  <span className="flex w-[52px] shrink-0 items-center justify-center border-r border-[#e1e1e1]">
+                    <ItalyFlag />
+                  </span>
+                  <span className="pl-3.5 text-[16px] leading-9 text-[#8a8a8a] tabular-nums">+39</span>
+                  <input
+                    type="tel"
+                    autoComplete="tel-national"
+                    inputMode="tel"
+                    value={form.phone}
+                    onChange={(e) => set("phone", e.target.value)}
+                    className="h-full min-w-0 flex-1 bg-transparent pr-3.5 pl-1.5 text-[16px] text-[#111111] outline-none"
+                  />
+                </span>
+              </label>
               <Field label="Autoscuola" autoComplete="organization" value={form.autoscuola} onChange={(v) => set("autoscuola", v)} />
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <span className="mb-1.5 block text-[14px] font-medium text-[#222222]">Provincia</span>
-                  <SelectMenu label="Provincia" value={form.province} options={provinceOptions} onChange={(v) => set("province", v)} side="up" check />
+                  <Label required>Provincia</Label>
+                  <SelectMenu
+                    label="Provincia"
+                    value={form.province}
+                    options={provinceOptions}
+                    onChange={(v) => set("province", v)}
+                    side="up"
+                    check
+                    buttonClass="h-9 w-full gap-2 rounded-[10px] pr-3 pl-3.5 text-[16px] font-normal"
+                  />
                 </div>
                 <Field label="Città" autoComplete="address-level2" value={form.town} onChange={(v) => set("town", v)} />
               </div>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <Field label="Telefono" type="tel" autoComplete="tel" inputMode="tel" value={form.phone} onChange={(v) => set("phone", v)} />
-                <Field label="Email" type="email" autoComplete="email" inputMode="email" value={form.email} onChange={(v) => set("email", v)} />
-              </div>
               <label className="block">
-                <span className="mb-1.5 block text-[14px] font-medium text-[#222222]">
-                  Note <span className="font-normal text-[#8a8a8a]">(facoltative)</span>
-                </span>
+                <Label>Note aggiuntive</Label>
                 <textarea
                   value={form.notes}
                   onChange={(e) => set("notes", e.target.value)}
                   maxLength={600}
-                  rows={3}
-                  placeholder="Quanti istruttori siete, cosa usate oggi, cosa volete vedere"
-                  className={`${FIELD} h-auto resize-none py-3 leading-[22px]`}
+                  placeholder="Si prega di condividere tutto ciò che aiuterà a preparare il nostro incontro."
+                  className={`block h-[81px] w-full resize-y px-3.5 py-2 text-[16px] leading-[23px] text-[#111111] outline-none placeholder:text-[#8a8a8a] ${BOX}`}
                 />
               </label>
+              {showGuests ? (
+                <label className={`block ${ENTER}`}>
+                  <Label>Ospiti</Label>
+                  <input
+                    type="text"
+                    inputMode="email"
+                    autoComplete="off"
+                    value={form.guests}
+                    onChange={(e) => set("guests", e.target.value)}
+                    placeholder="Email, separate da una virgola"
+                    className={`h-9 w-full px-3.5 text-[16px] text-[#111111] outline-none placeholder:text-[#8a8a8a] ${BOX}`}
+                  />
+                </label>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowGuests(true)}
+                  className={`flex h-6 w-fit cursor-pointer items-center gap-2 rounded-[6px] text-[16px] font-medium text-[#111111] ${FOCUS}`}
+                >
+                  <Icon paths={USER_PLUS} size={18} className="text-[#4a4a4a]" />
+                  Aggiungi ospiti
+                </button>
+              )}
               {/* Campo trappola per i bot: invisibile alle persone */}
               <input
                 type="text"
@@ -323,12 +383,15 @@ export function PrenotaClient({
                 className="absolute -left-[9999px] h-px w-px opacity-0"
               />
             </div>
+            <p className="mt-9 text-[14px] leading-[18px] text-[#6a6a6a]">
+              Reglo Srl usa questi dati solo per organizzare l’incontro e ricontattarti. <span className="text-[#111111]">Niente newsletter.</span>
+            </p>
             {error && (
-              <p role="alert" className={`mt-4 text-[14px] font-medium text-[#c13515] ${ENTER}`}>
+              <p role="alert" className={`mt-3 text-[14px] font-medium text-[#c13515] ${ENTER}`}>
                 {error}
               </p>
             )}
-            <div className="mt-6 flex items-center justify-end gap-2">
+            <div className="mt-4 flex items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() => {
@@ -336,7 +399,7 @@ export function PrenotaClient({
                   setError("")
                 }}
                 disabled={isPending}
-                className={`h-10 cursor-pointer rounded-[8px] px-4 text-[14px] font-semibold text-[#222222] transition-colors duration-150 hover:bg-[#f3f3f3] ${FOCUS}`}
+                className={`h-9 cursor-pointer rounded-[10px] px-3 text-[16px] font-medium text-[#111111] transition-colors duration-150 hover:bg-[#f3f3f3] ${FOCUS}`}
               >
                 Indietro
               </button>
@@ -344,7 +407,7 @@ export function PrenotaClient({
                 type="submit"
                 disabled={isPending}
                 aria-busy={isPending}
-                className={`h-10 cursor-pointer rounded-[8px] bg-[#111111] px-5 text-[14px] font-semibold text-white transition-colors duration-150 enabled:hover:bg-[#2b2b2b] disabled:cursor-default ${FOCUS}`}
+                className={`h-9 cursor-pointer rounded-[10px] bg-[#111111] px-3.5 text-[16px] font-medium text-white transition-colors duration-150 enabled:hover:bg-[#2b2b2b] disabled:cursor-default ${FOCUS}`}
               >
                 <Pending show={isPending}>{isRequest ? "Invia richiesta" : "Conferma"}</Pending>
               </button>
@@ -563,9 +626,46 @@ function MeetMark() {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen flex-col bg-[#f9f9f9] leading-[normal] text-[#222222]">
-      <main className="flex flex-1 flex-col justify-center px-4 py-8 sm:px-6 sm:py-14">{children}</main>
-      <p className="m-0 pb-8 text-center text-[16px] font-bold tracking-[-0.3px] text-[#111111]">Reglo</p>
+      <main className="flex flex-1 flex-col justify-center px-4 py-8 sm:px-6 sm:py-14">
+        {children}
+        {/* Firma sotto la scheda, come «Cal.com» nell'ispirazione */}
+        <p className="m-0 mt-8 text-center text-[22px] leading-none font-bold tracking-[-0.6px] text-[#111111]">
+          Reglo Srl<sup className="ml-px align-super text-[11px] font-semibold tracking-normal">®</sup>
+        </p>
+      </main>
     </div>
+  )
+}
+
+/** Riquadro dei campi del modulo: bordo sottile e un filo d'ombra sotto, come Cal.com. */
+const BOX = "rounded-[10px] bg-white shadow-[inset_0_0_0_1px_#e1e1e1,0_1px_2px_rgba(0,0,0,0.05)] focus-within:shadow-[inset_0_0_0_1.5px_#111111] focus:shadow-[inset_0_0_0_1.5px_#111111] transition-shadow duration-150"
+const USER_PLUS = ["M6 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0", "M3 21v-2a4 4 0 0 1 4 -4h6a4 4 0 0 1 4 4v2", "M19 8v6", "M16 11h6"]
+
+function Label({ children, required }: { children: React.ReactNode; required?: boolean }) {
+  return (
+    <span className="mb-2.5 block text-[16px] leading-5 font-medium text-[#111111]">
+      {children}
+      {required && <span className="ml-1 text-[#c13515]">*</span>}
+    </span>
+  )
+}
+
+function BigRow({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <span className="flex h-[23px] w-[18px] shrink-0 items-center justify-center">{icon}</span>
+      <div>{children}</div>
+    </div>
+  )
+}
+
+function ItalyFlag() {
+  return (
+    <svg width="20" height="14" viewBox="0 0 3 2" aria-hidden="true" className="rounded-[2px]">
+      <path fill="#009246" d="M0 0h1v2H0z" />
+      <path fill="#fff" d="M1 0h1v2H1z" />
+      <path fill="#ce2b37" d="M2 0h1v2H2z" />
+    </svg>
   )
 }
 
@@ -586,8 +686,15 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[14px] font-medium text-[#222222]">{label}</span>
-      <input type={type} value={value} autoComplete={autoComplete} inputMode={inputMode} onChange={(e) => onChange(e.target.value)} className={FIELD} />
+      <Label required>{label}</Label>
+      <input
+        type={type}
+        value={value}
+        autoComplete={autoComplete}
+        inputMode={inputMode}
+        onChange={(e) => onChange(e.target.value)}
+        className={`h-9 w-full px-3.5 text-[16px] text-[#111111] outline-none ${BOX}`}
+      />
     </label>
   )
 }

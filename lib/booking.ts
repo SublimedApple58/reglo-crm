@@ -14,7 +14,7 @@ export const DURATIONS = [30, 45, 60] as const
 export type Duration = (typeof DURATIONS)[number]
 export const isDuration = (v: unknown): v is Duration => DURATIONS.includes(v as Duration)
 /** Chi riceve le demo dalla pagina del team (/prenota): orari uniti, decide il server chi va. */
-export const TEAM_SLUGS = ["aurora", "gabriele-ruzzu"]
+export const TEAM_SLUGS = ["aurora", "gabriele-torta"]
 /** Slug della pagina del team. */
 export const TEAM = "team"
 /** Preavviso minimo: niente demo che iniziano tra meno di 3 ore. */
@@ -148,11 +148,20 @@ export type BookingInput = {
   phone: string
   email: string
   notes?: string
+  /** Email di altri ospiti da invitare, separate da virgole o spazi (al massimo 5). */
+  guests?: string
   /** Campo trappola per i bot: deve restare vuoto. */
   website?: string
 }
 
-export type BookingData = Omit<BookingInput, "website" | "notes" | "minutes" | "request"> & { notes: string; minutes: Duration; request: boolean }
+export type BookingData = Omit<BookingInput, "website" | "notes" | "minutes" | "request" | "guests"> & {
+  notes: string
+  minutes: Duration
+  request: boolean
+  guests: string[]
+}
+
+export const MAX_GUESTS = 5
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 
@@ -177,6 +186,7 @@ export function parseBooking(input: BookingInput, provinces: Record<string, stri
     notes: typeof input.notes === "string" ? input.notes.trim().slice(0, 600) : "",
     minutes: isDuration(input.minutes) ? input.minutes : BOOKING_MINUTES,
     request: input.request === true,
+    guests: [],
   }
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(data.start)) return "Scegliete giorno e ora."
   if (data.name.length < 2) return "Scrivete nome e cognome."
@@ -186,5 +196,9 @@ export function parseBooking(input: BookingInput, provinces: Record<string, stri
   const digits = phoneDigits(data.phone)
   if (digits.length < 6 || digits.length > 13) return "Controllate il numero di telefono."
   if (!EMAIL_RE.test(data.email)) return "Controllate l’email."
+  const guests = (typeof input.guests === "string" ? input.guests : "").split(/[\s,;]+/).map((g) => g.trim().toLowerCase()).filter(Boolean)
+  if (guests.some((g) => !EMAIL_RE.test(g) || g.length > 120)) return "Controllate le email degli ospiti."
+  data.guests = [...new Set(guests)].filter((g) => g !== data.email)
+  if (data.guests.length > MAX_GUESTS) return `Al massimo ${MAX_GUESTS} ospiti.`
   return data
 }
