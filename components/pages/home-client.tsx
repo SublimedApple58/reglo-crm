@@ -160,7 +160,7 @@ export function HomeClient({ userName, nowWall: initialNow, data }: { userName: 
               </span>
             )}
           </div>
-          {!all && <Empty icon={PATHS.check} text="Niente da fare oggi oltre a prendere appuntamenti." />}
+          {!all && <Empty icon={COFFEE} text="Niente da fare oggi oltre a prendere appuntamenti." />}
           {saveError && (
             <p role="alert" className="m-0 text-[14px] font-medium text-[#c13515]">
               Non sono riuscito a salvare. Controlla la connessione e riprova.
@@ -212,6 +212,15 @@ export function TodoRow({ item, done, onToggle }: { item: Row; done: boolean; on
     </div>
   )
 }
+
+/** Tazza di caffè (Tabler «coffee»), scelta da Gabriele per «Da fare oggi» vuoto */
+const COFFEE = [
+  "M3 14c.83 .642 2.077 1.017 3.5 1c1.423 .017 2.67 -.358 3.5 -1c.83 -.642 2.077 -1.017 3.5 -1c1.423 -.017 2.67 .358 3.5 1",
+  "M8 3a2.4 2.4 0 0 0 -1 2a2.4 2.4 0 0 0 1 2",
+  "M12 3a2.4 2.4 0 0 0 -1 2a2.4 2.4 0 0 0 1 2",
+  "M3 10h14v5a6 6 0 0 1 -6 6h-2a6 6 0 0 1 -6 -6v-5z",
+  "M16.746 16.726a3 3 0 1 0 .252 -5.555",
+]
 
 /** Riquadro vuoto: icona grigia e una riga, così si vede subito che non c'è nulla (Gabriele) */
 function Empty({ icon, text }: { icon: string[]; text: string }) {
