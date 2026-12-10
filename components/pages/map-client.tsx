@@ -500,7 +500,7 @@ export function PipelineMap({
   return (
     <section
       aria-label="Mappa territorio"
-      className="relative h-full w-full overflow-hidden rounded-t-[18px] bg-[#f7f7f7]"
+      className="relative h-full w-full overflow-hidden rounded-[18px] bg-[#f7f7f7]"
     >
       {hasGoogleMaps ? (
         <div className="absolute inset-0">

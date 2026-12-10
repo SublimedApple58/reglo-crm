@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useEffect, useMemo, useState, useTransition } from "react"
 import { getHistory, type HistoryRow } from "@/lib/actions/history"
 import { getStage, stageIdFromLabel } from "@/lib/constants"
-import { ArrowText, Dot, FOCUS, type Person, SalesAvatar, SelectMenu } from "@/components/sales-ui"
+import { ArrowText, Dot, FOCUS, type Person, SalesAvatar } from "@/components/sales-ui"
 
 // Terza vista della Pipeline (Gabriele, 10/12/2026): chi ha spostato cosa, quando e da dove, per tutte
 // le autoscuole e tutto il team. La ricerca è quella della Pipeline (nome dell'autoscuola).
@@ -53,8 +53,7 @@ function StageChange({ text }: { text: string }) {
   )
 }
 
-export function PipelineHistory({ people, search }: { people: Person[]; search: string }) {
-  const [userId, setUserId] = useState("")
+export function PipelineHistory({ people, search, userId }: { people: Person[]; search: string; userId: string }) {
   const [rows, setRows] = useState<HistoryRow[] | null>(null)
   const [more, setMore] = useState(true)
   const [failed, setFailed] = useState(false)
@@ -102,20 +101,11 @@ export function PipelineHistory({ people, search }: { people: Person[]; search: 
     return out
   }, [rows])
 
-  const personOptions = [
-    { value: "", label: "Tutto il team" },
-    ...people.map((p) => ({ value: p.id, label: p.name, leading: <SalesAvatar person={p} size={22} /> })),
-  ]
 
   return (
     <div className="mx-auto flex w-full max-w-[860px] flex-col pb-16">
-      {/* Il titolo sta già nella scheda «Storico» della barra in alto (Gabriele, 10/12/2026) */}
-      <div className="relative flex items-center justify-end pb-2">
-        <h2 className="sr-only">Storico</h2>
-        <div className="relative w-[240px]">
-          <SelectMenu label="Persona" value={userId} options={personOptions} onChange={setUserId} check />
-        </div>
-      </div>
+      {/* Titolo nella scheda «Storico» in alto, la persona nel pannello Filtri (Gabriele, 10/12/2026) */}
+      <h2 className="sr-only">Storico</h2>
 
       {failed && (
         <p role="alert" className="py-6 text-center text-[14px] font-medium text-[#c13515]">
