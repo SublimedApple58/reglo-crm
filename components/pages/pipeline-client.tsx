@@ -168,6 +168,11 @@ function ViewTabs({ value, onChange }: { value: View; onChange: (v: View) => voi
             className={`relative cursor-pointer py-2 text-[17px] font-semibold whitespace-nowrap transition-colors duration-200 ${on ? "text-[#111111]" : "text-[#8a8a8a] hover:text-[#222222]"} ${FOCUS}`}
           >
             {o.tab}
+            {o.value === "history" && (
+              <span className="ml-2 inline-block translate-y-[-1px] rounded-full bg-[#d9f99d] px-2 py-[3px] align-middle text-[11px] font-semibold tracking-[0.2px] text-[#3f6212]">
+                NEW
+              </span>
+            )}
             <span
               aria-hidden
               className={`absolute inset-x-0 -bottom-0.5 h-[2px] rounded-full bg-[#111111] transition-[opacity,transform] duration-200 ease-out ${on ? "scale-x-100 opacity-100" : "scale-x-50 opacity-0"}`}
