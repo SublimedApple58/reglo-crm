@@ -431,23 +431,25 @@ export type MapTerritory = { region: string; userId: string; name: string; color
 export function PipelineMap({
   autoscuole,
   territories,
-  search,
   isAdmin,
   legendOpen,
   onCloseLegend,
+  hoveredId,
+  setHoveredId,
 }: {
   autoscuole: MapAutoscuola[]
   territories: MapTerritory[]
-  search: string
   isAdmin: boolean
   legendOpen: boolean
   onCloseLegend: () => void
+  /** Evidenziata dai risultati della ricerca, che stanno sotto la barra della Pipeline */
+  hoveredId: string | null
+  setHoveredId: (id: string | null) => void
 }) {
-  const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [map, setMap] = useState<GoogleMap | null>(null)
   const legendRef = useRef<HTMLDivElement>(null)
-  const handleHover = useCallback((id: string) => setHoveredId(id), [])
-  const handleLeave = useCallback(() => setHoveredId(null), [])
+  const handleHover = useCallback((id: string) => setHoveredId(id), [setHoveredId])
+  const handleLeave = useCallback(() => setHoveredId(null), [setHoveredId])
 
   // La legenda si chiude con Esc o cliccando fuori (il pulsante Legenda della Pipeline la riapre)
   useEffect(() => {
@@ -495,7 +497,6 @@ export function PipelineMap({
   }, [isAdmin])
 
   const hasGoogleMaps = !!GOOGLE_MAPS_API_KEY
-  const resultsLabel = autoscuole.length === 1 ? "1 risultato" : `${autoscuole.length.toLocaleString("it-IT")} risultati`
 
   return (
     <section
@@ -540,35 +541,6 @@ export function PipelineMap({
         </div>
       ) : (
         <CssFallbackMap filtered={autoscuole} hoveredId={hoveredId} setHoveredId={setHoveredId} />
-      )}
-
-      {/* Risultati della ricerca della Pipeline, in alto a sinistra */}
-      {search.trim() !== "" && (
-        <div
-          className={`absolute top-5 left-5 z-30 flex max-h-[min(440px,calc(100%-40px))] w-[420px] max-w-[calc(100%-92px)] origin-top-left flex-col overflow-hidden ${POPOVER}`}
-        >
-          <div className="px-5 pt-[18px] pb-2 text-[13px] text-[#6a6a6a]">{resultsLabel}</div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-            {autoscuole.slice(0, 40).map((a) => (
-              <Link
-                key={a.id}
-                href={`/autoscuola/${a.id}`}
-                className="flex gap-3 rounded-[16px] p-3 transition-colors duration-[120ms] hover:bg-[#f0f0f0] focus-visible:bg-[#f0f0f0] focus-visible:outline-none active:bg-[#e6e6e6]"
-                onMouseEnter={() => setHoveredId(a.id)}
-                onMouseLeave={() => setHoveredId(null)}
-              >
-                <span aria-hidden="true" className="mt-[7px] h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: a.stageColor }} />
-                <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
-                  <span className="text-[15px] font-semibold text-[#111111]">{a.name}</span>
-                  <span className="text-[13px] leading-[1.4] text-[#6a6a6a]">
-                    {a.stageLabel} · {a.town} ({a.province.toUpperCase()}) · {a.salesName ?? "Non assegnata"}
-                  </span>
-                </span>
-              </Link>
-            ))}
-            {autoscuole.length === 0 && <p className="m-0 p-3 text-[14px] text-[#6a6a6a]">Nessuna autoscuola trovata.</p>}
-          </div>
-        </div>
       )}
 
       {/* In alto a destra: zoom e legenda (si apre dal pulsante Legenda della Pipeline) */}
@@ -626,5 +598,43 @@ export function PipelineMap({
         )}
       </div>
     </section>
+  )
+}
+
+/** Risultati della ricerca nella vista Mappa: si aprono sotto la barra di ricerca (Gabriele, 10/12/2026). */
+export function MapSearchResults({
+  autoscuole,
+  onHover,
+}: {
+  autoscuole: MapAutoscuola[]
+  onHover: (id: string | null) => void
+}) {
+  const label = autoscuole.length === 1 ? "1 risultato" : `${autoscuole.length.toLocaleString("it-IT")} risultati`
+  return (
+    <div
+      className={`absolute top-full right-0 left-0 z-40 mt-3 flex max-h-[min(440px,calc(100dvh-160px))] origin-top flex-col overflow-hidden text-left ${POPOVER}`}
+    >
+      <div className="px-5 pt-[18px] pb-2 text-[13px] text-[#6a6a6a]">{label}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+        {autoscuole.slice(0, 40).map((a) => (
+          <Link
+            key={a.id}
+            href={`/autoscuola/${a.id}`}
+            className="flex gap-3 rounded-[16px] p-3 transition-colors duration-[120ms] hover:bg-[#f0f0f0] focus-visible:bg-[#f0f0f0] focus-visible:outline-none active:bg-[#e6e6e6]"
+            onMouseEnter={() => onHover(a.id)}
+            onMouseLeave={() => onHover(null)}
+          >
+            <span aria-hidden="true" className="mt-[7px] h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: a.stageColor }} />
+            <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
+              <span className="text-[15px] font-semibold text-[#111111]">{a.name}</span>
+              <span className="text-[13px] leading-[1.4] text-[#6a6a6a]">
+                {a.stageLabel} · {a.town} ({a.province.toUpperCase()}) · {a.salesName ?? "Non assegnata"}
+              </span>
+            </span>
+          </Link>
+        ))}
+        {autoscuole.length === 0 && <p className="m-0 p-3 text-[14px] text-[#6a6a6a]">Nessuna autoscuola trovata.</p>}
+      </div>
+    </div>
   )
 }
