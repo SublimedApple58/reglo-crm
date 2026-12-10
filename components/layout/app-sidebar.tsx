@@ -417,7 +417,7 @@ export function AppSidebar({
                 <div
                   aria-hidden="true"
                   style={{ backgroundImage: "url(/novita/timly-logo.jpg)" }}
-                  className="h-28 bg-white bg-cover bg-center"
+                  className="h-28 bg-[#f4f1f4] bg-cover bg-center"
                 />
                 <div className="flex flex-col gap-1 px-3.5 pt-3 pb-3.5">
                   <span className={`${NOTE} self-start ${NOTE_COLORS.NEW}`}>
