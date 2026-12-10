@@ -160,12 +160,12 @@ function stageCounts(list: { stageLabel: string; stageColor: string }[]) {
 }
 
 /** Riquadro sopra la bolla al passaggio del mouse (Gabriele, 10/12/2026). */
-function BubbleCard({ info }: { info: BubbleDetails }) {
+function BubbleCard({ info, below }: { info: BubbleDetails; below: boolean }) {
   const shown = info.stages.slice(0, 5)
   const rest = info.stages.slice(5).reduce((sum, s) => sum + s.count, 0)
   return (
     <div
-      className="pointer-events-none absolute bottom-[calc(100%+12px)] left-1/2 w-[290px] -translate-x-1/2 cursor-default rounded-[22px] bg-white px-5 py-[18px] text-left font-sans shadow-[0_0_0_1px_#ececec,0_12px_32px_-12px_rgba(0,0,0,0.18)] animate-in fade-in zoom-in-95 duration-150"
+      className={`pointer-events-none absolute left-1/2 z-10 w-[290px] ${below ? "top-[calc(100%+12px)]" : "bottom-[calc(100%+12px)]"} -translate-x-1/2 cursor-default rounded-[22px] bg-white px-5 py-[18px] text-left font-sans shadow-[0_0_0_1px_#ececec,0_12px_32px_-12px_rgba(0,0,0,0.18)] animate-in fade-in zoom-in-95 duration-150`}
     >
       <div className="text-[15px] font-semibold text-[#111111]">{info.title}</div>
       {info.subtitle && <div className="mt-1 text-[13px] text-[#6a6a6a]">{info.subtitle}</div>}
@@ -214,12 +214,13 @@ function ClusterMarker({
   // Tre misure sole, secondo le cifre: niente bolle giganti accanto a bolle piccole (Gabriele, 10/12/2026)
   const size = count >= 1000 ? 52 : count >= 100 ? 46 : 40
   const [open, setOpen] = useState(false)
+  // Bolla nella metà alta della mappa: il riquadro si apre sotto, così non esce dal bordo
+  const [below, setBelow] = useState(false)
   const info = open && details ? details() : null
   return (
     <AdvancedMarker
       position={{ lat, lng }}
       zIndex={open ? 50 : 5}
-      onMouseEnter={() => setOpen(true)}
       onMouseLeave={() => setOpen(false)}
       onClick={() => {
         map?.panTo({ lat, lng })
@@ -228,6 +229,12 @@ function ClusterMarker({
       style={{ cursor: "pointer" }}
     >
       <div
+        onMouseEnter={(e) => {
+          const box = e.currentTarget.getBoundingClientRect()
+          const area = e.currentTarget.closest("section")?.getBoundingClientRect()
+          setBelow(!!area && box.top - area.top < area.height / 2)
+          setOpen(true)
+        }}
         style={{
           width: size,
           height: size,
@@ -245,7 +252,7 @@ function ClusterMarker({
       >
         {count}
       </div>
-      {info && <BubbleCard info={info} />}
+      {info && <BubbleCard info={info} below={below} />}
     </AdvancedMarker>
   )
 }
