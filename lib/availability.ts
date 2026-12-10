@@ -123,11 +123,13 @@ function repeatFrom(a: Availability, week: string, slots: number[]): Availabilit
   return { ...a, rules }
 }
 
+/**
+ * Disegnare o cancellare cambia **solo la settimana che si guarda** (Gabriele, 10/12/2026: un errore non
+ * deve rovinare tutte le settimane dopo). Per farla valere da lì in poi si sceglie «Ogni settimana»
+ * (`withScope`), che porta questi orari nella ripetizione.
+ */
 export function withSlots(a: Availability, week: string, slots: Iterable<number>): Availability {
-  const next = normalize(slots)
-  return scopeOf(a, week) === "every"
-    ? repeatFrom(a, week, next)
-    : { ...a, weeks: { ...a.weeks, [week]: next } }
+  return { ...a, weeks: { ...a.weeks, [week]: normalize(slots) } }
 }
 
 export function withScope(a: Availability, week: string, scope: Scope): Availability {
