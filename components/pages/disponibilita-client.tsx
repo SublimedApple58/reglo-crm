@@ -340,54 +340,63 @@ function BookingLink({ url }: { url: string | null }) {
       </p>
     )
   }
-  // Card «Scopri Timly» sullo stile della conferma di prenotazione (Gabriele, 10/12/2026)
+  // Card «Scopri Timly»: stessa impaginazione della conferma di prenotazione (prenota-client, Gabriele 10/12/2026)
+  const short = url.replace(/^https?:\/\//, "")
   return (
-    <section className="mt-5 flex max-w-[760px] flex-col gap-5 rounded-[24px] bg-white p-6 shadow-[inset_0_0_0_1px_#ececec] sm:flex-row sm:items-start">
-      <span aria-hidden className="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#111111] text-white">
-        <Icon
-          size={20}
-          stroke={2.2}
-          paths={[
-            "M9 15l6 -6",
-            "M11 6l.463 -.536a5 5 0 0 1 7.071 7.072l-.534 .464",
-            "M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463",
-          ]}
-        />
-      </span>
-      <div className="flex min-w-0 flex-1 flex-col">
-        <h2 className="flex items-center gap-2 text-[17px] font-semibold text-[#111111]">
+    <section className="mt-6 w-full max-w-[600px] rounded-[12px] bg-white shadow-[inset_0_0_0_1px_#e5e5e5]">
+      <div className="flex flex-col items-center px-6 pt-10 pb-8 text-center">
+        <span aria-hidden className="flex h-12 w-12 items-center justify-center rounded-full bg-[#111111] text-white">
+          <Icon
+            size={22}
+            stroke={2.4}
+            paths={[
+              "M9 15l6 -6",
+              "M11 6l.463 -.536a5 5 0 0 1 7.071 7.072l-.534 .464",
+              "M13 18l-.397 .534a5.068 5.068 0 0 1 -7.127 0a4.972 4.972 0 0 1 0 -7.071l.524 -.463",
+            ]}
+          />
+        </span>
+        <h2 className="mt-5 flex items-center gap-2 text-[20px] leading-[25px] font-semibold text-[#111111]">
           Scopri Timly
-          <span className="rounded-full bg-[#d9f99d] px-2 py-[3px] text-[11px] font-semibold tracking-[0.2px] text-[#3f6212]">NEW</span>
+          <span className="rounded-full bg-[#d9f99d] px-2 py-[3px] text-[11px] leading-none font-semibold tracking-[0.2px] text-[#3f6212]">NEW</span>
         </h2>
-        <p className="mt-1 text-[14px] leading-[1.5] text-[#6a6a6a]">
-          Il nuovo modo di prenotare la demo, direttamente dal CRM. Condividi questo link con i clienti: scelgono un orario libero e la demo finisce nel tuo calendario.
+        <p className="mt-2 max-w-[440px] text-[14px] leading-5 text-[#6a6a6a]">
+          Il nuovo modo di prenotare la demo, direttamente dal CRM. Condividi{" "}
+          <strong className="font-semibold text-[#222222]">{short}</strong> con i clienti: scelgono un orario libero e la demo
+          finisce nel tuo calendario.
         </p>
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <a
-            href={url}
-            target="_blank"
-            rel="noreferrer"
-            className={`flex h-11 min-w-0 flex-1 basis-[260px] items-center rounded-full px-[18px] text-[14px] text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] transition-colors duration-150 hover:bg-[#f7f7f7] ${FOCUS}`}
-          >
-            <span className="truncate">{url.replace(/^https?:\/\//, "")}</span>
+      </div>
+      <dl className="mx-6 grid grid-cols-[88px_1fr] gap-x-4 gap-y-4 border-t border-[#efefef] py-7 text-[14px] leading-5 sm:mx-10 sm:grid-cols-[120px_1fr]">
+        <dt className="font-medium text-[#6a6a6a]">Cosa</dt>
+        <dd className="m-0 text-[#111111]">Analisi Strategica Autoscuola</dd>
+        <dt className="font-medium text-[#6a6a6a]">Durata</dt>
+        <dd className="m-0 text-[#111111]">30, 45 o 60 minuti, la sceglie il cliente</dd>
+        <dt className="font-medium text-[#6a6a6a]">Quando</dt>
+        <dd className="m-0 text-[#111111]">Negli orari liberi che segni qui sotto</dd>
+        <dt className="font-medium text-[#6a6a6a]">Link</dt>
+        <dd className="m-0 min-w-0">
+          <a href={url} target="_blank" rel="noreferrer" className={`block truncate font-semibold text-[#111111] underline underline-offset-2 ${FOCUS}`}>
+            {short}
           </a>
-          <button
-            type="button"
-            onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(url)
-                setCopied(true)
-                setTimeout(() => setCopied(false), 1800)
-              } catch {
-                // Appunti non disponibili: resta il link da aprire o tenere premuto
-              }
-            }}
-            className={`flex h-11 shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-[#111111] px-5 text-[14px] font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-[#2b2b2b] active:scale-[0.97] ${FOCUS}`}
-          >
-            {copied && <Icon paths={PATHS.check} size={15} stroke={2.4} className="animate-in fade-in duration-200" />}
-            <span aria-live="polite">{copied ? "Copiato" : "Copia link"}</span>
-          </button>
-        </div>
+        </dd>
+      </dl>
+      <div className="flex justify-center border-t border-[#efefef] px-6 py-5">
+        <button
+          type="button"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(url)
+              setCopied(true)
+              setTimeout(() => setCopied(false), 1800)
+            } catch {
+              // Appunti non disponibili: resta il link da aprire o tenere premuto
+            }
+          }}
+          className={`flex h-11 cursor-pointer items-center gap-1.5 rounded-full bg-[#111111] px-6 text-[14px] font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-[#2b2b2b] active:scale-[0.97] ${FOCUS}`}
+        >
+          {copied && <Icon paths={PATHS.check} size={15} stroke={2.4} className="animate-in fade-in duration-200" />}
+          <span aria-live="polite">{copied ? "Copiato" : "Copia link"}</span>
+        </button>
       </div>
     </section>
   )
