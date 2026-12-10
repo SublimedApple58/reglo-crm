@@ -369,7 +369,7 @@ function BookingLink({ url }: { url: string | null }) {
           </div>
         </div>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col justify-center px-8 md:px-10">
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col justify-center px-8 md:pr-[220px] md:pl-10">
         <h2 className="flex items-center gap-2 text-[22px] font-semibold tracking-[-0.2px] text-[#111111]">
           Scopri Timly
           <span className="rounded-full bg-[#d9f99d] px-2 py-[3px] text-[11px] leading-none font-semibold tracking-[0.2px] text-[#3f6212]">NEW</span>
@@ -395,6 +395,15 @@ function BookingLink({ url }: { url: string | null }) {
           <span aria-live="polite">{copied ? "Copiato" : "Copia link"}</span>
         </button>
       </div>
+      {/* Mascotte di Timly in basso a destra; «multiply» fa sparire il suo fondo bianco sul grigio del banner */}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src="/timly/mascotte.jpg"
+        alt=""
+        aria-hidden
+        draggable={false}
+        className="pointer-events-none absolute -right-2 -bottom-9 hidden h-[230px] w-auto mix-blend-multiply select-none md:block"
+      />
     </section>
   )
 }
