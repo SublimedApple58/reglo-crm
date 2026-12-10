@@ -1084,8 +1084,8 @@ const Card = memo(function Card({
         </span>
       )}
       {item.request && (
-        <span className={`${BADGE} tabular-nums text-[#5c4300]`} style={{ background: "#fdeaa0" }}>
-          Richiesta {requestWhen(item.request.start)} · da confermare
+        <span className={`${BADGE} tabular-nums whitespace-nowrap text-[#5c4300]`} style={{ background: "#fdeaa0" }} title="Da confermare dalla campanella">
+          Richiesta {requestWhen(item.request.start)}
         </span>
       )}
       {appt && !item.request && <span className={`${BADGE} tabular-nums bg-[#e3f5ea] text-[#1f7a45]`}>{demoText(appt, now)}</span>}

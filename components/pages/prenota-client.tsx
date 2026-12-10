@@ -1,12 +1,24 @@
 "use client"
 
-import { useEffect, useMemo, useState, useTransition } from "react"
+import { useEffect, useId, useMemo, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { bookDemo, refreshRescheduleSlots, refreshSlots, rescheduleBooking } from "@/lib/actions/booking"
 import { addDays } from "@/lib/availability"
 import { type DaySlots, type Duration, DURATIONS, bookingLabel, parseBooking } from "@/lib/booking"
-import { FOCUS, Icon, PATHS, Pending, type Person, SalesAvatar, SelectMenu } from "@/components/sales-ui"
+import { FOCUS, Icon, PATHS, Pending, type Person, SalesAvatar } from "@/components/sales-ui"
 import { DemoCard } from "@/components/pages/prenota-demo-client"
+import dynamic from "next/dynamic"
+import type { Country } from "@/components/phone-country"
+
+// Prefissi e bandiere di tutti i paesi: caricati solo al passo del modulo
+const PhoneCountry = dynamic(() => import("@/components/phone-country"), {
+  ssr: false,
+  loading: () => (
+    <span className="flex h-full w-[64px] shrink-0 items-center justify-center border-r border-[#e1e1e1]">
+      <ItalyFlag />
+    </span>
+  ),
+})
 
 // Pagine pubbliche di prenotazione (/prenota e /prenota/<nome>), per telefono e computer.
 // Copia della scheda Cal.com scelta da Gabriele (9/12/2026), misure prese dal suo screenshot:
@@ -19,7 +31,8 @@ import { DemoCard } from "@/components/pages/prenota-demo-client"
 type ByDuration = Record<Duration, DaySlots[]>
 type Province = { code: string; name: string }
 
-const EMPTY = { name: "", autoscuola: "", province: "", town: "", phone: "", email: "", notes: "", guests: "", website: "" }
+const EMPTY = { name: "", autoscuola: "", province: "", phone: "", email: "", notes: "", guests: "", website: "" }
+const PRIVACY_URL = "https://www.reglo.it/privacy-policy"
 const ENTER = "animate-in fade-in duration-200 ease-out"
 const MONTH_NAMES = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"]
 const GRID_DAYS = ["LUN", "MAR", "MER", "GIO", "VEN", "SAB", "DOM"]
@@ -164,6 +177,8 @@ export function PrenotaClient({
   const [error, setError] = useState("")
   const [done, setDone] = useState<{ start: string; email: string; salesName: string } | null>(null)
   const [showGuests, setShowGuests] = useState(false)
+  const [country, setCountry] = useState<Country>({ code: "IT", dial: "39" })
+  const [consent, setConsent] = useState(false)
   const [isPending, startTransition] = useTransition()
 
   const free = slotsBy[minutes]
@@ -210,10 +225,7 @@ export function PrenotaClient({
   }
   const start = activeDay && time ? `${activeDay.day}T${time}` : ""
   const isRequest = !!start && !freeSet.has(start)
-  const provinceOptions = useMemo(
-    () => [{ value: "", label: "Provincia", muted: true }, ...provinces.map((p) => ({ value: p.code, label: p.name }))],
-    [provinces]
-  )
+  const provinceOptions = useMemo(() => provinces.map((p) => ({ value: p.code, label: p.name })), [provinces])
 
   function set<K extends keyof typeof EMPTY>(key: K, value: string) {
     setError("")
@@ -242,7 +254,9 @@ export function PrenotaClient({
   function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!start || isPending) return
-    const input = { ...form, slug, start, minutes, request: isRequest }
+    // Fuori dall'Italia il numero porta il prefisso davanti
+    const phone = country.code === "IT" || !form.phone.trim() ? form.phone : `+${country.dial} ${form.phone.trim().replace(/^\+\d+\s*/, "")}`
+    const input = { ...form, phone, consent, slug, start, minutes, request: isRequest }
     const check = parseBooking(input, Object.fromEntries(provinces.map((p) => [p.code, p.name])))
     if (typeof check === "string") {
       setError(check)
@@ -433,38 +447,26 @@ export function PrenotaClient({
             <div className="grid gap-4">
               <Field label="Il tuo nome" autoComplete="name" value={form.name} onChange={(v) => set("name", v)} />
               <Field label="Indirizzo email" type="email" autoComplete="email" inputMode="email" value={form.email} onChange={(v) => set("email", v)} />
-              <label className="block">
+              <div className="relative">
                 <Label required>Numero di telefono</Label>
                 <span className={`flex h-9 overflow-hidden ${BOX}`}>
-                  <span className="flex w-[52px] shrink-0 items-center justify-center border-r border-[#e1e1e1]">
-                    <ItalyFlag />
-                  </span>
-                  <span className="pl-3.5 text-[16px] leading-9 text-[#8a8a8a] tabular-nums">+39</span>
+                  <PhoneCountry value={country} onChange={setCountry} />
+                  <span className="pl-3.5 text-[16px] leading-9 text-[#8a8a8a] tabular-nums">+{country.dial}</span>
                   <input
                     type="tel"
                     autoComplete="tel-national"
                     inputMode="tel"
+                    aria-label="Numero di telefono"
                     value={form.phone}
                     onChange={(e) => set("phone", e.target.value)}
                     className="h-full min-w-0 flex-1 bg-transparent pr-3.5 pl-1.5 text-[16px] text-[#111111] outline-none"
                   />
                 </span>
-              </label>
+              </div>
               <Field label="Autoscuola" autoComplete="organization" value={form.autoscuola} onChange={(v) => set("autoscuola", v)} />
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <Label required>Provincia</Label>
-                  <SelectMenu
-                    label="Provincia"
-                    value={form.province}
-                    options={provinceOptions}
-                    onChange={(v) => set("province", v)}
-                    side="up"
-                    check
-                    buttonClass="h-9 w-full gap-2 rounded-[10px] pr-3 pl-3.5 text-[16px] font-normal"
-                  />
-                </div>
-                <Field label="Città" autoComplete="address-level2" value={form.town} onChange={(v) => set("town", v)} />
+              <div>
+                <Label>Provincia</Label>
+                <Combo label="Provincia" placeholder="Scrivi per cercare" value={form.province} options={provinceOptions} onChange={(v) => set("province", v)} />
               </div>
               <label className="block">
                 <Label>Note aggiuntive</Label>
@@ -511,9 +513,24 @@ export function PrenotaClient({
                 className="absolute -left-[9999px] h-px w-px opacity-0"
               />
             </div>
-            <p className="mt-9 text-[14px] leading-[18px] text-[#6a6a6a]">
-              Reglo Srl usa questi dati solo per organizzare l’incontro e ricontattarti. <span className="text-[#111111]">Niente newsletter.</span>
-            </p>
+            <label className="mt-8 flex cursor-pointer items-start gap-3 text-[14px] leading-5 text-[#4a4a4a]">
+              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="peer sr-only" />
+              <span
+                aria-hidden="true"
+                className={`mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] transition-colors duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#111111] ${
+                  consent ? "bg-[#111111] text-white" : "bg-white shadow-[inset_0_0_0_1.5px_#cfcfcf]"
+                }`}
+              >
+                {consent && <Icon paths={PATHS.check} size={13} stroke={3} />}
+              </span>
+              <span>
+                Acconsento al trattamento dei dati personali per comunicazioni da Reglo in conformità con la{" "}
+                <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className="text-[#111111] underline underline-offset-2">
+                  privacy policy
+                </a>{" "}
+                di Reglo.
+              </span>
+            </label>
             {error && (
               <p role="alert" className={`mt-3 text-[14px] font-medium text-[#c13515] ${ENTER}`}>
                 {error}
@@ -1006,5 +1023,100 @@ function Field({
         className={`h-9 w-full px-3.5 text-[16px] text-[#111111] outline-none ${BOX}`}
       />
     </label>
+  )
+}
+
+/**
+ * Campo con ricerca (Provincia): si scrive per trovare, frecce e Invio per scegliere. Menu con lo
+ * stesso raggio e bordo dei campi, come la scheda (Gabriele, 10/12/2026).
+ */
+function Combo({ label, placeholder, value, options, onChange }: { label: string; placeholder: string; value: string; options: { value: string; label: string }[]; onChange: (v: string) => void }) {
+  const listId = useId()
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState("")
+  const [active, setActive] = useState(0)
+  const chosen = options.find((o) => o.value === value)
+  const plain = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+  const q = plain(query.trim())
+  const shown = q ? options.filter((o) => plain(o.label).includes(q) || o.value.toLowerCase() === q) : options
+
+  function choose(v: string) {
+    onChange(v)
+    setOpen(false)
+    setQuery("")
+  }
+
+  return (
+    <div className="relative">
+      <span className={`flex h-9 items-center ${BOX}`}>
+        <input
+          role="combobox"
+          aria-controls={listId}
+          aria-label={label}
+          aria-expanded={open}
+          aria-autocomplete="list"
+          value={open ? query : (chosen?.label ?? "")}
+          placeholder={open && chosen ? chosen.label : placeholder}
+          onFocus={() => {
+            setOpen(true)
+            setActive(0)
+          }}
+          onBlur={() => {
+            setOpen(false)
+            setQuery("")
+          }}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setActive(0)
+            setOpen(true)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "ArrowDown") {
+              e.preventDefault()
+              setOpen(true)
+              setActive((i) => Math.min(i + 1, shown.length - 1))
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault()
+              setActive((i) => Math.max(i - 1, 0))
+            } else if (e.key === "Enter" && open) {
+              e.preventDefault()
+              if (shown[active]) choose(shown[active].value)
+            } else if (e.key === "Escape") {
+              setOpen(false)
+              setQuery("")
+            }
+          }}
+          className="h-full min-w-0 flex-1 bg-transparent px-3.5 text-[16px] text-[#111111] outline-none placeholder:text-[#8a8a8a]"
+        />
+        {value && !open ? (
+          <button type="button" aria-label="Togli la provincia" onClick={() => onChange("")} className={`mr-2 flex h-6 w-6 cursor-pointer items-center justify-center rounded-[6px] text-[#8a8a8a] hover:bg-[#f3f3f3] hover:text-[#111111] ${FOCUS}`}>
+            <Icon paths={PATHS.x} size={14} />
+          </button>
+        ) : (
+          <Icon paths={PATHS.down} size={16} className="mr-3 shrink-0 text-[#6a6a6a]" />
+        )}
+      </span>
+      {open && (
+        <ul id={listId} role="listbox" className="animate-in fade-in absolute top-[calc(100%+4px)] left-0 z-30 max-h-[232px] w-full overflow-y-auto rounded-[10px] bg-white p-1 shadow-[0_0_0_1px_#e1e1e1,0_12px_32px_-12px_rgba(0,0,0,0.18)] duration-150">
+          {shown.length === 0 && <li className="px-3 py-2 text-[14px] text-[#6a6a6a]">Nessuna provincia trovata</li>}
+          {shown.map((o, i) => (
+            <li
+              key={o.value}
+              role="option"
+              aria-selected={o.value === value}
+              onMouseEnter={() => setActive(i)}
+              onMouseDown={(e) => {
+                e.preventDefault()
+                choose(o.value)
+              }}
+              className={`flex h-9 cursor-pointer items-center justify-between rounded-[6px] px-2.5 text-[15px] text-[#111111] ${i === active ? "bg-[#f3f3f3]" : ""}`}
+            >
+              {o.label}
+              {o.value === value && <Icon paths={PATHS.check} size={15} stroke={2.2} />}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }

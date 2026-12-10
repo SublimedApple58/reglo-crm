@@ -17,6 +17,16 @@ export const isDuration = (v: unknown): v is Duration => DURATIONS.includes(v as
 export const TEAM_SLUGS = ["aurora", "gabriele-torta"]
 /** Slug della pagina del team. */
 export const TEAM = "team"
+/**
+ * Chi ha come link personale la pagina del team (Gabriele, 10/12/2026): il suo link fa prenotare solo
+ * su Aurora e Gabriele Torta (TEAM_SLUGS). È quello che va sul sito.
+ */
+export const TEAM_LINK_OWNERS = ["u_gabriele", "u_tiziano"]
+/**
+ * Ospite fisso delle demo di un venditore (Gabriele, 10/12/2026): Daniel fa il setter, alle sue demo
+ * è sempre invitato Gabriele Torta. Venditore → chi invitare (id utente).
+ */
+export const FIXED_GUESTS: Record<string, string> = { u_1787826710331: "u_1776688223653" }
 /** Preavviso minimo: niente demo che iniziano tra meno di 3 ore. */
 export const MIN_NOTICE_MINUTES = 180
 /** Quante settimane si possono prenotare, compresa quella in corso. */
@@ -143,18 +153,26 @@ export type BookingInput = {
   request?: boolean
   name: string
   autoscuola: string
-  province: string
-  town: string
+  /** Facoltativa (Gabriele, 10/12/2026): se c'è deve essere una sigla valida. */
+  province?: string
+  /** Non più chiesta dal modulo: resta vuota. */
+  town?: string
+  /** Numero come scritto; fuori dall'Italia con il prefisso davanti («+41 79 …»). */
   phone: string
   email: string
   notes?: string
+  /** Casella «Acconsento al trattamento dei dati personali per comunicazioni da Reglo». */
+  consent?: boolean
   /** Email di altri ospiti da invitare, separate da virgole o spazi (al massimo 5). */
   guests?: string
   /** Campo trappola per i bot: deve restare vuoto. */
   website?: string
 }
 
-export type BookingData = Omit<BookingInput, "website" | "notes" | "minutes" | "request" | "guests"> & {
+export type BookingData = Omit<BookingInput, "website" | "notes" | "minutes" | "request" | "guests" | "province" | "town" | "consent"> & {
+  province: string
+  town: string
+  consent: boolean
   notes: string
   minutes: Duration
   request: boolean
@@ -186,13 +204,13 @@ export function parseBooking(input: BookingInput, provinces: Record<string, stri
     notes: typeof input.notes === "string" ? input.notes.trim().slice(0, 600) : "",
     minutes: isDuration(input.minutes) ? input.minutes : BOOKING_MINUTES,
     request: input.request === true,
+    consent: input.consent === true,
     guests: [],
   }
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(data.start)) return "Scegliete giorno e ora."
   if (data.name.length < 2) return "Scrivete nome e cognome."
   if (data.autoscuola.length < 2) return "Scrivete il nome dell’autoscuola."
-  if (!provinces[data.province]) return "Scegliete la provincia."
-  if (data.town.length < 2) return "Scrivete la città."
+  if (data.province && !provinces[data.province]) return "Scegliete la provincia."
   const digits = phoneDigits(data.phone)
   if (digits.length < 6 || digits.length > 13) return "Controllate il numero di telefono."
   if (!EMAIL_RE.test(data.email)) return "Controllate l’email."
