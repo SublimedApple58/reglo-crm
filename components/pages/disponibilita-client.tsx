@@ -340,36 +340,11 @@ function BookingLink({ url }: { url: string | null }) {
       </p>
     )
   }
-  // Banner «Scopri Timly» come l'ispirazione di Gabriele (10/12/2026): lungo in orizzontale, a sinistra
-  // l'anteprima della conferma di prenotazione tagliata dal bordo, a destra titolo e «Copia link».
+  // Banner «Scopri Timly» (Gabriele, 10/12/2026): testo e «Copia link» a sinistra, a destra le tre
+  // mascotte di Timly che sbucano dal bordo in basso.
   return (
     <section className="relative mt-6 flex h-[240px] w-full overflow-hidden rounded-[32px] bg-[#f7f7f7]">
-      <div aria-hidden className="pointer-events-none relative hidden w-[46%] shrink-0 select-none md:block">
-        <div className="absolute top-12 left-12 w-[420px] rounded-[12px] bg-white shadow-[inset_0_0_0_1px_#e5e5e5]">
-          <div className="flex flex-col items-center px-6 pt-7 pb-5 text-center">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#111111] text-white">
-              <Icon paths={PATHS.check} size={16} stroke={2.4} />
-            </span>
-            <span className="mt-3.5 text-[15px] font-semibold text-[#111111]">La demo è in programma</span>
-            <span className="mt-1.5 max-w-[330px] text-[11px] leading-4 text-[#6a6a6a]">
-              Vi abbiamo mandato l’invito di Google Calendar a <strong className="font-semibold text-[#222222]">titolare@autoscuola.it</strong>:
-              accettatelo così vi resta in agenda.
-            </span>
-          </div>
-          <div className="mx-7 grid grid-cols-[96px_1fr] gap-x-3 gap-y-3 border-t border-[#efefef] py-5 text-[11px] leading-4">
-            <span className="text-[#6a6a6a]">Cosa</span>
-            <span className="text-[#111111]">Analisi Strategica Autoscuola</span>
-            <span className="text-[#6a6a6a]">Quando</span>
-            <span className="text-[#111111]">
-              Venerdì 18 dicembre alle 13:30
-              <span className="block text-[#6a6a6a]">45 minuti</span>
-            </span>
-            <span className="text-[#6a6a6a]">Chi</span>
-            <span className="text-[#111111]">Reglo</span>
-          </div>
-        </div>
-      </div>
-      <div className="relative z-10 flex min-w-0 flex-1 flex-col justify-center px-8 md:pr-[220px] md:pl-10">
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col justify-center px-8 md:pl-12 lg:pr-[46%]">
         <h2 className="flex items-center gap-2 text-[22px] font-semibold tracking-[-0.2px] text-[#111111]">
           Scopri Timly
           <span className="rounded-full bg-[#d9f99d] px-2 py-[3px] text-[11px] leading-none font-semibold tracking-[0.2px] text-[#3f6212]">NEW</span>
@@ -395,14 +370,14 @@ function BookingLink({ url }: { url: string | null }) {
           <span aria-live="polite">{copied ? "Copiato" : "Copia link"}</span>
         </button>
       </div>
-      {/* Mascotte di Timly che sbuca dall'angolo in basso a destra (Gabriele); «multiply» toglie il fondo bianco */}
+      {/* Le tre mascotte di Timly che sbucano dal bordo in basso a destra; «multiply» toglie il fondo bianco */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src="/timly/mascotte-angolo.jpg"
+        src="/timly/tre-mascotte.jpg"
         alt=""
         aria-hidden
         draggable={false}
-        className="pointer-events-none absolute right-0 bottom-0 hidden h-[190px] w-auto mix-blend-multiply select-none md:block"
+        className="pointer-events-none absolute right-0 bottom-0 hidden h-[200px] w-auto max-w-[46%] object-contain object-right-bottom mix-blend-multiply select-none lg:block"
       />
     </section>
   )

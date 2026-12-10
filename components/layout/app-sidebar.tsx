@@ -413,16 +413,12 @@ export function AppSidebar({
                 aria-haspopup="dialog"
                 className="block w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#111111]"
               >
-                {/* Novità del 10/12/2026: la mascotte di Timly sbuca dall'angolo, come nel banner di Disponibilità */}
-                <div aria-hidden="true" className="relative h-24 overflow-hidden bg-[#f7f7f7]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src="/timly/mascotte-angolo.jpg"
-                    alt=""
-                    draggable={false}
-                    className="absolute right-0 bottom-0 h-[88px] w-auto mix-blend-multiply select-none"
-                  />
-                </div>
+                {/* Novità del 10/12/2026: il logo di Timly con le tre mascotte (Gabriele) */}
+                <div
+                  aria-hidden="true"
+                  style={{ backgroundImage: "url(/novita/timly-logo.jpg)" }}
+                  className="h-28 bg-white bg-cover bg-center"
+                />
                 <div className="flex flex-col gap-1 px-3.5 pt-3 pb-3.5">
                   <span className={`${NOTE} self-start ${NOTE_COLORS.NEW}`}>
                     NEWS
