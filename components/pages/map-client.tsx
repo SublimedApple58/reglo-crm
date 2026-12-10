@@ -12,7 +12,7 @@ import {
   Polygon,
   useMap,
 } from "@vis.gl/react-google-maps"
-import { STAGES } from "@/lib/constants"
+import { REGIONI_PROVINCE, STAGES } from "@/lib/constants"
 import { formatProvince } from "@/lib/utils"
 import { StageChip } from "@/components/ui/stage-chip"
 import regionBoundaries from "@/lib/region-boundaries.json"
@@ -146,30 +146,84 @@ function AutoscuolaMarker({
 }
 
 // ── Cluster marker ──────────────────────────────────────────────────
+type BubbleDetails = {
+  title: string
+  subtitle?: string
+  stages: { label: string; color: string; count: number }[]
+}
+
+/** Conta le autoscuole per stato, dal più numeroso. */
+function stageCounts(list: { stageLabel: string; stageColor: string }[]) {
+  const byLabel: Record<string, { label: string; color: string; count: number }> = {}
+  for (const a of list) (byLabel[a.stageLabel] ??= { label: a.stageLabel, color: a.stageColor, count: 0 }).count++
+  return Object.values(byLabel).sort((x, y) => y.count - x.count)
+}
+
+/** Riquadro sopra la bolla al passaggio del mouse (Gabriele, 10/12/2026). */
+function BubbleCard({ info }: { info: BubbleDetails }) {
+  const shown = info.stages.slice(0, 5)
+  const rest = info.stages.slice(5).reduce((sum, s) => sum + s.count, 0)
+  return (
+    <div
+      className="pointer-events-none absolute bottom-[calc(100%+12px)] left-1/2 w-[290px] -translate-x-1/2 cursor-default rounded-[22px] bg-white px-5 py-[18px] text-left font-sans shadow-[0_0_0_1px_#ececec,0_12px_32px_-12px_rgba(0,0,0,0.18)] animate-in fade-in zoom-in-95 duration-150"
+    >
+      <div className="text-[15px] font-semibold text-[#111111]">{info.title}</div>
+      {info.subtitle && <div className="mt-1 text-[13px] text-[#6a6a6a]">{info.subtitle}</div>}
+      <div className="my-3 h-px bg-[#ececec]" />
+      <div className="flex flex-col gap-2">
+        {shown.map((st) => (
+          <div key={st.label} className="flex items-center gap-2.5 text-[14px] text-[#222222]">
+            <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: st.color }} />
+            <span className="min-w-0 flex-1 truncate">{st.label}</span>
+            <span className="font-semibold text-[#111111] tabular-nums">{st.count.toLocaleString("it-IT")}</span>
+          </div>
+        ))}
+        {rest > 0 && <div className="text-[13px] text-[#6a6a6a]">Altri stati: {rest.toLocaleString("it-IT")}</div>}
+      </div>
+      <div className="mt-3 text-[13px] text-[#6a6a6a]">Clic per avvicinarsi</div>
+    </div>
+  )
+}
+
 /** Da questo zoom (una città) si vedono le singole autoscuole. */
 const CITY_ZOOM = 13
+/** Fino a questo zoom (Italia intera) una bolla per regione; avvicinandosi, i gruppi di oggi (Gabriele, 10/12/2026). */
+const REGION_ZOOM = 7
+const REGION_OF_PROVINCE: Record<string, string> = Object.fromEntries(
+  Object.entries(REGIONI_PROVINCE).flatMap(([region, provinces]) => provinces.map((p) => [p, region]))
+)
 
 function ClusterMarker({
   lat,
   lng,
   count,
   color,
+  details,
+  targetZoom,
 }: {
   lat: number
   lng: number
   count: number
   color: string
+  /** Dettagli al passaggio del mouse (il clic avvicina) */
+  details?: () => BubbleDetails
+  /** Zoom a cui portare il clic (regione); senza, si avvicina di due livelli */
+  targetZoom?: number
 }) {
   const map = useMap()
   // Tre misure sole, secondo le cifre: niente bolle giganti accanto a bolle piccole (Gabriele, 10/12/2026)
   const size = count >= 1000 ? 52 : count >= 100 ? 46 : 40
+  const [open, setOpen] = useState(false)
+  const info = open && details ? details() : null
   return (
     <AdvancedMarker
       position={{ lat, lng }}
-      zIndex={5}
+      zIndex={open ? 50 : 5}
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
       onClick={() => {
         map?.panTo({ lat, lng })
-        map?.setZoom(Math.min(CITY_ZOOM, (map.getZoom() ?? 8) + 2))
+        map?.setZoom(targetZoom ?? Math.min(CITY_ZOOM, (map.getZoom() ?? 8) + 2))
       }}
       style={{ cursor: "pointer" }}
     >
@@ -191,6 +245,7 @@ function ClusterMarker({
       >
         {count}
       </div>
+      {info && <BubbleCard info={info} />}
     </AdvancedMarker>
   )
 }
@@ -202,7 +257,9 @@ function ClusteredMarkers({
   onHover,
   onLeave,
   isAdmin,
+  territories,
 }: {
+  territories: MapTerritory[]
   items: MapAutoscuola[]
   hoveredId: string | null
   onHover: (id: string) => void
@@ -250,6 +307,29 @@ function ClusteredMarkers({
     return sc
   }, [items])
 
+  // Una bolla per regione, al centro delle sue autoscuole (così cade sulla terra, dove sono)
+  const regionBubbles = useMemo(() => {
+    const groups: Record<string, { lat: number; lng: number; count: number; colors: Record<string, number>; list: MapAutoscuola[] }> = {}
+    for (const a of items) {
+      if (!a.lat || !a.lng) continue
+      const region = REGION_OF_PROVINCE[a.province.toUpperCase()] ?? "Altro"
+      const g = (groups[region] ??= { lat: 0, lng: 0, count: 0, colors: {}, list: [] })
+      g.list.push(a)
+      g.lat += a.lat
+      g.lng += a.lng
+      g.count++
+      g.colors[a.stageColor] = (g.colors[a.stageColor] ?? 0) + 1
+    }
+    return Object.entries(groups).map(([region, g]) => ({
+      region,
+      lat: g.lat / g.count,
+      lng: g.lng / g.count,
+      count: g.count,
+      color: Object.entries(g.colors).sort((x, y) => y[1] - x[1])[0][0],
+      list: g.list,
+    }))
+  }, [items])
+
   // Get clusters for current viewport
   const clusters = useMemo(() => {
     return index.getClusters(bounds, zoom)
@@ -261,6 +341,30 @@ function ClusteredMarkers({
     for (const a of items) lookup[a.id] = a
     return lookup
   }, [items])
+
+  if (zoom <= REGION_ZOOM)
+    return (
+      <>
+        {regionBubbles.map((r) => (
+          <ClusterMarker
+            key={`region-${r.region}`}
+            lat={r.lat}
+            lng={r.lng}
+            count={r.count}
+            color={r.color}
+            details={() => {
+              const owner = territories.find((t) => t.region === r.region)
+              return {
+                title: `${r.region} · ${r.count.toLocaleString("it-IT")} ${r.count === 1 ? "autoscuola" : "autoscuole"}`,
+                subtitle: owner ? `Segue ${owner.name}` : "Regione non assegnata",
+                stages: stageCounts(r.list),
+              }
+            }}
+            targetZoom={REGION_ZOOM + 2}
+          />
+        ))}
+      </>
+    )
 
   return (
     <>
@@ -285,6 +389,14 @@ function ClusteredMarkers({
               lng={lng}
               count={props.point_count as number}
               color={dominantColor}
+              details={() => {
+                const list = leaves.map((l) => itemById[l.properties.id]).filter(Boolean)
+                return {
+                  title: `${list.length.toLocaleString("it-IT")} autoscuole`,
+                  subtitle: [...new Set(list.map((x) => x.town).filter(Boolean))].slice(0, 3).join(", "),
+                  stages: stageCounts(list),
+                }
+              }}
             />
           )
         }
@@ -541,6 +653,7 @@ export function PipelineMap({
                 onHover={handleHover}
                 onLeave={handleLeave}
                 isAdmin={isAdmin}
+                territories={territories}
               />
               <MapBridge bounds={mapBounds} onMap={setMap} />
             </Map>
