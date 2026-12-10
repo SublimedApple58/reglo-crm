@@ -32,6 +32,7 @@ type BookingMail = {
   autoscuola: string
   /** «giovedì 17 dicembre alle 15:30» */
   when: string
+  minutes: number
   meetLink: string | null
   sales: { name: string; email: string; phone: string | null }
 }
@@ -56,7 +57,7 @@ export function sendBookingConfirmation(m: BookingMail) {
   const first = m.name.split(" ")[0]
   const html = layout(
     `<p style="margin:0">Ciao ${esc(first)},</p>
-<p style="margin:16px 0 0">grazie per aver prenotato la demo di Reglo per ${esc(m.autoscuola)}. Ci vediamo <strong style="color:#111111">${esc(m.when)}</strong> in videochiamata, dura circa 45 minuti.</p>
+<p style="margin:16px 0 0">grazie per aver prenotato la demo di Reglo per ${esc(m.autoscuola)}. Ci vediamo <strong style="color:#111111">${esc(m.when)}</strong> in videochiamata, dura circa ${m.minutes} minuti.</p>
 ${meetButton(m.meetLink)}
 <p style="margin:0">Vi è arrivato anche l’invito di Google Calendar: accettatelo così vi resta in agenda. Se dovete spostare l’appuntamento rispondete pure a questa email.</p>`,
     m.sales
@@ -69,10 +70,22 @@ export function sendBookingReminder(m: BookingMail) {
   const first = m.name.split(" ")[0]
   const html = layout(
     `<p style="margin:0">Ciao ${esc(first)},</p>
-<p style="margin:16px 0 0">vi ricordiamo la demo di Reglo di domani, <strong style="color:#111111">${esc(m.when)}</strong>. In 45 minuti vi mostriamo come gestire guide, istruttori e allievi in un solo posto.</p>
+<p style="margin:16px 0 0">vi ricordiamo la demo di Reglo di domani, <strong style="color:#111111">${esc(m.when)}</strong>. In ${m.minutes} minuti vi mostriamo come gestire guide, istruttori e allievi in un solo posto.</p>
 ${meetButton(m.meetLink)}
 <p style="margin:0">Se non riuscite più a esserci rispondete a questa email e troviamo un altro orario.</p>`,
     m.sales
   )
   return send(m.to, `Domani la demo Reglo: ${m.when}`, html, m.sales.email)
+}
+
+/** Orario fuori disponibilità: la richiesta è arrivata, l'orario lo conferma il venditore. */
+export function sendBookingRequest(m: BookingMail) {
+  const first = m.name.split(" ")[0]
+  const html = layout(
+    `<p style="margin:0">Ciao ${esc(first)},</p>
+<p style="margin:16px 0 0">abbiamo ricevuto la vostra richiesta di demo per ${esc(m.autoscuola)}, <strong style="color:#111111">${esc(m.when)}</strong>. È fuori dai nostri orari liberi: vi contattiamo a breve per confermarla o proporvi un orario vicino.</p>
+<p style="margin:16px 0 0">Per qualsiasi cosa rispondete pure a questa email.</p>`,
+    m.sales
+  )
+  return send(m.to, `Richiesta di demo Reglo: ${m.when}`, html, m.sales.email)
 }

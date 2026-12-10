@@ -1,105 +1,197 @@
 "use client"
 
-import Link from "next/link"
-import { useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useState, useTransition } from "react"
 import { bookDemo, refreshSlots } from "@/lib/actions/booking"
-import { type DaySlots, bookingLabel, parseBooking } from "@/lib/booking"
-import { FIELD, FOCUS, Icon, PATHS, Pending, type Person, SalesAvatar, SelectMenu, shortName } from "@/components/sales-ui"
+import { addDays } from "@/lib/availability"
+import { type DaySlots, type Duration, DURATIONS, bookingLabel, parseBooking } from "@/lib/booking"
+import { FOCUS, Icon, PATHS, Pending, type Person, SalesAvatar, SelectMenu } from "@/components/sales-ui"
 
 // Pagine pubbliche di prenotazione (/prenota e /prenota/<nome>), per telefono e computer.
-// Bianco e nero come il resto del CRM, impostazione scelta da Gabriele (9/12/2026): scheda a tre colonne
-// (chi siamo e con chi, mese, orari del giorno), poi i dati con il riepilogo a sinistra, poi la conferma.
+// Copia della scheda Cal.com scelta da Gabriele (9/12/2026), misure prese dal suo screenshot:
+// colonne 280 / 480 / 280, chi siamo (logo e foto attaccati), mese, orari del giorno.
+// Pagina del team: orari di Aurora e Gabriele uniti, il prospect non sceglie con chi (decide il server).
+// «Qualsiasi orario»: anche fuori dagli orari liberi, e allora arriva come richiesta da confermare.
 
-type BookingPerson = Person & { slug: string; slots: DaySlots[] }
+type ByDuration = Record<Duration, DaySlots[]>
 type Province = { code: string; name: string }
 
-const WEEKDAYS = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"]
-const MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
-
-function dayParts(day: string) {
-  const d = new Date(`${day}T00:00:00.000Z`)
-  return { weekday: WEEKDAYS[d.getUTCDay()], date: d.getUTCDate(), month: MONTHS[d.getUTCMonth()] }
-}
-
-const EMPTY = { name: "", autoscuola: "", province: "", town: "", phone: "", email: "", notes: "", website: "" }
-
-const ENTER = "animate-in fade-in slide-in-from-bottom-1 duration-200 ease-out"
+const EMPTY = { name: "", autoscuola: "", province: "", town: "", phone: "", email: "", notes: "", guests: "", website: "" }
+const ENTER = "animate-in fade-in duration-200 ease-out"
 const MONTH_NAMES = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"]
 const GRID_DAYS = ["LUN", "MAR", "MER", "GIO", "VEN", "SAB", "DOM"]
+const SHORT_DAYS = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"]
 const GLOBE = ["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M3.6 9h16.8", "M3.6 15h16.8", "M11.5 3a17 17 0 0 0 0 18", "M12.5 3a17 17 0 0 1 0 18"]
-const CARD = "rounded-[24px] bg-white shadow-[inset_0_0_0_1px_#e3e3e3]"
+const INFO = ["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 9h.01", "M11 12h1v4h1"]
+const MONTHS_SHORT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
+/** Righe della vista Settimana: mezz'ore dalle 8:00 alle 19:30, alte 28 px (57 px l'ora come Cal.com). */
+const ROWS = Array.from({ length: 24 }, (_, i) => `${String(8 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`)
+const ROW = 28
+/** Tratteggio delle ore non prenotabili, come Cal.com. */
+const HATCH = { backgroundColor: "#f7f7f7", backgroundImage: "repeating-linear-gradient(135deg, transparent 0 6px, #e9e9e9 6px 7px)" }
+export type View = "month" | "week" | "column"
+const VIEWS: { id: View; label: string; icon: string[] }[] = [
+  { id: "month", label: "Mese", icon: ["M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z", "M16 3v4", "M8 3v4", "M4 11h16"] },
+  { id: "week", label: "Settimana", icon: ["M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z", "M3 9h18", "M3 15h18", "M9 3v18", "M15 3v18"] },
+  { id: "column", label: "Colonne", icon: ["M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z", "M9 3v18", "M15 3v18"] },
+]
+const CARD = "rounded-[12px] bg-white shadow-[inset_0_0_0_1px_#e5e5e5]"
+const TITLE = "Analisi Strategica Autoscuola"
+const DESCRIPTION =
+  "In questa consulenza analizzeremo come funziona oggi la tua autoscuola, capiremo dove si perdono tempo e opportunità e ti mostreremo interventi pratici per semplificare i processi e migliorare i risultati."
+
+/** Ora italiana, «YYYY-MM-DD HH:mm». */
+const nowRome = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome", dateStyle: "short", timeStyle: "short" }).format(new Date())
 
 /** Oggi in Italia, «YYYY-MM-DD». */
 const todayRome = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome" }).format(new Date())
 
-/** Celle del mese «YYYY-MM», da lunedì: null per i giorni fuori mese. */
+/** Celle del mese «YYYY-MM», da lunedì: null per i giorni prima dell'1. */
 function monthCells(month: string) {
   const [y, m] = month.split("-").map(Number)
-  const first = new Date(Date.UTC(y, m - 1, 1))
-  const lead = (first.getUTCDay() + 6) % 7
+  const lead = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7
   const count = new Date(Date.UTC(y, m, 0)).getUTCDate()
-  return [
-    ...Array<null>(lead).fill(null),
-    ...Array.from({ length: count }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`),
-  ]
+  return [...Array<null>(lead).fill(null), ...Array.from({ length: count }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`)]
 }
 
-function MetaRow({ icon, children }: { icon: string[]; children: React.ReactNode }) {
+const LONG_DAYS = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"]
+
+/** «venerdì 11 dicembre 2026». */
+function longDate(day: string) {
+  const d = new Date(`${day}T00:00:00.000Z`)
+  return `${LONG_DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()]} ${d.getUTCFullYear()}`
+}
+
+/** «09:30» + 45 minuti = «10:15». */
+function addClock(t: string, minutes: number) {
+  const [h, m] = t.split(":").map(Number)
+  const total = h * 60 + m + minutes
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`
+}
+
+/** «09:30» oppure «9:30am». */
+function clock(t: string, h12: boolean) {
+  if (!h12) return t
+  const [h, m] = t.split(":").map(Number)
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")}${h < 12 ? "am" : "pm"}`
+}
+
+/** Due o tre opzioni in una capsula grigia, quella scelta in bianco (durata, 12h / 24 ore). */
+function Toggle<T extends string | number>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
-    <div className="flex items-start gap-2.5 text-[15px] leading-[22px] text-[#222222]">
-      <Icon paths={icon} size={18} className="mt-0.5 shrink-0 text-[#6a6a6a]" />
-      <span>{children}</span>
+    <div role="radiogroup" aria-label={label} className="flex rounded-[8px] bg-[#f3f3f3] p-[2px]">
+      {options.map((o) => {
+        const on = o.value === value
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(o.value)}
+            className={`h-[25px] cursor-pointer rounded-[6px] px-2 text-[14px] leading-none tabular-nums transition-colors duration-150 ${FOCUS} ${
+              on ? "bg-white font-medium text-[#111111] shadow-[0_1px_2px_rgba(0,0,0,0.08),0_0_0_1px_rgba(0,0,0,0.04)]" : "text-[#8a8a8a] hover:text-[#222222]"
+            }`}
+          >
+            {o.label}
+          </button>
+        )
+      })}
     </div>
   )
 }
 
-function Brand() {
+/** Logo Reglo e foto del team, attaccati come in Cal.com. */
+function Faces({ people }: { people: Person[] }) {
   return (
-    <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#111111]">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/reglo-logo.png" alt="" width={24} height={24} className="h-6 w-6 invert" />
-    </span>
+    <div className="flex items-center">
+      <span className="relative z-10 flex h-10 w-10 items-center justify-center rounded-full bg-[#111111] ring-2 ring-white">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/reglo-logo.png" alt="" width={22} height={22} className="h-[22px] w-[22px] invert" />
+      </span>
+      {people.map((p, i) => (
+        <span key={p.id} className="-ml-2.5 flex rounded-full ring-2 ring-white" style={{ zIndex: 9 - i }}>
+          <SalesAvatar person={p} size={40} />
+        </span>
+      ))}
+    </div>
   )
 }
 
-export function PrenotaClient({ people: initial, provinces, team }: { people: BookingPerson[]; provinces: Province[]; team: boolean }) {
-  const [people, setPeople] = useState(initial)
-  // Pagina del team: parte da chi ha il primo orario libero
-  const [personId, setPersonId] = useState(() => {
-    const withSlots = initial.filter((p) => p.slots.length)
-    withSlots.sort((a, b) => `${a.slots[0].day}T${a.slots[0].times[0]}`.localeCompare(`${b.slots[0].day}T${b.slots[0].times[0]}`))
-    return (withSlots[0] ?? initial[0])?.id ?? ""
-  })
+function MetaRow({ icon, children }: { icon: string[] | React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-6 items-center gap-2 text-[14px] leading-5 font-medium text-[#222222]">
+      {Array.isArray(icon) ? <Icon paths={icon} size={16} className="shrink-0 text-[#6a6a6a]" /> : icon}
+      {children}
+    </div>
+  )
+}
+
+export function PrenotaClient({
+  slug,
+  people,
+  slots: initialSlots,
+  any,
+  provinces,
+  layout = "month",
+}: {
+  layout?: View
+  slug: string
+  people: Person[]
+  slots: ByDuration
+  any: ByDuration
+  provinces: Province[]
+}) {
+  const [slotsBy, setSlotsBy] = useState(initialSlots)
+  const [viewChoice, setView] = useState<View>(layout)
+  const [wide, setWide] = useState(true)
+  const [weekStart, setWeekStart] = useState("")
+  const [minutes, setMinutes] = useState<Duration>(45)
+  const [anyTime, setAnyTime] = useState(false)
+  const [h12, setH12] = useState(false)
   const [day, setDay] = useState("")
   const [month, setMonth] = useState("")
   const [time, setTime] = useState("")
   const [form, setForm] = useState(EMPTY)
   const [error, setError] = useState("")
-  const [done, setDone] = useState<{ when: string; email: string; meetLink: string | null } | null>(null)
+  const [done, setDone] = useState<{ when: string; email: string; meetLink: string | null; request: boolean; salesName: string } | null>(null)
+  const [showGuests, setShowGuests] = useState(false)
   const [isPending, startTransition] = useTransition()
 
-  const person = people.find((p) => p.id === personId) ?? null
-  const slots = useMemo(() => person?.slots ?? [], [person])
-  const activeDay = slots.find((d) => d.day === day) ?? slots[0] ?? null
-  const months = useMemo(() => [...new Set(slots.map((d) => d.day.slice(0, 7)))], [slots])
-  const shownMonth = months.includes(month) ? month : (activeDay?.day.slice(0, 7) ?? todayRome().slice(0, 7))
-  const monthIndex = months.indexOf(shownMonth)
-  const free = useMemo(() => new Set(slots.map((d) => d.day)), [slots])
+  const free = slotsBy[minutes]
+  const shown = anyTime ? any[minutes] : free
+  const freeSet = useMemo(() => new Set(free.flatMap((d) => d.times.map((t) => `${d.day}T${t}`))), [free])
+  const openDays = useMemo(() => new Set(shown.map((d) => d.day)), [shown])
+  const activeDay = shown.find((d) => d.day === day) ?? shown[0] ?? null
+  const months = useMemo(() => [...new Set(shown.map((d) => d.day.slice(0, 7)))], [shown])
   const today = todayRome()
+  const shownMonth = months.includes(month) ? month : (activeDay?.day.slice(0, 7) ?? today.slice(0, 7))
+  const monthIndex = months.indexOf(shownMonth)
+  // Settimana e Colonne solo da computer: sul telefono resta il Mese
+  const view: View = wide ? viewChoice : "month"
+  const weekFrom = weekStart || activeDay?.day || today
+  const lastDay = any[minutes].at(-1)?.day ?? ""
+
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)")
+    const update = () => setWide(mq.matches)
+    update()
+    mq.addEventListener("change", update)
+    return () => mq.removeEventListener("change", update)
+  }, [])
+
+  function chooseView(v: View) {
+    setView(v)
+    const url = new URL(window.location.href)
+    if (v === "month") url.searchParams.delete("vista")
+    else url.searchParams.set("vista", v === "week" ? "settimana" : "colonne")
+    window.history.replaceState(null, "", url)
+  }
+  const start = activeDay && time ? `${activeDay.day}T${time}` : ""
+  const isRequest = !!start && !freeSet.has(start)
   const provinceOptions = useMemo(
     () => [{ value: "", label: "Provincia", muted: true }, ...provinces.map((p) => ({ value: p.code, label: p.name }))],
     [provinces]
   )
-  const first = person?.name.split(" ")[0] ?? ""
-  const title = team ? "Demo di Reglo" : `Demo con ${first}`
-
-  function choosePerson(id: string) {
-    setPersonId(id)
-    setDay("")
-    setMonth("")
-    setTime("")
-    setError("")
-  }
 
   function set<K extends keyof typeof EMPTY>(key: K, value: string) {
     setError("")
@@ -108,8 +200,8 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (!person || !activeDay || !time || isPending) return
-    const input = { ...form, slug: person.slug, start: `${activeDay.day}T${time}` }
+    if (!start || isPending) return
+    const input = { ...form, slug, start, minutes, request: isRequest }
     const check = parseBooking(input, Object.fromEntries(provinces.map((p) => [p.code, p.name])))
     if (typeof check === "string") {
       setError(check)
@@ -119,70 +211,99 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
     startTransition(async () => {
       const result = await bookDemo(input)
       if (result.ok) {
-        setDone({ when: result.when, email: check.email, meetLink: result.meetLink })
+        setDone({ when: result.when, email: check.email, meetLink: result.meetLink, request: result.request, salesName: result.salesName })
         window.scrollTo({ top: 0, behavior: "smooth" })
         return
       }
       setError(result.error)
       if (result.taken) {
-        const fresh = await refreshSlots(person.slug)
-        setPeople((all) => all.map((p) => (p.id === person.id ? { ...p, slots: fresh } : p)))
+        const fresh = await refreshSlots(slug)
+        if (fresh) setSlotsBy(fresh)
         setTime("")
       }
     })
   }
 
-  const others = people.map((p) => ({ id: p.id, name: p.name, color: p.color, avatar: p.avatar }))
-  const whenLabel = activeDay && time ? bookingLabel(`${activeDay.day}T${time}`) : ""
 
-  // Colonna di sinistra: chi siamo, cosa si fa, quanto dura
-  const info = (
-    <div className="flex flex-col gap-5">
-      <div>
-        <Brand />
-        <p className="mt-3 text-[15px] text-[#6a6a6a]">Reglo</p>
-        <h1 className="mt-1 text-[24px] leading-[30px] font-bold tracking-[-0.3px] text-[#111111]">{title}</h1>
-        <p className="mt-3 text-[15px] leading-[23px] text-[#4a4a4a]">
-          In videochiamata vi mostriamo come Reglo gestisce guide, istruttori, allievi e pagamenti della vostra autoscuola, e
-          rispondiamo alle vostre domande.
-        </p>
-      </div>
-      <div className="flex flex-col gap-3">
-        {time && activeDay && (
-          <MetaRow icon={PATHS.calendar}>
-            <span className="block first-letter:uppercase">{whenLabel}</span>
+  // Colonna di sinistra: chi siamo, cosa si fa, quanto dura. Nel passo 1 come la scheda Cal.com del
+  // calendario, nel passo 2 come quella del modulo (più larga, testo e righe più grandi).
+  const info = (editable: boolean) => (
+    <div>
+      <Faces people={people} />
+      <p className={`mt-2 font-medium text-[#6a6a6a] ${editable ? "text-[14px] leading-5" : "text-[15px] leading-[22px]"}`}>Reglo Srl</p>
+      <h1 className="mt-1 text-[20px] leading-[25px] font-semibold text-[#111111]">{TITLE}</h1>
+      <p className={`mt-3 text-[#4a4a4a] ${editable ? "text-[14px] leading-5" : "text-[15px] leading-[23px]"}`}>{DESCRIPTION}</p>
+      {editable ? (
+        <div className="mt-8 flex flex-col gap-3">
+          <MetaRow icon={PATHS.clock}>
+            <span className="flex items-center gap-2">
+              <Toggle
+                label="Durata"
+                value={minutes}
+                options={DURATIONS.map((d) => ({ value: d, label: String(d) }))}
+                onChange={(v) => {
+                  setMinutes(v)
+                  setTime("")
+                }}
+              />
+              <span className="font-normal text-[#6a6a6a]">min</span>
+            </span>
           </MetaRow>
-        )}
-        {time && team && person && <MetaRow icon={PATHS.user}>Con {person.name}</MetaRow>}
-        <MetaRow icon={PATHS.clock}>45 min</MetaRow>
-        <MetaRow icon={PATHS.video}>Google Meet</MetaRow>
-        <MetaRow icon={GLOBE}>Ora italiana</MetaRow>
-      </div>
+          <MetaRow icon={<MeetMark />}>Google Meet</MetaRow>
+          <MetaRow icon={GLOBE}>Europe/Rome</MetaRow>
+        </div>
+      ) : (
+        <div className="mt-9 flex flex-col gap-[18px] text-[15px] leading-[23px] text-[#222222]">
+          <BigRow icon={<Icon paths={PATHS.calendar} size={18} className="text-[#6a6a6a]" />}>
+            <span className="block">{longDate(start.slice(0, 10))}</span>
+            <span className="block tabular-nums">
+              {clock(start.slice(11, 16), h12)}–{clock(addClock(start.slice(11, 16), minutes), h12)}
+            </span>
+          </BigRow>
+          <BigRow icon={<Icon paths={PATHS.clock} size={18} className="text-[#6a6a6a]" />}>{minutes} min</BigRow>
+          <BigRow icon={<MeetMark />}>Google Meet</BigRow>
+          <BigRow icon={<Icon paths={GLOBE} size={18} className="text-[#6a6a6a]" />}>Europe/Rome</BigRow>
+        </div>
+      )}
     </div>
   )
 
   if (done) {
     return (
       <Shell>
-        <section key="done" className={`mx-auto w-full max-w-[640px] overflow-hidden ${CARD} ${ENTER}`} aria-live="polite">
-          <div className="flex flex-col items-center bg-[#f7f7f7] px-6 pt-10 pb-8 text-center">
-            <span className="flex h-14 w-14 items-center justify-center rounded-full bg-white text-[#111111] shadow-[inset_0_0_0_1px_#dddddd]">
-              <Icon paths={PATHS.check} size={26} stroke={2.4} />
+        <section key="done" className={`mx-auto w-full max-w-[600px] ${CARD} ${ENTER}`} aria-live="polite">
+          <div className="flex flex-col items-center px-6 pt-10 pb-8 text-center">
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#111111] text-white">
+              <Icon paths={done.request ? PATHS.clock : PATHS.check} size={22} stroke={2.4} />
             </span>
-            <h1 className="mt-5 text-[26px] leading-[32px] font-bold tracking-[-0.3px] text-[#111111]">La demo è in programma</h1>
-            <p className="mt-2 max-w-[440px] text-[15px] leading-[23px] text-[#6a6a6a]">
-              Vi abbiamo mandato l’invito di Google Calendar a <strong className="font-semibold text-[#222222]">{done.email}</strong>:
-              accettatelo così vi resta in agenda.
+            <h1 className="mt-5 text-[20px] leading-[25px] font-semibold text-[#111111]">
+              {done.request ? "Richiesta inviata" : "La demo è in programma"}
+            </h1>
+            <p className="mt-2 max-w-[440px] text-[14px] leading-5 text-[#6a6a6a]">
+              {done.request ? (
+                "Questo orario è fuori dai nostri orari liberi: vi contattiamo a breve per confermarlo o proporvene uno vicino."
+              ) : (
+                <>
+                  Vi abbiamo mandato l’invito di Google Calendar a <strong className="font-semibold text-[#222222]">{done.email}</strong>:
+                  accettatelo così vi resta in agenda.
+                </>
+              )}
             </p>
           </div>
-          <dl className="grid grid-cols-[96px_1fr] gap-x-4 gap-y-5 px-6 py-8 text-[15px] leading-[22px] sm:grid-cols-[140px_1fr] sm:px-10">
+          <dl className="mx-6 grid grid-cols-[88px_1fr] gap-x-4 gap-y-4 border-t border-[#efefef] py-7 text-[14px] leading-5 sm:mx-10 sm:grid-cols-[120px_1fr]">
             <dt className="font-medium text-[#6a6a6a]">Cosa</dt>
-            <dd className="m-0 text-[#111111]">Demo di Reglo{form.autoscuola.trim() ? ` per ${form.autoscuola.trim()}` : ""}</dd>
+            <dd className="m-0 text-[#111111]">
+              {TITLE}
+              {form.autoscuola.trim() ? ` · ${form.autoscuola.trim()}` : ""}
+            </dd>
             <dt className="font-medium text-[#6a6a6a]">Quando</dt>
-            <dd className="m-0 text-[#111111] first-letter:uppercase">{done.when}</dd>
+            <dd className="m-0 text-[#111111]">
+              <span className="block first-letter:uppercase">{done.when}</span>
+              <span className="text-[#6a6a6a]">{minutes} minuti{done.request ? ", da confermare" : ""}</span>
+            </dd>
             <dt className="font-medium text-[#6a6a6a]">Chi</dt>
             <dd className="m-0 text-[#111111]">
-              {person?.name}
+              {done.salesName || "Reglo"}
               <span className="block text-[#6a6a6a]">{form.name.trim()}</span>
             </dd>
             <dt className="font-medium text-[#6a6a6a]">Dove</dt>
@@ -192,77 +313,105 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
                   Google Meet
                 </a>
               ) : (
-                <span className="text-[#111111]">Google Meet, il link è nell’invito</span>
+                <span className="text-[#111111]">Google Meet{done.request ? "" : ", il link è nell’invito"}</span>
               )}
             </dd>
           </dl>
           <p className="m-0 border-t border-[#efefef] px-6 py-5 text-center text-[14px] text-[#6a6a6a]">
-            Dovete spostarla? Rispondete all’invito o scriveteci: la sistemiamo noi.
+            Dovete spostarla? Rispondete all’email o all’invito: la sistemiamo noi.
           </p>
         </section>
       </Shell>
     )
   }
 
-  if (people.length === 0) {
-    return (
-      <Shell>
-        <section className={`mx-auto w-full max-w-[560px] p-8 ${CARD}`}>
-          <Brand />
-          <h1 className="mt-5 text-[24px] font-bold tracking-[-0.3px] text-[#111111]">Demo di Reglo</h1>
-          <p className="mt-3 text-[16px] leading-6 text-[#222222]">
-            In questo momento non ci sono orari liberi. Riprovate nei prossimi giorni oppure scriveteci a{" "}
-            <a href="mailto:support@reglo.it" className={`font-semibold underline ${FOCUS}`}>
-              support@reglo.it
-            </a>
-            .
-          </p>
-        </section>
-      </Shell>
-    )
-  }
-
-  // Passo 2: i vostri dati, con il riepilogo a sinistra
-  if (person && activeDay && time) {
+  // Passo 2: i vostri dati, copia del modulo Cal.com (colonne 388 / 479)
+  if (start) {
     return (
       <Shell>
         <form
           key="form"
           onSubmit={submit}
           noValidate
-          aria-labelledby="dati"
-          className={`mx-auto grid w-full max-w-[900px] lg:grid-cols-[340px_1fr] ${CARD} ${ENTER}`}
+          aria-label="I vostri dati"
+          className={`mx-auto grid w-full max-w-[867px] lg:grid-cols-[388px_1fr] ${CARD} ${ENTER}`}
         >
-          <div className="border-b border-[#efefef] p-6 sm:p-8 lg:border-r lg:border-b-0">{info}</div>
-          <div className="p-6 sm:p-8">
-            <h2 id="dati" className="sr-only">
-              I vostri dati
-            </h2>
+          <div className="border-b border-[#e5e5e5] p-7 lg:border-r lg:border-b-0">{info(false)}</div>
+          <div className="p-7">
+            {isRequest && (
+              <p className="mb-5 rounded-[10px] bg-[#f3f3f3] px-3.5 py-2.5 text-[14px] leading-5 text-[#222222]">
+                Questo orario è fuori dai nostri orari liberi: arriva come richiesta e ti confermiamo noi.
+              </p>
+            )}
             <div className="grid gap-4">
-              <Field label="Nome e cognome" autoComplete="name" value={form.name} onChange={(v) => set("name", v)} />
+              <Field label="Il tuo nome" autoComplete="name" value={form.name} onChange={(v) => set("name", v)} />
+              <Field label="Indirizzo email" type="email" autoComplete="email" inputMode="email" value={form.email} onChange={(v) => set("email", v)} />
+              <label className="block">
+                <Label required>Numero di telefono</Label>
+                <span className={`flex h-9 overflow-hidden ${BOX}`}>
+                  <span className="flex w-[52px] shrink-0 items-center justify-center border-r border-[#e1e1e1]">
+                    <ItalyFlag />
+                  </span>
+                  <span className="pl-3.5 text-[16px] leading-9 text-[#8a8a8a] tabular-nums">+39</span>
+                  <input
+                    type="tel"
+                    autoComplete="tel-national"
+                    inputMode="tel"
+                    value={form.phone}
+                    onChange={(e) => set("phone", e.target.value)}
+                    className="h-full min-w-0 flex-1 bg-transparent pr-3.5 pl-1.5 text-[16px] text-[#111111] outline-none"
+                  />
+                </span>
+              </label>
               <Field label="Autoscuola" autoComplete="organization" value={form.autoscuola} onChange={(v) => set("autoscuola", v)} />
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
-                  <span className="mb-1.5 block text-[14px] font-medium text-[#222222]">Provincia</span>
-                  <SelectMenu label="Provincia" value={form.province} options={provinceOptions} onChange={(v) => set("province", v)} side="up" check />
+                  <Label required>Provincia</Label>
+                  <SelectMenu
+                    label="Provincia"
+                    value={form.province}
+                    options={provinceOptions}
+                    onChange={(v) => set("province", v)}
+                    side="up"
+                    check
+                    buttonClass="h-9 w-full gap-2 rounded-[10px] pr-3 pl-3.5 text-[16px] font-normal"
+                  />
                 </div>
                 <Field label="Città" autoComplete="address-level2" value={form.town} onChange={(v) => set("town", v)} />
               </div>
-              <Field label="Telefono" type="tel" autoComplete="tel" inputMode="tel" value={form.phone} onChange={(v) => set("phone", v)} />
-              <Field label="Email" type="email" autoComplete="email" inputMode="email" value={form.email} onChange={(v) => set("email", v)} />
               <label className="block">
-                <span className="mb-1.5 block text-[14px] font-medium text-[#222222]">
-                  Note <span className="font-normal text-[#8a8a8a]">(facoltative)</span>
-                </span>
+                <Label>Note aggiuntive</Label>
                 <textarea
                   value={form.notes}
                   onChange={(e) => set("notes", e.target.value)}
                   maxLength={600}
-                  rows={3}
-                  placeholder="Quanti istruttori siete, cosa usate oggi, cosa volete vedere"
-                  className={`${FIELD} h-auto resize-none py-3 leading-[22px]`}
+                  placeholder="Si prega di condividere tutto ciò che aiuterà a preparare il nostro incontro."
+                  className={`block h-[81px] w-full resize-y px-3.5 py-2 text-[16px] leading-[23px] text-[#111111] outline-none placeholder:text-[#8a8a8a] ${BOX}`}
                 />
               </label>
+              {showGuests ? (
+                <label className={`block ${ENTER}`}>
+                  <Label>Ospiti</Label>
+                  <input
+                    type="text"
+                    inputMode="email"
+                    autoComplete="off"
+                    value={form.guests}
+                    onChange={(e) => set("guests", e.target.value)}
+                    placeholder="Email, separate da una virgola"
+                    className={`h-9 w-full px-3.5 text-[16px] text-[#111111] outline-none placeholder:text-[#8a8a8a] ${BOX}`}
+                  />
+                </label>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowGuests(true)}
+                  className={`flex h-6 w-fit cursor-pointer items-center gap-2 rounded-[6px] text-[16px] font-medium text-[#111111] ${FOCUS}`}
+                >
+                  <Icon paths={USER_PLUS} size={18} className="text-[#4a4a4a]" />
+                  Aggiungi ospiti
+                </button>
+              )}
               {/* Campo trappola per i bot: invisibile alle persone */}
               <input
                 type="text"
@@ -275,12 +424,15 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
                 className="absolute -left-[9999px] h-px w-px opacity-0"
               />
             </div>
+            <p className="mt-9 text-[14px] leading-[18px] text-[#6a6a6a]">
+              Reglo Srl usa questi dati solo per organizzare l’incontro e ricontattarti. <span className="text-[#111111]">Niente newsletter.</span>
+            </p>
             {error && (
-              <p role="alert" className={`mt-4 text-[14px] font-medium text-[#c13515] ${ENTER}`}>
+              <p role="alert" className={`mt-3 text-[14px] font-medium text-[#c13515] ${ENTER}`}>
                 {error}
               </p>
             )}
-            <div className="mt-7 flex items-center justify-end gap-2">
+            <div className="mt-4 flex items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() => {
@@ -288,7 +440,7 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
                   setError("")
                 }}
                 disabled={isPending}
-                className={`h-11 cursor-pointer rounded-full px-5 text-[15px] font-semibold text-[#222222] transition-colors duration-150 hover:bg-[#f0f0f0] ${FOCUS}`}
+                className={`h-9 cursor-pointer rounded-[10px] px-3 text-[16px] font-medium text-[#111111] transition-colors duration-150 hover:bg-[#f3f3f3] ${FOCUS}`}
               >
                 Indietro
               </button>
@@ -296,9 +448,9 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
                 type="submit"
                 disabled={isPending}
                 aria-busy={isPending}
-                className={`h-11 cursor-pointer rounded-full bg-[#111111] px-6 text-[15px] font-semibold text-white transition-colors duration-150 enabled:hover:bg-[#2b2b2b] disabled:cursor-default ${FOCUS}`}
+                className={`h-9 cursor-pointer rounded-[10px] bg-[#111111] px-3.5 text-[16px] font-medium text-white transition-colors duration-150 enabled:hover:bg-[#2b2b2b] disabled:cursor-default ${FOCUS}`}
               >
-                <Pending show={isPending}>Conferma</Pending>
+                <Pending show={isPending}>{isRequest ? "Invia richiesta" : "Conferma"}</Pending>
               </button>
             </div>
           </div>
@@ -307,179 +459,434 @@ export function PrenotaClient({ people: initial, provinces, team }: { people: Bo
     )
   }
 
-  // Passo 1: con chi, giorno e ora
+  // Passo 1: durata, giorno e ora. Tre viste come Cal.com: Mese (scheda), Settimana (griglia oraria),
+  // Colonne (gli orari di più giorni affiancati). Settimana e Colonne solo da computer.
   const [y, m] = shownMonth.split("-").map(Number)
+  const dayDate = activeDay ? new Date(`${activeDay.day}T00:00:00.000Z`) : null
   const arrow = (on: boolean) =>
-    `flex h-9 w-9 items-center justify-center rounded-full transition-colors duration-150 ${FOCUS} ${
-      on ? "cursor-pointer text-[#222222] hover:bg-[#f0f0f0]" : "cursor-default text-[#cfcfcf]"
+    `flex h-7 w-7 items-center justify-center rounded-[6px] transition-colors duration-150 ${FOCUS} ${
+      on ? "cursor-pointer text-[#222222] hover:bg-[#f3f3f3]" : "cursor-default text-[#cfcfcf]"
     }`
+
+  function pickTime(d: string, t: string) {
+    setDay(d)
+    setTime(t)
+    setError("")
+    window.scrollTo({ top: 0, behavior: "smooth" })
+  }
+
+  const monthNav = (
+    <div className="flex h-7 items-center justify-between">
+      <h2 className="m-0 text-[16px] leading-5 font-semibold text-[#111111]">
+        {MONTH_NAMES[m - 1]} <span className="font-medium text-[#6a6a6a]">{y}</span>
+      </h2>
+      <div className="flex gap-1">
+        <button type="button" aria-label="Mese precedente" disabled={monthIndex <= 0} onClick={() => setMonth(months[monthIndex - 1])} className={arrow(monthIndex > 0)}>
+          <Icon paths={PATHS.left} size={16} />
+        </button>
+        <button
+          type="button"
+          aria-label="Mese successivo"
+          disabled={monthIndex < 0 || monthIndex >= months.length - 1}
+          onClick={() => setMonth(months[monthIndex + 1])}
+          className={arrow(monthIndex >= 0 && monthIndex < months.length - 1)}
+        >
+          <Icon paths={PATHS.right} size={16} />
+        </button>
+      </div>
+    </div>
+  )
+
+  const monthGrid = (
+    <>
+      <div className="mt-[22px] grid grid-cols-7 gap-1 text-center">
+        {GRID_DAYS.map((d) => (
+          <span key={d} className="h-5 text-[12px] leading-5 font-medium tracking-[1px] text-[#222222]">
+            {d}
+          </span>
+        ))}
+      </div>
+      <div className="mt-[14px] grid grid-cols-7 gap-1">
+        {monthCells(shownMonth).map((cell, i) => {
+          if (!cell) return <span key={`e${i}`} />
+          const open = openDays.has(cell)
+          const selected = open && cell === activeDay?.day
+          return (
+            <button
+              key={cell}
+              type="button"
+              disabled={!open}
+              aria-pressed={selected}
+              aria-label={bookingLabel(`${cell}T00:00`).replace(" alle 00:00", "")}
+              onClick={() => {
+                setDay(cell)
+                setWeekStart(cell)
+                setError("")
+                // Sul telefono gli orari stanno sotto il calendario: li porta in vista
+                if (window.innerWidth < 1024) {
+                  requestAnimationFrame(() => document.getElementById("orari")?.scrollIntoView({ behavior: "smooth", block: "start" }))
+                }
+              }}
+              className={`relative flex aspect-square items-center justify-center rounded-[8px] text-[15px] tabular-nums transition-colors duration-150 ${FOCUS} ${
+                selected
+                  ? "bg-[#111111] font-medium text-white"
+                  : open
+                    ? "cursor-pointer bg-[#e8e8e8] font-medium text-[#111111] hover:shadow-[inset_0_0_0_1px_#111111]"
+                    : "cursor-default text-[#6a6a6a]"
+              }`}
+            >
+              {Number(cell.slice(8))}
+              {cell === today && <span aria-hidden="true" className={`absolute top-[calc(50%+9px)] h-1 w-1 rounded-full ${selected ? "bg-white" : "bg-[#111111]"}`} />}
+            </button>
+          )
+        })}
+      </div>
+    </>
+  )
+
+  const hourToggle = (
+    <Toggle
+      label="Formato dell’ora"
+      value={h12 ? "12" : "24"}
+      options={[
+        { value: "12", label: "12h" },
+        { value: "24", label: "24 ore" },
+      ]}
+      onChange={(v) => setH12(v === "12")}
+    />
+  )
+
+  const viewSwitch = (
+    <div role="radiogroup" aria-label="Vista" className="hidden rounded-[8px] p-[2px] shadow-[inset_0_0_0_1px_#e5e5e5] lg:flex">
+      {VIEWS.map((v) => {
+        const on = v.id === view
+        return (
+          <button
+            key={v.id}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            aria-label={v.label}
+            title={v.label}
+            onClick={() => chooseView(v.id)}
+            className={`flex h-[27px] w-8 cursor-pointer items-center justify-center rounded-[6px] transition-colors duration-150 ${FOCUS} ${
+              on ? "bg-[#f3f3f3] text-[#111111]" : "text-[#8a8a8a] hover:text-[#222222]"
+            }`}
+          >
+            <Icon paths={v.icon} size={16} />
+          </button>
+        )
+      })}
+    </div>
+  )
+
+  const anyBar = (
+    <div className="flex h-11 shrink-0 items-center gap-3 rounded-[8px] px-3 shadow-[inset_0_0_0_1px_#e5e5e5]">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={anyTime}
+        aria-label="Qualsiasi orario"
+        onClick={() => {
+          setAnyTime((v) => !v)
+          setTime("")
+        }}
+        className={`relative h-[18px] w-[31px] shrink-0 cursor-pointer rounded-full transition-colors duration-200 ${FOCUS} ${anyTime ? "bg-[#111111]" : "bg-[#e5e5e5]"}`}
+      >
+        <span
+          className={`absolute top-[2px] left-[2px] h-[14px] w-[14px] rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.2)] transition-transform duration-200 ${
+            anyTime ? "translate-x-[13px]" : ""
+          }`}
+        />
+      </button>
+      <span className="flex-1 text-[14px] font-medium text-[#222222]">Qualsiasi orario</span>
+      <span className="group relative flex">
+        <button type="button" aria-label="Cosa vuol dire" className={`flex cursor-help rounded-full text-[#6a6a6a] ${FOCUS}`}>
+          <Icon paths={INFO} size={16} />
+        </button>
+        <span
+          role="tooltip"
+          className="pointer-events-none absolute top-6 right-0 z-30 w-[220px] rounded-[8px] bg-[#111111] px-3 py-2 text-[13px] leading-[18px] text-white opacity-0 transition-opacity duration-150 group-focus-within:opacity-100 group-hover:opacity-100"
+        >
+          Mostra anche gli orari fuori disponibilità: la prenotazione arriva come richiesta e ti confermiamo noi l’orario.
+        </span>
+      </span>
+    </div>
+  )
+
+  const slotButton = (d: string, t: string, extra = "") => {
+    const isFree = freeSet.has(`${d}T${t}`)
+    return (
+      <button
+        key={`${d}${t}`}
+        type="button"
+        aria-label={`${bookingLabel(`${d}T${t}`)}${isFree ? "" : ", su richiesta"}`}
+        onClick={() => pickTime(d, t)}
+        className={`flex h-[37px] shrink-0 cursor-pointer items-center justify-center gap-2 rounded-[8px] text-[14px] font-semibold tabular-nums shadow-[inset_0_0_0_1px_#e0e0e0] transition-shadow duration-150 hover:shadow-[inset_0_0_0_1px_#111111] ${FOCUS} ${
+          isFree ? "text-[#111111]" : "text-[#6a6a6a]"
+        } ${extra}`}
+      >
+        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${isFree ? "bg-[#22c98a]" : "shadow-[inset_0_0_0_1.5px_#b5b5b5]"}`} />
+        {clock(t, h12)}
+      </button>
+    )
+  }
+
+  const emptyState = (
+    <div className="flex h-full flex-col items-start justify-center gap-4">
+      <p className="m-0 text-[15px] leading-6 text-[#222222]">Nelle prossime settimane non ci sono orari liberi.</p>
+      <button type="button" onClick={() => setAnyTime(true)} className={`h-10 cursor-pointer rounded-[8px] bg-[#111111] px-4 text-[14px] font-semibold text-white ${FOCUS}`}>
+        Chiedi un orario
+      </button>
+    </div>
+  )
+
+  if (view !== "month") {
+    // Settimana e Colonne: a tutta pagina, colonna di sinistra con il mese sotto
+    const weekDays = Array.from({ length: 7 }, (_, i) => addDays(weekFrom, i))
+    const shownByDay = new Map(shown.map((d) => [d.day, new Set(d.times)]))
+    const columns = weekDays.filter((d) => shownByDay.has(d))
+    const first = new Date(`${weekDays[0]}T00:00:00.000Z`)
+    const last = new Date(`${weekDays[6]}T00:00:00.000Z`)
+    const range =
+      first.getUTCMonth() === last.getUTCMonth()
+        ? `${MONTHS_SHORT[first.getUTCMonth()]} ${first.getUTCDate()}–${last.getUTCDate()},`
+        : `${MONTHS_SHORT[first.getUTCMonth()]} ${first.getUTCDate()} – ${MONTHS_SHORT[last.getUTCMonth()]} ${last.getUTCDate()},`
+    const canPrev = weekFrom > today
+    const canNext = !!lastDay && weekDays[6] < lastDay
+    const nowWall = nowRome()
+    const nowTop = (() => {
+      const [hh, mm] = nowWall.slice(11, 16).split(":").map(Number)
+      const minutesFrom8 = (hh - 8) * 60 + mm
+      return minutesFrom8 >= 0 && minutesFrom8 <= ROWS.length * 30 ? (minutesFrom8 / 30) * ROW : null
+    })()
+    const todayIndex = weekDays.indexOf(nowWall.slice(0, 10))
+
+    return (
+      <div key={`view-${view}`} className={`flex min-h-screen bg-white leading-[normal] text-[#222222] ${ENTER}`}>
+        <aside className="sticky top-0 h-screen w-[412px] shrink-0 overflow-y-auto border-r border-[#e5e5e5] px-6 pt-6 pb-8">
+          {info(true)}
+          <div className="mt-12">
+            {monthNav}
+            {monthGrid}
+          </div>
+        </aside>
+        <main className="flex min-w-0 flex-1 flex-col">
+          <header className="sticky top-0 z-20 flex h-[67px] shrink-0 items-center gap-6 border-b border-[#e5e5e5] bg-white px-5">
+            <h2 className="m-0 text-[16px] leading-5 font-semibold text-[#111111] tabular-nums">
+              {range} <span className="font-medium text-[#6a6a6a]">{last.getUTCFullYear()}</span>
+            </h2>
+            <div className="flex gap-1">
+              <button type="button" aria-label="Settimana precedente" disabled={!canPrev} onClick={() => setWeekStart(addDays(weekFrom, -7) < today ? today : addDays(weekFrom, -7))} className={arrow(canPrev)}>
+                <Icon paths={PATHS.left} size={16} />
+              </button>
+              <button type="button" aria-label="Settimana successiva" disabled={!canNext} onClick={() => setWeekStart(addDays(weekFrom, 7))} className={arrow(canNext)}>
+                <Icon paths={PATHS.right} size={16} />
+              </button>
+            </div>
+            <div className="ml-auto flex items-center gap-3">
+              {hourToggle}
+              {viewSwitch}
+            </div>
+          </header>
+
+          {view === "week" ? (
+            <div>
+              <div className="px-6 pt-3.5 pb-6">{anyBar}</div>
+              <div className="sticky top-[67px] z-10 grid grid-cols-[62px_repeat(7,1fr)] border-b border-[#e5e5e5] bg-white">
+                <span />
+                {weekDays.map((d) => {
+                  const dd = new Date(`${d}T00:00:00.000Z`)
+                  return (
+                    <span key={d} className="flex h-10 items-center justify-center gap-1.5 text-[12px] font-medium tracking-[0.6px] text-[#4a4a4a] uppercase tabular-nums">
+                      {SHORT_DAYS[dd.getUTCDay()]} <span className={d === today ? "font-semibold text-[#111111]" : ""}>{dd.getUTCDate()}</span>
+                    </span>
+                  )
+                })}
+              </div>
+              <div className="relative grid grid-cols-[62px_repeat(7,1fr)] pt-3">
+                <div>
+                  {ROWS.map((t) => (
+                    <div key={t} style={{ height: ROW }} className="relative">
+                      {t.endsWith(":00") && <span className="absolute -top-2 right-3 text-[12px] text-[#8a8a8a] tabular-nums">{clock(t, h12)}</span>}
+                    </div>
+                  ))}
+                </div>
+                {weekDays.map((d) => {
+                  const times = shownByDay.get(d)
+                  return (
+                    <div key={d} className="border-l border-[#e5e5e5]">
+                      {ROWS.map((t) => {
+                        const open = !!times?.has(t)
+                        const free = freeSet.has(`${d}T${t}`)
+                        const line = t.endsWith(":00") ? "border-t border-[#ececec]" : "border-t border-dashed border-[#f3f3f3]"
+                        return open ? (
+                          <button
+                            key={t}
+                            type="button"
+                            aria-label={`${bookingLabel(`${d}T${t}`)}${free ? "" : ", su richiesta"}`}
+                            onClick={() => pickTime(d, t)}
+                            style={{ height: ROW, ...(free ? {} : HATCH) }}
+                            className={`group block w-full cursor-pointer ${line} ${FOCUS}`}
+                          >
+                            <span className="m-px flex h-[calc(100%-2px)] items-center justify-center rounded-[6px] bg-[#111111] text-[12px] font-semibold text-white tabular-nums opacity-0 transition-opacity duration-100 group-hover:opacity-100 group-focus-visible:opacity-100">
+                              {clock(t, h12)}
+                            </span>
+                          </button>
+                        ) : (
+                          <div key={t} aria-hidden="true" style={{ height: ROW, ...HATCH }} className={line} />
+                        )
+                      })}
+                    </div>
+                  )
+                })}
+                {todayIndex >= 0 && nowTop !== null && (
+                  <div aria-hidden="true" className="pointer-events-none absolute right-0 left-[62px] h-px bg-[#111111]" style={{ top: nowTop + 12 }}>
+                    <span className="absolute -top-2.5 -left-[52px] bg-white px-1 text-[12px] font-medium text-[#111111] tabular-nums">{clock(nowWall.slice(11, 16), h12)}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="px-6 pb-8">
+              <div className="grid gap-4 pt-4 pb-3" style={{ gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(0, 1fr))` }}>
+                {columns.map((d) => {
+                  const dd = new Date(`${d}T00:00:00.000Z`)
+                  return (
+                    <span key={d} className="text-center text-[12px] font-medium tracking-[0.6px] text-[#4a4a4a] uppercase tabular-nums">
+                      {SHORT_DAYS[dd.getUTCDay()]} {dd.getUTCDate()}
+                    </span>
+                  )
+                })}
+              </div>
+              {anyBar}
+              <div className="mt-3 border-t border-[#e5e5e5]" />
+              {columns.length === 0 ? (
+                <p className="mt-8 text-[15px] text-[#222222]">In questi giorni non ci sono orari liberi: passa alla settimana dopo o accendi «Qualsiasi orario».</p>
+              ) : (
+                <div key={`${weekFrom}-${minutes}-${anyTime}`} className={`mt-4 grid gap-4 ${ENTER}`} style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(0, 1fr))` }}>
+                  {columns.map((d) => (
+                    <div key={d} className="flex flex-col gap-2">
+                      {[...(shownByDay.get(d) ?? [])].map((t) => slotButton(d, t))}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
+    )
+  }
 
   return (
     <Shell>
+      <div className="mx-auto mb-3 hidden w-full max-w-[1040px] justify-end lg:flex">{viewSwitch}</div>
       <section
         key="pick"
-        className={`mx-auto grid w-full max-w-[1100px] lg:grid-cols-[300px_1fr_270px] ${CARD} ${ENTER}`}
-        aria-label="Prenotate una demo"
+        className={`mx-auto grid w-full max-w-[1040px] lg:h-[528px] lg:grid-cols-[280px_480px_280px] ${CARD} ${ENTER}`}
+        aria-label="Prenota una demo"
       >
-        <div className="border-b border-[#efefef] p-6 sm:p-8 lg:border-r lg:border-b-0">
-          {info}
-          {team && people.length > 1 && (
-            <div className="mt-7">
-              <h2 id="chi" className="text-[14px] font-semibold text-[#222222]">
-                Con chi volete parlare
-              </h2>
-              <div role="radiogroup" aria-labelledby="chi" className="mt-2.5 grid gap-1.5">
-                {people.map((p) => {
-                  const selected = p.id === personId
-                  return (
-                    <button
-                      key={p.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      onClick={() => choosePerson(p.id)}
-                      className={`flex min-h-[52px] cursor-pointer items-center gap-3 rounded-[14px] px-3 py-2 text-left transition-shadow duration-200 ${FOCUS} ${
-                        selected ? "shadow-[inset_0_0_0_2px_#111111]" : "shadow-[inset_0_0_0_1px_#dddddd] hover:shadow-[inset_0_0_0_1px_#b5b5b5]"
-                      }`}
-                    >
-                      <SalesAvatar person={p} size={32} />
-                      <span className="min-w-0 flex-1 truncate text-[15px] font-semibold text-[#111111]">{shortName(p, others)}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          )}
-        </div>
+        <div className="border-b border-[#e5e5e5] p-6 lg:overflow-y-auto lg:border-r lg:border-b-0">{info(true)}</div>
 
-        <div className="border-b border-[#efefef] p-6 sm:p-8 lg:border-b-0">
-          {person && slots.length === 0 ? (
-            <p className="m-0 text-[16px] leading-6 text-[#222222]">
-              {first} non ha orari liberi nelle prossime settimane.{" "}
-              {team ? (
-                "Scegliete un’altra persona."
-              ) : (
-                <Link href="/prenota" className={`font-semibold underline ${FOCUS}`}>
-                  Vedete gli orari del team
-                </Link>
-              )}
-            </p>
+        <div className="border-b border-[#e5e5e5] p-5 lg:border-b-0">
+          {shown.length === 0 ? (
+            emptyState
           ) : (
             <>
-              <div className="flex items-center justify-between">
-                <h2 className="m-0 text-[18px] font-semibold text-[#111111]">
-                  {MONTH_NAMES[m - 1]} <span className="font-normal text-[#6a6a6a]">{y}</span>
-                </h2>
-                <div className="flex gap-1">
-                  <button
-                    type="button"
-                    aria-label="Mese precedente"
-                    disabled={monthIndex <= 0}
-                    onClick={() => setMonth(months[monthIndex - 1])}
-                    className={arrow(monthIndex > 0)}
-                  >
-                    <Icon paths={PATHS.left} size={18} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Mese successivo"
-                    disabled={monthIndex < 0 || monthIndex >= months.length - 1}
-                    onClick={() => setMonth(months[monthIndex + 1])}
-                    className={arrow(monthIndex >= 0 && monthIndex < months.length - 1)}
-                  >
-                    <Icon paths={PATHS.right} size={18} />
-                  </button>
-                </div>
-              </div>
-              <div className="mt-6 grid grid-cols-7 gap-1.5 text-center sm:gap-2">
-                {GRID_DAYS.map((d) => (
-                  <span key={d} className="pb-2 text-[12px] font-semibold tracking-[0.6px] text-[#6a6a6a]">
-                    {d}
-                  </span>
-                ))}
-                {monthCells(shownMonth).map((cell, i) => {
-                  if (!cell) return <span key={`e${i}`} />
-                  const open = free.has(cell)
-                  const selected = open && cell === activeDay?.day
-                  return (
-                    <button
-                      key={cell}
-                      type="button"
-                      disabled={!open}
-                      aria-pressed={selected}
-                      aria-label={bookingLabel(`${cell}T00:00`).replace(" alle 00:00", "")}
-                      onClick={() => {
-                        setDay(cell)
-                        setError("")
-                        // Sul telefono gli orari stanno sotto il calendario: li porta in vista
-                        if (window.innerWidth < 1024) {
-                          requestAnimationFrame(() => document.getElementById("orari")?.scrollIntoView({ behavior: "smooth", block: "start" }))
-                        }
-                      }}
-                      className={`relative flex aspect-square items-center justify-center rounded-[12px] text-[15px] tabular-nums transition-colors duration-150 ${FOCUS} ${
-                        selected
-                          ? "bg-[#111111] font-semibold text-white"
-                          : open
-                            ? "cursor-pointer bg-[#f0f0f0] font-semibold text-[#111111] hover:bg-[#e4e4e4]"
-                            : "cursor-default text-[#a3a3a3]"
-                      }`}
-                    >
-                      {Number(cell.slice(8))}
-                      {cell === today && (
-                        <span
-                          aria-hidden="true"
-                          className={`absolute bottom-[18%] h-1 w-1 rounded-full ${selected ? "bg-white" : "bg-[#111111]"}`}
-                        />
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
+              {monthNav}
+              {monthGrid}
             </>
           )}
         </div>
 
-        {person && activeDay && (
-          <div id="orari" className="scroll-mt-4 p-6 sm:p-8 lg:border-l lg:border-[#efefef]">
-            <h2 className="m-0 text-[18px] font-semibold text-[#111111]">
-              {dayParts(activeDay.day).weekday.toLowerCase()} <span className="tabular-nums">{dayParts(activeDay.day).date}</span>
+        <div id="orari" className="flex min-h-0 scroll-mt-4 flex-col p-5 lg:border-l lg:border-[#e5e5e5] lg:pb-0">
+          <div className="flex h-[29px] items-center justify-between">
+            <h2 className="m-0 text-[16px] leading-5 font-semibold text-[#111111]">
+              {dayDate ? (
+                <>
+                  {SHORT_DAYS[dayDate.getUTCDay()]} <span className="font-medium text-[#6a6a6a] tabular-nums">{dayDate.getUTCDate()}</span>
+                </>
+              ) : (
+                "Orari"
+              )}
             </h2>
-            <div
-              key={`${person.id}-${activeDay.day}`}
-              role="radiogroup"
-              aria-label="Ora"
-              className={`mt-5 grid grid-cols-3 gap-2 sm:grid-cols-4 lg:max-h-[440px] lg:grid-cols-1 lg:overflow-y-auto lg:p-px ${ENTER}`}
-            >
-              {activeDay.times.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  role="radio"
-                  aria-checked={false}
-                  onClick={() => {
-                    setTime(t)
-                    setError("")
-                    window.scrollTo({ top: 0, behavior: "smooth" })
-                  }}
-                  className={`h-11 shrink-0 cursor-pointer rounded-full text-[15px] font-semibold text-[#222222] tabular-nums shadow-[inset_0_0_0_1px_#dddddd] transition-colors duration-150 hover:bg-[#111111] hover:text-white ${FOCUS}`}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
+            {hourToggle}
           </div>
-        )}
+          <div className="mt-4">{anyBar}</div>
+          <div className="mt-3 border-t border-[#e5e5e5]" />
+          {activeDay && (
+            <div
+              key={`${activeDay.day}-${minutes}-${anyTime}`}
+              aria-label="Ora"
+              className={`mt-3 grid min-h-0 flex-1 auto-rows-max grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-1 lg:overflow-y-auto lg:p-px lg:pb-5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${ENTER}`}
+            >
+              {activeDay.times.map((t) => slotButton(activeDay.day, t))}
+            </div>
+          )}
+        </div>
       </section>
     </Shell>
   )
 }
 
+/** Il quadratino a colori di Google Meet, come nell'ispirazione. */
+function MeetMark() {
+  return (
+    <svg width="16" height="13" viewBox="0 0 87.5 72" aria-hidden="true" className="shrink-0">
+      <path fill="#00832d" d="M49.5 36l8.53 9.75 11.47 7.33 2-17.02-2-16.64-11.69 6.44z" />
+      <path fill="#0066da" d="M0 51.5V66c0 3.315 2.685 6 6 6h14.5l3-10.96-3-9.54-9.95-3z" />
+      <path fill="#e94235" d="M20.5 0L0 20.5l10.55 3 9.95-3 2.95-9.41z" />
+      <path fill="#2684fc" d="M20.5 20.5H0v31h20.5z" />
+      <path fill="#00ac47" d="M82.6 8.68L69.5 19.42v33.66l13.16 10.79c1.97 1.54 4.85.135 4.85-2.37V11c0-2.535-2.945-3.925-4.91-2.32zM49.5 36v15.5h-29V72h43c3.315 0 6-2.685 6-6V53.08z" />
+      <path fill="#ffba00" d="M63.5 0h-43v20.5h29V36l20-16.57V6c0-3.315-2.685-6-6-6z" />
+    </svg>
+  )
+}
+
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col bg-[#f7f7f7] leading-[normal] text-[#222222]">
-      <main className="flex flex-1 flex-col justify-center px-4 py-8 sm:px-6 sm:py-14">{children}</main>
-      <p className="m-0 pb-8 text-center text-[15px] font-bold tracking-[-0.2px] text-[#111111]">Reglo</p>
+    <div className="flex min-h-screen flex-col bg-[#f9f9f9] leading-[normal] text-[#222222]">
+      <main className="flex flex-1 flex-col justify-center px-4 py-8 sm:px-6 sm:py-14">
+        {children}
+        {/* Firma sotto la scheda, come «Cal.com» nell'ispirazione */}
+        <p className="m-0 mt-8 text-center text-[22px] leading-none font-bold tracking-[-0.6px] text-[#111111]">
+          Reglo Srl<sup className="ml-px align-super text-[11px] font-semibold tracking-normal">®</sup>
+        </p>
+      </main>
     </div>
+  )
+}
+
+/** Riquadro dei campi del modulo: bordo sottile e un filo d'ombra sotto, come Cal.com. */
+const BOX = "rounded-[10px] bg-white shadow-[inset_0_0_0_1px_#e1e1e1,0_1px_2px_rgba(0,0,0,0.05)] focus-within:shadow-[inset_0_0_0_1.5px_#111111] focus:shadow-[inset_0_0_0_1.5px_#111111] transition-shadow duration-150"
+const USER_PLUS = ["M6 7a4 4 0 1 0 8 0a4 4 0 0 0 -8 0", "M3 21v-2a4 4 0 0 1 4 -4h6a4 4 0 0 1 4 4v2", "M19 8v6", "M16 11h6"]
+
+function Label({ children, required }: { children: React.ReactNode; required?: boolean }) {
+  return (
+    <span className="mb-2.5 block text-[16px] leading-5 font-medium text-[#111111]">
+      {children}
+      {required && <span className="ml-1 text-[#c13515]">*</span>}
+    </span>
+  )
+}
+
+function BigRow({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <span className="flex h-[23px] w-[18px] shrink-0 items-center justify-center">{icon}</span>
+      <div>{children}</div>
+    </div>
+  )
+}
+
+function ItalyFlag() {
+  return (
+    <svg width="20" height="14" viewBox="0 0 3 2" aria-hidden="true" className="rounded-[2px]">
+      <path fill="#009246" d="M0 0h1v2H0z" />
+      <path fill="#fff" d="M1 0h1v2H1z" />
+      <path fill="#ce2b37" d="M2 0h1v2H2z" />
+    </svg>
   )
 }
 
@@ -500,8 +907,15 @@ function Field({
 }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-[14px] font-medium text-[#222222]">{label}</span>
-      <input type={type} value={value} autoComplete={autoComplete} inputMode={inputMode} onChange={(e) => onChange(e.target.value)} className={FIELD} />
+      <Label required>{label}</Label>
+      <input
+        type={type}
+        value={value}
+        autoComplete={autoComplete}
+        inputMode={inputMode}
+        onChange={(e) => onChange(e.target.value)}
+        className={`h-9 w-full px-3.5 text-[16px] text-[#111111] outline-none ${BOX}`}
+      />
     </label>
   )
 }
