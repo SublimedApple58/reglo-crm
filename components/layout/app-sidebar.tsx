@@ -431,7 +431,7 @@ export function AppSidebar({
                     Arriva Timly
                   </span>
                   <span className="text-[13px] leading-[1.4] text-[#6a6a6a]">
-                    Le demo si prenotano da sole. E poi campanella, Storico e la nuova mappa.
+                    Le demo si prenotano da sole. E poi campanella e Storico.
                   </span>
                   <span className="mt-1.5 flex items-center gap-1 text-[13px] font-semibold text-[#111111]">
                     Scopri le novità
