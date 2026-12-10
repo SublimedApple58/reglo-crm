@@ -153,7 +153,8 @@ export function PipelineHistory({ people, search }: { people: Person[]; search: 
                     </span>
                     <div className="min-w-0 flex-1">
                       <p className="text-[15px] leading-[1.4] text-[#222222]">
-                        <span className="font-semibold text-[#111111]">{person?.name ?? "Il CRM"}</span> {KIND_TEXT[r.kind]}{" "}
+                        <span className="font-semibold text-[#111111]">{person?.name ?? "Il CRM"}</span>{" "}
+                        {r.kind === "richiamo" && r.head.startsWith("Richiamo tolto") ? "ha tolto il richiamo di" : KIND_TEXT[r.kind]}{" "}
                         {r.autoscuola && (
                           <Link
                             href={`/autoscuola/${r.autoscuola.id}`}
