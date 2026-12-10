@@ -12,7 +12,7 @@ import {
   Polygon,
   useMap,
 } from "@vis.gl/react-google-maps"
-import { STAGES } from "@/lib/constants"
+import { REGIONI_PROVINCE, STAGES } from "@/lib/constants"
 import { formatProvince } from "@/lib/utils"
 import { StageChip } from "@/components/ui/stage-chip"
 import regionBoundaries from "@/lib/region-boundaries.json"
@@ -148,17 +148,27 @@ function AutoscuolaMarker({
 // ── Cluster marker ──────────────────────────────────────────────────
 /** Da questo zoom (una città) si vedono le singole autoscuole. */
 const CITY_ZOOM = 13
+/** Fino a questo zoom (Italia intera) una bolla per regione; avvicinandosi, i gruppi di oggi (Gabriele, 10/12/2026). */
+const REGION_ZOOM = 7
+const REGION_OF_PROVINCE: Record<string, string> = Object.fromEntries(
+  Object.entries(REGIONI_PROVINCE).flatMap(([region, provinces]) => provinces.map((p) => [p, region]))
+)
 
 function ClusterMarker({
   lat,
   lng,
   count,
   color,
+  title,
+  targetZoom,
 }: {
   lat: number
   lng: number
   count: number
   color: string
+  title?: string
+  /** Zoom a cui portare il clic (regione); senza, si avvicina di due livelli */
+  targetZoom?: number
 }) {
   const map = useMap()
   // Tre misure sole, secondo le cifre: niente bolle giganti accanto a bolle piccole (Gabriele, 10/12/2026)
@@ -167,9 +177,10 @@ function ClusterMarker({
     <AdvancedMarker
       position={{ lat, lng }}
       zIndex={5}
+      title={title}
       onClick={() => {
         map?.panTo({ lat, lng })
-        map?.setZoom(Math.min(CITY_ZOOM, (map.getZoom() ?? 8) + 2))
+        map?.setZoom(targetZoom ?? Math.min(CITY_ZOOM, (map.getZoom() ?? 8) + 2))
       }}
       style={{ cursor: "pointer" }}
     >
@@ -250,6 +261,27 @@ function ClusteredMarkers({
     return sc
   }, [items])
 
+  // Una bolla per regione, al centro delle sue autoscuole (così cade sulla terra, dove sono)
+  const regionBubbles = useMemo(() => {
+    const groups: Record<string, { lat: number; lng: number; count: number; colors: Record<string, number> }> = {}
+    for (const a of items) {
+      if (!a.lat || !a.lng) continue
+      const region = REGION_OF_PROVINCE[a.province.toUpperCase()] ?? "Altro"
+      const g = (groups[region] ??= { lat: 0, lng: 0, count: 0, colors: {} })
+      g.lat += a.lat
+      g.lng += a.lng
+      g.count++
+      g.colors[a.stageColor] = (g.colors[a.stageColor] ?? 0) + 1
+    }
+    return Object.entries(groups).map(([region, g]) => ({
+      region,
+      lat: g.lat / g.count,
+      lng: g.lng / g.count,
+      count: g.count,
+      color: Object.entries(g.colors).sort((x, y) => y[1] - x[1])[0][0],
+    }))
+  }, [items])
+
   // Get clusters for current viewport
   const clusters = useMemo(() => {
     return index.getClusters(bounds, zoom)
@@ -261,6 +293,23 @@ function ClusteredMarkers({
     for (const a of items) lookup[a.id] = a
     return lookup
   }, [items])
+
+  if (zoom <= REGION_ZOOM)
+    return (
+      <>
+        {regionBubbles.map((r) => (
+          <ClusterMarker
+            key={`region-${r.region}`}
+            lat={r.lat}
+            lng={r.lng}
+            count={r.count}
+            color={r.color}
+            title={r.region}
+            targetZoom={REGION_ZOOM + 2}
+          />
+        ))}
+      </>
+    )
 
   return (
     <>
