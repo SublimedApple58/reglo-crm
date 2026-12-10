@@ -3,7 +3,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { getNovitaTeam, type NovitaTeam } from "@/lib/actions/novita";
 import { getStage } from "@/lib/constants";
-import { REGION_PATHS, REGION_VIEWBOX } from "@/lib/region-paths";
 import { Dialog, FOCUS, Icon, PATHS, SalesAvatar } from "@/components/sales-ui";
 
 // Popup delle novità (specs CRM Sales sezione 13, NovitaPopup.dc.html): si apre dalla card in fondo al menu.
@@ -11,9 +10,9 @@ import { Dialog, FOCUS, Icon, PATHS, SalesAvatar } from "@/components/sales-ui";
 // sono di esempio (sezione 14), tranne territori e persone, che sono quelli veri del team.
 // Sotto i 1024px l'anteprima va sopra il testo, in scala: il file ha solo la versione larga.
 
-type StepKey = "timly" | "richieste" | "storico" | "mappa" | "pipeline";
+type StepKey = "timly" | "richieste" | "storico";
 
-// Novità del 10/12/2026 (Gabriele): Timly, richieste fuori orario, Storico, mappa per regioni, barra della Pipeline
+// Novità del 10/12/2026 (Gabriele): Timly, richieste fuori orario, Storico
 const STEPS: { key: StepKey; tag: string; title: string; text: string }[] = [
   {
     key: "timly",
@@ -32,18 +31,6 @@ const STEPS: { key: StepKey; tag: string; title: string; text: string }[] = [
     tag: "Storico",
     title: "Chi ha spostato cosa",
     text: "Nella Pipeline c'è una terza vista, Storico: tutti gli spostamenti del team giorno per giorno, con chi li ha fatti, a che ora e da dove, dalla Pipeline, dalla scheda, da Focus o da una prenotazione. Da Filtri scegliete una persona.",
-  },
-  {
-    key: "mappa",
-    tag: "Mappa",
-    title: "Una bolla per regione",
-    text: "Da lontano la mappa mostra una bolla per regione. Passandoci sopra vedete chi la segue e quante autoscuole ci sono in ogni stato, con un clic vi avvicinate. I pallini delle singole autoscuole compaiono solo dentro la città.",
-  },
-  {
-    key: "pipeline",
-    tag: "Pipeline",
-    title: "Tutto in ordine, in alto",
-    text: "La barra della Pipeline è più pulita: a sinistra Colonne, Mappa e Storico, a destra ricerca, Filtri, Legenda, campanella, + e Focus. E quando uscite da Focus tornate sempre alla Pipeline.",
   },
 ];
 
@@ -157,10 +144,8 @@ export function NovitaDialog({ onClose }: { onClose: () => void }) {
         </div>
       </div>
 
-      <div
-        style={{ backgroundImage: "url(/novita/sfondo-tramonto.jpg)" }}
-        className="relative flex shrink-0 items-center justify-center overflow-hidden bg-[#2b3346] bg-cover bg-center max-lg:h-[min(300px,38dvh)]"
-      >
+      {/* Niente foto di sfondo (Gabriele, 10/12/2026): grigio chiaro e Timly in piedi sotto l'anteprima */}
+      <div className="relative flex shrink-0 flex-col items-center justify-center overflow-hidden bg-[#f7f7f7] max-lg:h-[min(300px,38dvh)]">
         <button
           type="button"
           onClick={onClose}
@@ -176,6 +161,14 @@ export function NovitaDialog({ onClose }: { onClose: () => void }) {
           >
             <Art step={current.key} team={team} />
           </div>
+        {/* eslint-disable-next-line @next/next/no-img-element -- immagine statica */}
+        <img
+          src="/timly/mascotte-dritta.jpg"
+          alt=""
+          aria-hidden
+          draggable={false}
+          className="mt-8 h-[120px] w-auto mix-blend-multiply select-none max-lg:hidden"
+        />
       </div>
 
     </Dialog>
@@ -191,10 +184,6 @@ function Art({ step, team }: { step: StepKey; team: NovitaTeam | null }) {
       return <RichiesteArt />;
     case "storico":
       return <StoricoArt people={team?.people ?? []} />;
-    case "mappa":
-      return <MappaArt territories={team?.territories ?? []} />;
-    case "pipeline":
-      return <PipelineArt />;
     default:
       return null;
   }
@@ -324,107 +313,6 @@ function StoricoArt({ people }: { people: NovitaTeam["people"] }) {
             </div>
           );
         })}
-      </div>
-    </div>
-  );
-}
-
-/** Italia con una bolla per regione e il riquadro della Lombardia aperto (numeri di esempio). */
-function MappaArt({ territories }: { territories: NovitaTeam["territories"] }) {
-  const owner = (r: string) => territories.find((t) => t.region === r);
-  const bubbles: [string, number, number, number][] = [
-    ["Lombardia", 300, 150, 758],
-    ["Veneto", 395, 150, 314],
-    ["Lazio", 375, 465, 295],
-    ["Campania", 470, 545, 296],
-    ["Sicilia", 430, 800, 416],
-    ["Puglia", 600, 520, 235],
-    ["Toscana", 315, 360, 252],
-    ["Sardegna", 175, 620, 161],
-  ];
-  return (
-    <div className={`relative w-[420px] ${CARD} !p-3`}>
-      <svg viewBox={REGION_VIEWBOX} className="block h-[340px] w-full">
-        {Object.entries(REGION_PATHS).map(([region, d]) => {
-          const t = owner(region);
-          return (
-            <path
-              key={region}
-              d={d}
-              fill={t ? `${t.color}1f` : "#f4f4f4"}
-              stroke={t ? t.color : "#d9d9d9"}
-              strokeWidth={t ? 2 : 1.2}
-              strokeLinejoin="round"
-            />
-          );
-        })}
-        {bubbles.map(([r, x, y, n]) => (
-          <g key={r} transform={`translate(${x} ${y})`}>
-            <circle r={r === "Lombardia" ? 34 : 30} fill="#ffffff" stroke={r === "Lombardia" ? "#111111" : "#dddddd"} strokeWidth={r === "Lombardia" ? 3 : 2} />
-            <text textAnchor="middle" dy="8" fontSize="22" fontWeight="600" fill="#111111">
-              {n}
-            </text>
-          </g>
-        ))}
-      </svg>
-      <div className="absolute top-6 right-4 w-[200px] rounded-[16px] bg-white p-3.5 shadow-[0_0_0_1px_#ececec,0_12px_28px_-12px_rgba(0,0,0,0.25)]">
-        <span className="block text-[13px] font-semibold text-[#111111]">Lombardia · 758</span>
-        <span className="mt-0.5 block text-[11.5px] text-[#8a8a8a]">
-          Segue {owner("Lombardia")?.name ?? "Gabriele Torta"}
-        </span>
-        <div className="mt-2.5 flex flex-col gap-1.5 border-t border-[#f2f2f2] pt-2.5">
-          {(
-            [
-              ["da_chiamare", 671],
-              ["non_interessato", 60],
-              ["da_richiamare", 15],
-              ["appuntamento", 2],
-            ] as const
-          ).map(([id, n]) => (
-            <span key={id} className="flex items-center gap-2 text-[12px] text-[#222222]">
-              <span className="h-1.5 w-1.5 rounded-full" style={{ background: getStage(id).color }} />
-              <span className="flex-1">{getStage(id).label}</span>
-              <span className="font-semibold tabular-nums">{n}</span>
-            </span>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/** La nuova barra in alto della Pipeline. */
-function PipelineArt() {
-  return (
-    <div className={`w-[440px] ${CARD}`}>
-      <div className="flex items-center gap-4">
-        <span className="text-[20px] font-bold text-[#111111]">Pipeline</span>
-        <span className="flex items-center gap-3.5 text-[13px] font-semibold">
-          <span className="border-b-2 border-[#111111] pb-1 text-[#111111]">Colonne</span>
-          <span className="pb-1 text-[#8a8a8a]">Mappa</span>
-          <span className="flex items-center gap-1.5 pb-1 text-[#8a8a8a]">
-            Storico <span className={`${NEW_TAG} !px-1.5 !text-[9.5px]`}>NEW</span>
-          </span>
-        </span>
-      </div>
-      <div className="mt-4 flex items-center gap-1.5">
-        <span className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-full px-3.5 text-[12.5px] text-[#9a9a9a] shadow-[inset_0_0_0_1px_#dddddd]">
-          <Icon paths={PATHS.search} size={15} />
-          Cerca tra 3.983 autoscuole
-        </span>
-        {[
-          ["M4 4h16v2.2a2 2 0 0 1 -.6 1.4l-4.4 4.4v7l-6 2v-8.5l-4.5 -4.9a2 2 0 0 1 -.5 -1.3z"],
-          ["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 9h.01", "M11 12h1v4h1"],
-          ["M10 5a2 2 0 1 1 4 0a7 7 0 0 1 4 6v3a4 4 0 0 0 2 3h-16a4 4 0 0 0 2 -3v-3a7 7 0 0 1 4 -6", "M9 17v1a3 3 0 0 0 6 0v-1"],
-        ].map((paths, i) => (
-          <span key={i} className="flex h-9 w-9 items-center justify-center text-[#222222]">
-            <Icon paths={paths} size={17} />
-          </span>
-        ))}
-        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#111111] text-white">
-          <Icon paths={PATHS.plus} size={17} stroke={2.2} />
-        </span>
-        <span className="flex h-10 items-center rounded-full bg-[#3b3fb0] px-4 text-[13px] font-semibold text-white">Focus</span>
       </div>
     </div>
   );
