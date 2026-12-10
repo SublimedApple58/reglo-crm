@@ -220,7 +220,7 @@ export function AppSidebar({
   showNews = false,
 }: {
   defaultCollapsed?: boolean;
-  /** Card «Arriva la modalità Focus» in fondo al menu (sezione 13): finché non si chiude con la X. */
+  /** Card delle novità in fondo al menu (sezione 13, oggi «Arriva Timly»): finché non si chiude con la X. */
   showNews?: boolean;
 }) {
   const pathname = usePathname();
@@ -413,20 +413,25 @@ export function AppSidebar({
                 aria-haspopup="dialog"
                 className="block w-full cursor-pointer text-left focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#111111]"
               >
-                <div
-                  aria-hidden="true"
-                  style={{ backgroundImage: "url(/novita/focus-occhio.jpg)" }}
-                  className="h-24 bg-[#3a2a22] bg-cover bg-center"
-                />
+                {/* Novità del 10/12/2026: la mascotte di Timly sbuca dall'angolo, come nel banner di Disponibilità */}
+                <div aria-hidden="true" className="relative h-24 overflow-hidden bg-[#f7f7f7]">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/timly/mascotte-angolo.jpg"
+                    alt=""
+                    draggable={false}
+                    className="absolute right-0 bottom-0 h-[88px] w-auto mix-blend-multiply select-none"
+                  />
+                </div>
                 <div className="flex flex-col gap-1 px-3.5 pt-3 pb-3.5">
                   <span className={`${NOTE} self-start ${NOTE_COLORS.NEW}`}>
                     NEWS
                   </span>
                   <span className="mt-1 text-[14px] leading-[1.3] font-semibold text-[#111111]">
-                    Arriva la modalità Focus
+                    Arriva Timly
                   </span>
                   <span className="text-[13px] leading-[1.4] text-[#6a6a6a]">
-                    E poi Home, script, mappa, richiami e tanto altro.
+                    Le demo si prenotano da sole. E poi campanella, Storico e la nuova mappa.
                   </span>
                   <span className="mt-1.5 flex items-center gap-1 text-[13px] font-semibold text-[#111111]">
                     Scopri le novità
