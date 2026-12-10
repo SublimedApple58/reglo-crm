@@ -8,12 +8,9 @@ import { getGoogleCalendarClient, getGoogleTasksClient } from "@/lib/google/clie
 import { revalidatePath } from "next/cache"
 import { updateAutoscuolaStage } from "@/lib/actions/autoscuole"
 import { instantFromWall, storedFromWall } from "@/lib/rome-time"
-import { followUpSlot, followUpTitle, needsFollowUp } from "@/lib/follow-up"
-import { createFollowUp } from "@/lib/google/follow-up-events"
+import { needsFollowUp } from "@/lib/follow-up"
+import { createFollowUp, syncFollowUp } from "@/lib/google/follow-up-events"
 import type { EventPresetId } from "@/lib/constants"
-import type { calendar_v3 } from "googleapis"
-
-type Calendar = calendar_v3.Calendar
 
 /** Istante di un orario mandato dal browser: ISO con fuso, oppure ora italiana senza fuso. */
 function instantOf(value: string) {
@@ -21,28 +18,6 @@ function instantOf(value: string) {
 }
 
 /** Tiene il follow up allineato all'appuntamento: lo sposta, lo rinomina o lo toglie se è ormai passato. */
-async function syncFollowUp(calendar: Calendar, eventId: string, change: { title?: string; start?: Date; remove?: boolean }) {
-  try {
-    const demo = await calendar.events.get({ calendarId: "primary", eventId })
-    const fuId = demo.data.extendedProperties?.private?.crmFollowUpId
-    if (!fuId) return
-    const slot = change.start ? followUpSlot(change.start) : undefined
-    if (change.remove || slot === null) {
-      await calendar.events.delete({ calendarId: "primary", eventId: fuId })
-      return
-    }
-    const requestBody: calendar_v3.Schema$Event = {}
-    if (change.title) requestBody.summary = followUpTitle(change.title)
-    if (slot) {
-      requestBody.start = { dateTime: slot.start.toISOString(), timeZone: "Europe/Rome" }
-      requestBody.end = { dateTime: slot.end.toISOString(), timeZone: "Europe/Rome" }
-    }
-    if (Object.keys(requestBody).length > 0) await calendar.events.patch({ calendarId: "primary", eventId: fuId, requestBody })
-  } catch {
-    // Follow up già tolto a mano da Google Calendar: niente da fare
-  }
-}
-
 export async function hasGoogleConnected() {
   const session = await auth()
   if (!session?.user) return false

@@ -1,16 +1,20 @@
 "use client"
 
 import { useEffect, useMemo, useState, useTransition } from "react"
-import { bookDemo, refreshSlots } from "@/lib/actions/booking"
+import { useRouter } from "next/navigation"
+import { bookDemo, refreshRescheduleSlots, refreshSlots, rescheduleBooking } from "@/lib/actions/booking"
 import { addDays } from "@/lib/availability"
 import { type DaySlots, type Duration, DURATIONS, bookingLabel, parseBooking } from "@/lib/booking"
 import { FOCUS, Icon, PATHS, Pending, type Person, SalesAvatar, SelectMenu } from "@/components/sales-ui"
+import { DemoCard } from "@/components/pages/prenota-demo-client"
 
 // Pagine pubbliche di prenotazione (/prenota e /prenota/<nome>), per telefono e computer.
 // Copia della scheda Cal.com scelta da Gabriele (9/12/2026), misure prese dal suo screenshot:
 // colonne 280 / 480 / 280, chi siamo (logo e foto attaccati), mese, orari del giorno.
 // Pagina del team: orari di Aurora e Gabriele uniti, il prospect non sceglie con chi (decide il server).
 // «Qualsiasi orario»: anche fuori dagli orari liberi, e allora arriva come richiesta da confermare.
+// Con `reschedule` è il «Riprogramma» di una demo già fissata (/prenota/demo/<token>/riprogramma):
+// solo gli orari liberi del suo venditore, «Orario precedente» barrato, al posto del modulo il motivo.
 
 type ByDuration = Record<Duration, DaySlots[]>
 type Province = { code: string; name: string }
@@ -20,6 +24,7 @@ const ENTER = "animate-in fade-in duration-200 ease-out"
 const MONTH_NAMES = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"]
 const GRID_DAYS = ["LUN", "MAR", "MER", "GIO", "VEN", "SAB", "DOM"]
 const SHORT_DAYS = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"]
+const CALENDAR_X = ["M13 21h-7a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v6.5", "M16 3v4", "M8 3v4", "M4 11h16", "M22 22l-5 -5", "M17 22l5 -5"]
 const GLOBE = ["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M3.6 9h16.8", "M3.6 15h16.8", "M11.5 3a17 17 0 0 0 0 18", "M12.5 3a17 17 0 0 1 0 18"]
 const INFO = ["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 9h.01", "M11 12h1v4h1"]
 const MONTHS_SHORT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
@@ -34,8 +39,8 @@ const VIEWS: { id: View; label: string; icon: string[] }[] = [
   { id: "week", label: "Settimana", icon: ["M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z", "M3 9h18", "M3 15h18", "M9 3v18", "M15 3v18"] },
   { id: "column", label: "Colonne", icon: ["M3 5a2 2 0 0 1 2 -2h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z", "M9 3v18", "M15 3v18"] },
 ]
-const CARD = "rounded-[12px] bg-white shadow-[inset_0_0_0_1px_#e5e5e5]"
-const TITLE = "Analisi Strategica Autoscuola"
+export const CARD = "rounded-[12px] bg-white shadow-[inset_0_0_0_1px_#e5e5e5]"
+export const TITLE = "Analisi Strategica Autoscuola"
 const DESCRIPTION =
   "In questa consulenza analizzeremo come funziona oggi la tua autoscuola, capiremo dove si perdono tempo e opportunità e ti mostreremo interventi pratici per semplificare i processi e migliorare i risultati."
 
@@ -56,13 +61,13 @@ function monthCells(month: string) {
 const LONG_DAYS = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"]
 
 /** «venerdì 11 dicembre 2026». */
-function longDate(day: string) {
+export function longDate(day: string) {
   const d = new Date(`${day}T00:00:00.000Z`)
   return `${LONG_DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTH_NAMES[d.getUTCMonth()]} ${d.getUTCFullYear()}`
 }
 
 /** «09:30» + 45 minuti = «10:15». */
-function addClock(t: string, minutes: number) {
+export function addClock(t: string, minutes: number) {
   const [h, m] = t.split(":").map(Number)
   const total = h * 60 + m + minutes
   return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`
@@ -133,8 +138,10 @@ export function PrenotaClient({
   any,
   provinces,
   layout = "month",
+  reschedule,
 }: {
   layout?: View
+  reschedule?: { token: string; from: string; minutes: Duration }
   slug: string
   people: Person[]
   slots: ByDuration
@@ -145,7 +152,9 @@ export function PrenotaClient({
   const [viewChoice, setView] = useState<View>(layout)
   const [wide, setWide] = useState(true)
   const [weekStart, setWeekStart] = useState("")
-  const [minutes, setMinutes] = useState<Duration>(45)
+  const router = useRouter()
+  const [minutes, setMinutes] = useState<Duration>(reschedule?.minutes ?? 45)
+  const [reason, setReason] = useState("")
   const [anyTime, setAnyTime] = useState(false)
   const [h12, setH12] = useState(false)
   const [day, setDay] = useState("")
@@ -153,7 +162,7 @@ export function PrenotaClient({
   const [time, setTime] = useState("")
   const [form, setForm] = useState(EMPTY)
   const [error, setError] = useState("")
-  const [done, setDone] = useState<{ when: string; email: string; meetLink: string | null; request: boolean; salesName: string } | null>(null)
+  const [done, setDone] = useState<{ start: string; email: string; salesName: string } | null>(null)
   const [showGuests, setShowGuests] = useState(false)
   const [isPending, startTransition] = useTransition()
 
@@ -211,6 +220,25 @@ export function PrenotaClient({
     setForm((f) => ({ ...f, [key]: value }))
   }
 
+  function submitReschedule(e: React.FormEvent) {
+    e.preventDefault()
+    if (!reschedule || !start || isPending) return
+    setError("")
+    startTransition(async () => {
+      const result = await rescheduleBooking(reschedule.token, start, minutes, reason)
+      if (result.ok) {
+        router.push(`/prenota/demo/${reschedule.token}`)
+        return
+      }
+      setError(result.error)
+      if ("taken" in result && result.taken) {
+        const fresh = await refreshRescheduleSlots(reschedule.token)
+        if (fresh) setSlotsBy(fresh)
+        setTime("")
+      }
+    })
+  }
+
   function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!start || isPending) return
@@ -224,7 +252,12 @@ export function PrenotaClient({
     startTransition(async () => {
       const result = await bookDemo(input)
       if (result.ok) {
-        setDone({ when: result.when, email: check.email, meetLink: result.meetLink, request: result.request, salesName: result.salesName })
+        // Demo fissata: la sua pagina, con Riprogramma e Annulla (come Cal.com)
+        if (result.token) {
+          router.push(`/prenota/demo/${result.token}`)
+          return
+        }
+        setDone({ start, email: check.email, salesName: result.salesName })
         window.scrollTo({ top: 0, behavior: "smooth" })
         return
       }
@@ -248,6 +281,16 @@ export function PrenotaClient({
       <p className={`mt-3 text-[#4a4a4a] ${editable ? "text-[14px] leading-5" : "text-[15px] leading-[23px]"}`}>{DESCRIPTION}</p>
       {editable ? (
         <div className="mt-8 flex flex-col gap-3">
+          {reschedule && (
+            <div className="flex items-start gap-2 text-[14px] leading-5 font-medium text-[#222222]">
+              <Icon paths={CALENDAR_X} size={16} className="mt-0.5 shrink-0 text-[#6a6a6a]" />
+              <span>
+                Orario precedente
+                <span className="block font-normal text-[#6a6a6a] line-through first-letter:uppercase">{longDate(reschedule.from.slice(0, 10))}</span>
+                <span className="block font-normal text-[#6a6a6a] line-through tabular-nums">{clock(reschedule.from.slice(11, 16), h12)}</span>
+              </span>
+            </div>
+          )}
           <MetaRow icon={PATHS.clock}>
             <span className="flex items-center gap-2">
               <Toggle
@@ -273,6 +316,13 @@ export function PrenotaClient({
               {clock(start.slice(11, 16), h12)}–{clock(addClock(start.slice(11, 16), minutes), h12)}
             </span>
           </BigRow>
+          {reschedule && (
+            <BigRow icon={<Icon paths={CALENDAR_X} size={18} className="text-[#6a6a6a]" />}>
+              <span className="block">Orario precedente</span>
+              <span className="block text-[#6a6a6a] line-through first-letter:uppercase">{longDate(reschedule.from.slice(0, 10))}</span>
+              <span className="block text-[#6a6a6a] line-through tabular-nums">{clock(reschedule.from.slice(11, 16), h12)}</span>
+            </BigRow>
+          )}
           <BigRow icon={<Icon paths={PATHS.clock} size={18} className="text-[#6a6a6a]" />}>{minutes} min</BigRow>
           <BigRow icon={<MeetMark />}>Google Meet</BigRow>
           <BigRow icon={<Icon paths={GLOBE} size={18} className="text-[#6a6a6a]" />}>Europe/Rome</BigRow>
@@ -283,57 +333,81 @@ export function PrenotaClient({
 
   if (done) {
     return (
+      <Shell white>
+        <DemoCard
+          view={{
+            token: null,
+            state: "request",
+            start: done.start,
+            minutes,
+            name: form.name.trim(),
+            email: done.email,
+            guests: [],
+            autoscuola: form.autoscuola.trim(),
+            meetLink: null,
+            sales: { name: done.salesName, email: "", slug: null },
+            cancelReason: null,
+            cancelledBy: "",
+          }}
+          footer="Per qualsiasi cosa rispondete all’email che vi abbiamo mandato."
+        />
+      </Shell>
+    )
+  }
+
+  // Riprogramma, passo 2: il nuovo orario a sinistra, il motivo a destra (come Cal.com)
+  if (start && reschedule) {
+    return (
       <Shell>
-        <section key="done" className={`mx-auto w-full max-w-[600px] ${CARD} ${ENTER}`} aria-live="polite">
-          <div className="flex flex-col items-center px-6 pt-10 pb-8 text-center">
-            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-[#111111] text-white">
-              <Icon paths={done.request ? PATHS.clock : PATHS.check} size={22} stroke={2.4} />
-            </span>
-            <h1 className="mt-5 text-[20px] leading-[25px] font-semibold text-[#111111]">
-              {done.request ? "Richiesta inviata" : "La demo è in programma"}
-            </h1>
-            <p className="mt-2 max-w-[440px] text-[14px] leading-5 text-[#6a6a6a]">
-              {done.request ? (
-                "Questo orario è fuori dai nostri orari liberi: vi contattiamo a breve per confermarlo o proporvene uno vicino."
-              ) : (
-                <>
-                  Vi abbiamo mandato l’invito di Google Calendar a <strong className="font-semibold text-[#222222]">{done.email}</strong>:
-                  accettatelo così vi resta in agenda.
-                </>
+        <form
+          key="reschedule"
+          onSubmit={submitReschedule}
+          noValidate
+          aria-label="Conferma il nuovo orario"
+          className={`mx-auto grid w-full max-w-[867px] lg:grid-cols-[388px_1fr] ${CARD} ${ENTER}`}
+        >
+          <div className="border-b border-[#e5e5e5] p-7 lg:border-r lg:border-b-0">{info(false)}</div>
+          <div className="flex flex-col p-7">
+            <label className="block">
+              <Label>Motivo della riprogrammazione</Label>
+              <textarea
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                maxLength={500}
+                placeholder="Fateci sapere perché spostate la demo"
+                className={`block h-[81px] w-full resize-y px-3.5 py-2 text-[16px] leading-[23px] text-[#111111] outline-none placeholder:text-[#8a8a8a] ${BOX}`}
+              />
+            </label>
+            <div className="mt-auto pt-9">
+              {error && (
+                <p role="alert" className={`mb-3 text-[14px] font-medium text-[#c13515] ${ENTER}`}>
+                  {error}
+                </p>
               )}
-            </p>
+              <div className="flex items-center justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTime("")
+                    setError("")
+                  }}
+                  disabled={isPending}
+                  className={`h-9 cursor-pointer rounded-[10px] px-3 text-[16px] font-medium text-[#111111] transition-colors duration-150 hover:bg-[#f3f3f3] ${FOCUS}`}
+                >
+                  Indietro
+                </button>
+                <button
+                  type="submit"
+                  disabled={isPending}
+                  aria-busy={isPending}
+                  className={`h-9 cursor-pointer rounded-[10px] bg-[#111111] px-3.5 text-[16px] font-medium text-white transition-colors duration-150 enabled:hover:bg-[#2b2b2b] disabled:cursor-default ${FOCUS}`}
+                >
+                  <Pending show={isPending}>Riprogramma</Pending>
+                </button>
+              </div>
+            </div>
           </div>
-          <dl className="mx-6 grid grid-cols-[88px_1fr] gap-x-4 gap-y-4 border-t border-[#efefef] py-7 text-[14px] leading-5 sm:mx-10 sm:grid-cols-[120px_1fr]">
-            <dt className="font-medium text-[#6a6a6a]">Cosa</dt>
-            <dd className="m-0 text-[#111111]">
-              {TITLE}
-              {form.autoscuola.trim() ? ` · ${form.autoscuola.trim()}` : ""}
-            </dd>
-            <dt className="font-medium text-[#6a6a6a]">Quando</dt>
-            <dd className="m-0 text-[#111111]">
-              <span className="block first-letter:uppercase">{done.when}</span>
-              <span className="text-[#6a6a6a]">{minutes} minuti{done.request ? ", da confermare" : ""}</span>
-            </dd>
-            <dt className="font-medium text-[#6a6a6a]">Chi</dt>
-            <dd className="m-0 text-[#111111]">
-              {done.salesName || "Reglo"}
-              <span className="block text-[#6a6a6a]">{form.name.trim()}</span>
-            </dd>
-            <dt className="font-medium text-[#6a6a6a]">Dove</dt>
-            <dd className="m-0">
-              {done.meetLink ? (
-                <a href={done.meetLink} target="_blank" rel="noreferrer" className={`font-semibold text-[#111111] underline underline-offset-2 ${FOCUS}`}>
-                  Google Meet
-                </a>
-              ) : (
-                <span className="text-[#111111]">Google Meet{done.request ? "" : ", il link è nell’invito"}</span>
-              )}
-            </dd>
-          </dl>
-          <p className="m-0 border-t border-[#efefef] px-6 py-5 text-center text-[14px] text-[#6a6a6a]">
-            Dovete spostarla? Rispondete all’email o all’invito: la sistemiamo noi.
-          </p>
-        </section>
+        </form>
       </Shell>
     )
   }
@@ -593,7 +667,7 @@ export function PrenotaClient({
     </div>
   )
 
-  const anyBar = (
+  const anyBar = reschedule ? null : (
     <div className="flex h-11 shrink-0 items-center gap-3 rounded-[8px] px-3 shadow-[inset_0_0_0_1px_#e5e5e5]">
       <button
         type="button"
@@ -648,9 +722,9 @@ export function PrenotaClient({
   const emptyState = (
     <div className="flex h-full flex-col items-start justify-center gap-4">
       <p className="m-0 text-[15px] leading-6 text-[#222222]">Nelle prossime settimane non ci sono orari liberi.</p>
-      <button type="button" onClick={() => setAnyTime(true)} className={`h-10 cursor-pointer rounded-[8px] bg-[#111111] px-4 text-[14px] font-semibold text-white ${FOCUS}`}>
+      {!reschedule && <button type="button" onClick={() => setAnyTime(true)} className={`h-10 cursor-pointer rounded-[8px] bg-[#111111] px-4 text-[14px] font-semibold text-white ${FOCUS}`}>
         Chiedi un orario
-      </button>
+      </button>}
     </div>
   )
 
@@ -704,7 +778,7 @@ export function PrenotaClient({
 
           {view === "week" ? (
             <div className="flex min-h-0 flex-1 flex-col">
-              <div className="shrink-0 px-6 pt-3.5 pb-6">{anyBar}</div>
+              {anyBar ? <div className="shrink-0 px-6 pt-3.5 pb-6">{anyBar}</div> : <div className="h-3.5 shrink-0" />}
               <div className="grid shrink-0 grid-cols-[62px_repeat(7,1fr)] border-b border-[#e5e5e5] bg-white [scrollbar-gutter:stable]">
                 <span />
                 {weekDays.map((d) => {
@@ -828,7 +902,7 @@ export function PrenotaClient({
             </h2>
             {hourToggle}
           </div>
-          <div className="mt-4">{anyBar}</div>
+          {anyBar && <div className="mt-4">{anyBar}</div>}
           <div className="mt-3 border-t border-[#e5e5e5]" />
           {activeDay && (
             <div
@@ -846,7 +920,7 @@ export function PrenotaClient({
 }
 
 /** Il quadratino a colori di Google Meet, come nell'ispirazione. */
-function MeetMark() {
+export function MeetMark() {
   return (
     <svg width="16" height="13" viewBox="0 0 87.5 72" aria-hidden="true" className="shrink-0">
       <path fill="#00832d" d="M49.5 36l8.53 9.75 11.47 7.33 2-17.02-2-16.64-11.69 6.44z" />
@@ -859,9 +933,9 @@ function MeetMark() {
   )
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
+export function Shell({ children, white = false }: { children: React.ReactNode; white?: boolean }) {
   return (
-    <div className="flex min-h-screen flex-col bg-[#f9f9f9] leading-[normal] text-[#222222]">
+    <div className={`flex min-h-screen flex-col ${white ? "bg-white" : "bg-[#f9f9f9]"} leading-[normal] text-[#222222]`}>
       <main className="flex flex-1 flex-col justify-center px-4 py-8 sm:px-6 sm:py-14">
         {children}
         {/* Firma sotto la scheda, come «Cal.com» nell'ispirazione */}

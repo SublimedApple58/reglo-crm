@@ -1,5 +1,7 @@
 // Campanella (Gabriele, 10/12/2026): regole pure, senza database. Tabella `notifications` (drizzle/0024).
-// Oggi un solo tipo: la richiesta di demo fuori dagli orari liberi, fatta dalla pagina /prenota.
+// Tipi (`kind`): «richiesta» = demo fuori dagli orari liberi chiesta da /prenota (da confermare);
+// «annullata» / «spostata» = il prospect ha annullato o spostato la sua demo dal link personale
+// (/prenota/demo/<token>, lib/booking-manage.ts): solo avvisi, stato «info».
 
 /** Quello che il prospect ha scritto nella richiesta: serve per fissare la demo senza richiederlo. */
 export type RequestData = {
@@ -16,6 +18,10 @@ export type RequestData = {
   notes: string
   /** Evento «Richiesta demo … (da confermare)» sul calendario del sales: si toglie quando la richiesta è gestita. */
   eventId: string | null
+  /** «spostata»: l'orario di prima. */
+  from?: string
+  /** «annullata» / «spostata»: il motivo scritto dal prospect (può essere vuoto). */
+  reason?: string
 }
 
 export type NotificationStatus = "aperta" | "confermata" | "spostata"

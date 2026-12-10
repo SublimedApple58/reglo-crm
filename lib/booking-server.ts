@@ -14,6 +14,7 @@ import { createFollowUp } from "@/lib/google/follow-up-events"
 import { groupIdsOf } from "@/lib/groups"
 import { instantFromWall } from "@/lib/rome-time"
 import { CRM_URL } from "@/lib/crm-url"
+import { demoToken, manageUrl } from "@/lib/booking-token"
 
 // Lato server delle prenotazioni online (regole in lib/booking.ts). Pagine pubbliche: niente login,
 // quindi qui non si legge mai la sessione e ai client arrivano solo id, nome, colore e foto.
@@ -76,6 +77,12 @@ async function schedulesOf(people: BookablePerson[]): Promise<Record<string, Sch
 
 const slotsFrom = (s: Schedule, minutes: Duration) => (s.busy ? freeSlots(s.availability, s.busy, new Date(), minutes) : [])
 
+/** Orari liberi di una persona sola (Riprogramma: la demo resta allo stesso venditore). */
+export async function freeSlotsOf(person: BookablePerson, minutes: Duration) {
+  const schedules = await schedulesOf([person])
+  return slotsFrom(schedules[person.id], minutes)
+}
+
 export type SlotsByDuration = Record<Duration, DaySlots[]>
 
 /** Orari liberi del link per ogni durata, uniti se sono più persone. */
@@ -102,7 +109,7 @@ async function findAutoscuola(email: string, phone: string) {
 }
 
 export type BookingResult =
-  | { ok: true; when: string; meetLink: string | null; emailSent: boolean; request: boolean; salesName: string }
+  | { ok: true; when: string; meetLink: string | null; emailSent: boolean; request: boolean; salesName: string; token: string | null }
   | { ok: false; error: string; taken?: boolean }
 
 /** Tra chi può prendere la demo: chi segue già l'autoscuola, altrimenti uno a caso (le demo si dividono). */
@@ -131,14 +138,14 @@ export async function createBooking(data: BookingData): Promise<BookingResult> {
 
   const autoscuolaId = await placeInAppuntamento(data, person, existing, "Demo prenotata online.")
   const demo = toRequestData(data, null)
-  const { meetLink } = await scheduleDemo(calendar, person.id, autoscuolaId, existing?.assignedTo ?? null, demo)
+  const { meetLink, activityId } = await scheduleDemo(calendar, person.id, autoscuolaId, existing?.assignedTo ?? null, demo)
 
   revalidatePath("/pipeline")
   revalidatePath(`/autoscuola/${autoscuolaId}`)
 
   const when = bookingLabel(data.start)
-  const emailSent = await confirmationEmail(person.id, person.name, demo, meetLink)
-  return { ok: true, when, meetLink, emailSent, request: false, salesName: person.name }
+  const emailSent = await confirmationEmail(person.id, person.name, demo, meetLink, activityId)
+  return { ok: true, when, meetLink, emailSent, request: false, salesName: person.name, token: demoToken(activityId) }
 }
 
 type Existing = Awaited<ReturnType<typeof findAutoscuola>>
@@ -315,22 +322,39 @@ export async function scheduleDemo(calendar: Calendar, salesId: string, autoscuo
     }
   }
 
-  await db.insert(activities).values({
-    autoscuolaId,
-    userId: salesId,
-    type: "meeting",
-    title,
-    body: details,
-    meetLink,
-    calendarEventId: eventId,
-    scheduledAt: start,
-    source: "prenotazione",
-  })
-  return { eventId, meetLink }
+  const [activity] = await db
+    .insert(activities)
+    .values({
+      autoscuolaId,
+      userId: salesId,
+      type: "meeting",
+      title,
+      body: details,
+      meetLink,
+      calendarEventId: eventId,
+      scheduledAt: start,
+      source: "prenotazione",
+    })
+    .returning({ id: activities.id })
+
+  // Nell'invito il link per spostarla o annullarla (lo legge il prospect), come Cal.com
+  if (eventId) {
+    try {
+      await calendar.events.patch({
+        calendarId: "primary",
+        eventId,
+        sendUpdates: "none",
+        requestBody: { description: `${details}\n\nPer spostare o annullare la demo: ${manageUrl(activity.id)}\n\nLink CRM: ${CRM_URL}/autoscuola/${autoscuolaId}` },
+      })
+    } catch (e) {
+      console.error("Link di gestione non messo nell'invito", e)
+    }
+  }
+  return { eventId, meetLink, activityId: activity.id }
 }
 
 /** Email di conferma al prospect (Resend; senza chiave non parte niente). */
-export async function confirmationEmail(salesId: string, salesName: string, d: RequestData, meetLink: string | null) {
+export async function confirmationEmail(salesId: string, salesName: string, d: RequestData, meetLink: string | null, activityId: number) {
   const [sales] = await db.select({ email: users.email, phone: users.phone }).from(users).where(eq(users.id, salesId))
   try {
     return await sendBookingConfirmation({
@@ -340,6 +364,7 @@ export async function confirmationEmail(salesId: string, salesName: string, d: R
       when: bookingLabel(d.start),
       minutes: d.minutes as Duration,
       meetLink,
+      manageLink: manageUrl(activityId),
       sales: { name: salesName, email: sales?.email ?? "", phone: sales?.phone ?? null },
     })
   } catch (e) {
@@ -416,5 +441,5 @@ async function createRequest(data: BookingData, person: BookablePerson, existing
     console.error("Email di richiesta non inviata", e)
   }
 
-  return { ok: true, when, meetLink: null, emailSent, request: true, salesName }
+  return { ok: true, when, meetLink: null, emailSent, request: true, salesName, token: null }
 }

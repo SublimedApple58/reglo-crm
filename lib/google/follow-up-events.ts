@@ -34,3 +34,26 @@ export async function createFollowUp(calendar: Calendar, demo: { id: string; tit
   return fu.data.id
 }
 
+
+/** Sposta, rinomina o toglie il follow up legato a un appuntamento (se c'è). */
+export async function syncFollowUp(calendar: Calendar, eventId: string, change: { title?: string; start?: Date; remove?: boolean }) {
+  try {
+    const demo = await calendar.events.get({ calendarId: "primary", eventId })
+    const fuId = demo.data.extendedProperties?.private?.crmFollowUpId
+    if (!fuId) return
+    const slot = change.start ? followUpSlot(change.start) : undefined
+    if (change.remove || slot === null) {
+      await calendar.events.delete({ calendarId: "primary", eventId: fuId })
+      return
+    }
+    const requestBody: calendar_v3.Schema$Event = {}
+    if (change.title) requestBody.summary = followUpTitle(change.title)
+    if (slot) {
+      requestBody.start = { dateTime: slot.start.toISOString(), timeZone: "Europe/Rome" }
+      requestBody.end = { dateTime: slot.end.toISOString(), timeZone: "Europe/Rome" }
+    }
+    if (Object.keys(requestBody).length > 0) await calendar.events.patch({ calendarId: "primary", eventId: fuId, requestBody })
+  } catch {
+    // Follow up già tolto a mano da Google Calendar: niente da fare
+  }
+}
