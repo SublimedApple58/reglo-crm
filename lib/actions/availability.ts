@@ -7,7 +7,7 @@ import { type Availability, availabilityColor, currentWeek, parseAvailability } 
 import { db } from "@/lib/db"
 import { loadAvailability } from "@/lib/availability-data"
 import { availabilityRecurring, availabilityWeeks, oauthTokens, users } from "@/lib/db/schema"
-import { bookingSlug } from "@/lib/booking"
+import { bookingSlug, TEAM_LINK_OWNERS } from "@/lib/booking"
 
 export async function getMyAvailability() {
   const session = await auth()
@@ -24,7 +24,8 @@ export async function getMyAvailability() {
       .limit(1),
   ])
   // Link di prenotazione (lib/booking.ts): funziona solo con Google collegato
-  const bookingPath = user && token ? `/prenota/${bookingSlug({ id, name: user.name }, everyone)}` : null
+  // Chi ha il link del team (TEAM_LINK_OWNERS) dà /prenota: i clienti prenotano su Aurora e Gabriele Torta
+  const bookingPath = TEAM_LINK_OWNERS.includes(id) ? "/prenota" : user && token ? `/prenota/${bookingSlug({ id, name: user.name }, everyone)}` : null
   return { color: availabilityColor(id, user?.color), availability: data[id], bookingPath }
 }
 

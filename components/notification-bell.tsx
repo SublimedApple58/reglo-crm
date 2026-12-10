@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useEffect, useId, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { closeRequestMoved, confirmRequest, markBellRead, type BellItem } from "@/lib/actions/notifications"
+import { closeRequestMoved, confirmRequest, getBell, markBellRead, type BellItem } from "@/lib/actions/notifications"
 import { requestWhen, statusText } from "@/lib/notifications"
 import { MeetingDialog } from "@/components/meeting-dialog"
 import { FOCUS, Icon } from "@/components/sales-ui"
@@ -26,7 +26,7 @@ function ago(iso: string) {
 }
 
 export function NotificationBell({
-  items,
+  items: initialItems,
   currentUserId,
   colleagues,
   currentUserName,
@@ -46,6 +46,29 @@ export function NotificationBell({
   const [error, setError] = useState<{ id: number; text: string } | null>(null)
   const [moving, setMoving] = useState<BellItem | null>(null)
   const [, startTransition] = useTransition()
+  // Le notifiche arrivano anche senza ricaricare la pagina: si ricontrolla ogni 30 secondi e quando si torna sulla scheda
+  const [items, setItems] = useState(initialItems)
+  const [fromServer, setFromServer] = useState(initialItems)
+  if (fromServer !== initialItems) {
+    setFromServer(initialItems)
+    setItems(initialItems)
+  }
+  useEffect(() => {
+    let alive = true
+    const load = () => {
+      if (document.visibilityState !== "visible") return
+      getBell()
+        .then((fresh) => alive && setItems(fresh))
+        .catch(() => {})
+    }
+    const timer = window.setInterval(load, 30_000)
+    document.addEventListener("visibilitychange", load)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+      document.removeEventListener("visibilitychange", load)
+    }
+  }, [])
   const unread = items.filter((i) => !i.read).length
 
   useEffect(() => {
@@ -65,10 +88,10 @@ export function NotificationBell({
   function toggle() {
     const next = !open
     setOpen(next)
-    if (next && unread > 0) startTransition(async () => {
-      await markBellRead()
-      router.refresh()
-    })
+    if (next && unread > 0) {
+      setItems((list) => list.map((i) => (i.salesId === currentUserId ? { ...i, read: true } : i)))
+      startTransition(() => markBellRead())
+    }
   }
 
   function confirm(item: BellItem) {
@@ -99,7 +122,7 @@ export function NotificationBell({
       >
         <Icon paths={BELL} size={20} />
         {unread > 0 && (
-          <span className="absolute top-0.5 right-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#111111] px-1 text-[11px] font-semibold text-white tabular-nums shadow-[0_0_0_2px_#ffffff]">
+          <span className="absolute top-0.5 right-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#e0301e] px-1 text-[11px] font-semibold text-white tabular-nums shadow-[0_0_0_2px_#ffffff]">
             {unread}
           </span>
         )}

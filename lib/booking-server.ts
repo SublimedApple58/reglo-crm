@@ -2,7 +2,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { loadAvailability } from "@/lib/availability-data"
 import { type Availability } from "@/lib/availability"
-import { anySlots, BOOKING_MARK, type BookingData, bookingLabel, bookingSlug, bookingWeeks, type Busy, type DaySlots, DURATIONS, type Duration, freeSlots, isFree, mergeSlots, phoneDigits, TEAM, TEAM_SLUGS } from "@/lib/booking"
+import { FIXED_GUESTS, TEAM_LINK_OWNERS, anySlots, BOOKING_MARK, type BookingData, bookingLabel, bookingSlug, bookingWeeks, type Busy, type DaySlots, DURATIONS, type Duration, freeSlots, isFree, mergeSlots, phoneDigits, TEAM, TEAM_SLUGS } from "@/lib/booking"
 import { addDays } from "@/lib/availability"
 import { stageChangeText } from "@/lib/constants"
 import { db } from "@/lib/db"
@@ -24,7 +24,11 @@ export type BookablePerson = { id: string; slug: string; name: string; color: st
 /** Chi riceve le prenotazioni di un link: la pagina del team (TEAM_SLUGS) o una persona sola. */
 export async function peopleOf(slug: string): Promise<BookablePerson[]> {
   const all = await bookablePeople()
-  return slug === TEAM ? TEAM_SLUGS.flatMap((s) => all.filter((p) => p.slug === s)) : all.filter((p) => p.slug === slug)
+  const team = () => TEAM_SLUGS.flatMap((s) => all.filter((p) => p.slug === s))
+  if (slug === TEAM) return team()
+  const own = all.filter((p) => p.slug === slug)
+  // Il link personale di chi ha quello del team prenota sul team
+  return own.some((p) => TEAM_LINK_OWNERS.includes(p.id)) ? team() : own
 }
 
 /** Stati da cui una prenotazione porta in Appuntamento: più avanti nel percorso non si torna indietro. */
@@ -163,19 +167,24 @@ function toRequestData(data: BookingData, eventId: string | null): RequestData {
     province: data.province,
     guests: data.guests,
     notes: data.notes ?? "",
+    consent: data.consent,
     eventId,
   }
 }
 
+/** Nell'invito Google (lo legge anche il prospect) niente riga del consenso: resta solo nello storico. */
+const forInvite = (details: string) => details.split("\n").filter((l) => !l.startsWith("Consenso comunicazioni:")).join("\n")
+
 function detailsOf(d: RequestData) {
   return [
     `${BOOKING_MARK} da ${d.name}`,
-    `Autoscuola: ${d.autoscuola} (${d.town}, ${d.province})`,
+    `Autoscuola: ${d.autoscuola}${[d.town, d.province].filter(Boolean).length ? ` (${[d.town, d.province].filter(Boolean).join(", ")})` : ""}`,
     `Durata: ${d.minutes} min`,
     `Telefono: ${d.phone}`,
     `Email: ${d.email}`,
     ...(d.guests.length ? [`Ospiti: ${d.guests.join(", ")}`] : []),
     ...(d.notes ? [`Note: ${d.notes}`] : []),
+    `Consenso comunicazioni: ${d.consent ? "sì" : "no"}`,
   ].join("\n")
 }
 
@@ -287,9 +296,11 @@ async function mergeContact(existing: NonNullable<Existing>, data: BookingData, 
 export async function scheduleDemo(calendar: Calendar, salesId: string, autoscuolaId: string, followerId: string | null, d: RequestData) {
   // Chi segue già l'autoscuola viene invitato, così la demo compare anche sul suo calendario
   const guests = [{ email: d.email, displayName: d.name }, ...d.guests.map((email) => ({ email, displayName: "" }))]
-  if (followerId && followerId !== salesId) {
-    const [owner] = await db.select({ email: users.email }).from(users).where(eq(users.id, followerId))
-    if (owner?.email) guests.push({ email: owner.email, displayName: "" })
+  // Più l'ospite fisso del venditore (Daniel → Gabriele Torta, FIXED_GUESTS), una volta sola
+  for (const extra of [followerId, FIXED_GUESTS[salesId]]) {
+    if (!extra || extra === salesId) continue
+    const [owner] = await db.select({ email: users.email }).from(users).where(eq(users.id, extra))
+    if (owner?.email && !guests.some((g) => g.email.toLowerCase() === owner.email.toLowerCase())) guests.push({ email: owner.email, displayName: "" })
   }
 
   const start = instantFromWall(d.start)
@@ -303,7 +314,7 @@ export async function scheduleDemo(calendar: Calendar, salesId: string, autoscuo
     sendUpdates: "all",
     requestBody: {
       summary: title,
-      description: `${details}\n\nLink CRM: ${CRM_URL}/autoscuola/${autoscuolaId}`,
+      description: `${forInvite(details)}\n\nLink CRM: ${CRM_URL}/autoscuola/${autoscuolaId}`,
       start: { dateTime: start.toISOString(), timeZone: "Europe/Rome" },
       end: { dateTime: end.toISOString(), timeZone: "Europe/Rome" },
       attendees: guests.map((g) => ({ email: g.email, ...(g.displayName ? { displayName: g.displayName } : {}) })),
@@ -344,7 +355,7 @@ export async function scheduleDemo(calendar: Calendar, salesId: string, autoscuo
         calendarId: "primary",
         eventId,
         sendUpdates: "none",
-        requestBody: { description: `${details}\n\nPer spostare o annullare la demo: ${manageUrl(activity.id)}\n\nLink CRM: ${CRM_URL}/autoscuola/${autoscuolaId}` },
+        requestBody: { description: `${forInvite(details)}\n\nPer spostare o annullare la demo: ${manageUrl(activity.id)}\n\nLink CRM: ${CRM_URL}/autoscuola/${autoscuolaId}` },
       })
     } catch (e) {
       console.error("Link di gestione non messo nell'invito", e)
@@ -397,7 +408,7 @@ async function createRequest(data: BookingData, person: BookablePerson, existing
         sendUpdates: "none",
         requestBody: {
           summary: `Richiesta demo: ${data.autoscuola} (da confermare)`,
-          description: `${details}\n\nLink CRM: ${CRM_URL}/autoscuola/${autoscuolaId}`,
+          description: `${forInvite(details)}\n\nLink CRM: ${CRM_URL}/autoscuola/${autoscuolaId}`,
           start: { dateTime: start.toISOString(), timeZone: "Europe/Rome" },
           end: { dateTime: new Date(start.getTime() + data.minutes * 60_000).toISOString(), timeZone: "Europe/Rome" },
           status: "tentative",

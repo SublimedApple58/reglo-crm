@@ -65,6 +65,10 @@ test("modulo: campi obbligatori puliti", () => {
     assert.equal(ok.email, "mario@rossi.it")
   }
   assert.equal(parseBooking({ slug: "a", start: "2026-12-17T10:00", name: "Mario", autoscuola: "AR", province: "XX", town: "Roma", phone: "3471234567", email: "a@b.it" }, { RM: "Roma" }), "Scegliete la provincia.")
+  // Provincia facoltativa, città non più chiesta
+  const bare = parseBooking({ slug: "a", start: "2026-12-17T10:00", name: "Mario", autoscuola: "AR", phone: "+41 79 123 45 67", email: "a@b.it" }, { RM: "Roma" })
+  assert.equal(typeof bare, "object")
+  if (typeof bare === "object") assert.equal(bare.province, "")
 })
 
 test("durata: con 30 minuti basta una fascia, con 60 ne servono due", () => {
