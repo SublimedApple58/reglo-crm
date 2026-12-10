@@ -147,7 +147,7 @@ export function AutoscuolaClient({
     if (!value) setStageId(next)
     startStage(async () => {
       try {
-        await updateAutoscuolaStage(autoscuola.id, next, value)
+        await updateAutoscuolaStage(autoscuola.id, next, { ...value, via: "scheda" })
         setStageId(next)
       } catch {
         setStageId(previous)
@@ -425,7 +425,7 @@ export function AutoscuolaClient({
           onConfirm={(wall, contact) =>
             startStage(async () => {
               try {
-                await setCallback(autoscuola.id, wall, contact)
+                await setCallback(autoscuola.id, wall, contact, "scheda")
                 setStageId("da_richiamare")
                 setMoveTo(null)
               } catch {
@@ -1133,7 +1133,7 @@ function Callback({ autoscuola }: { autoscuola: Autoscuola }) {
     setFailed(false)
     startTransition(async () => {
       try {
-        await setCallback(autoscuola.id, value, who)
+        await setCallback(autoscuola.id, value, who, "scheda")
         setPicking(false)
       } catch {
         setFailed(true)

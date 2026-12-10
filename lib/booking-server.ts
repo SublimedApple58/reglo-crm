@@ -6,12 +6,13 @@ import { anySlots, BOOKING_MARK, type BookingData, bookingLabel, bookingSlug, bo
 import { addDays } from "@/lib/availability"
 import { stageChangeText } from "@/lib/constants"
 import { db } from "@/lib/db"
-import { activities, autoscuole, oauthTokens, users } from "@/lib/db/schema"
+import { activities, autoscuole, notifications, oauthTokens, users } from "@/lib/db/schema"
+import { type RequestData } from "@/lib/notifications"
 import { sendBookingConfirmation, sendBookingRequest } from "@/lib/email"
 import { getGoogleCalendarClient } from "@/lib/google/client"
 import { createFollowUp } from "@/lib/google/follow-up-events"
 import { groupIdsOf } from "@/lib/groups"
-import { instantFromWall, storedFromWall, wallFromInstant, wallLabel } from "@/lib/rome-time"
+import { instantFromWall } from "@/lib/rome-time"
 import { CRM_URL } from "@/lib/crm-url"
 
 // Lato server delle prenotazioni online (regole in lib/booking.ts). Pagine pubbliche: niente login,
@@ -90,7 +91,7 @@ async function findAutoscuola(email: string, phone: string) {
   const digits = phoneDigits(phone)
   const tail = digits.slice(-9)
   const rows = await db
-    .select({ id: autoscuole.id, stageId: autoscuole.stageId, assignedTo: autoscuole.assignedTo, groupId: autoscuole.groupId, isGroupPrimary: autoscuole.isGroupPrimary })
+    .select({ id: autoscuole.id, name: autoscuole.name, owner: autoscuole.owner, phone: autoscuole.phone, email: autoscuole.email, stageId: autoscuole.stageId, assignedTo: autoscuole.assignedTo, groupId: autoscuole.groupId, isGroupPrimary: autoscuole.isGroupPrimary })
     .from(autoscuole)
     .where(
       sql`lower(${autoscuole.email}) = ${email} OR (length(${tail}) >= 8 AND right(regexp_replace(coalesce(${autoscuole.phone}, ''), '\\D', '', 'g'), 9) = ${tail})`
@@ -128,18 +129,58 @@ export async function createBooking(data: BookingData): Promise<BookingResult> {
   const calendar = await getGoogleCalendarClient(person.id)
   if (!calendar) return { ok: false, error: "Le prenotazioni sono momentaneamente chiuse. Riprovate più tardi." }
 
-  const [sales] = await db.select({ email: users.email, phone: users.phone }).from(users).where(eq(users.id, person.id))
+  const autoscuolaId = await placeInAppuntamento(data, person, existing, "Demo prenotata online.")
+  const demo = toRequestData(data, null)
+  const { meetLink } = await scheduleDemo(calendar, person.id, autoscuolaId, existing?.assignedTo ?? null, demo)
 
-  // Autoscuola: quella già nel CRM, oppure una nuova assegnata al venditore scelto
-  let autoscuolaId: string
-  let previousStage: string | null = null
-  if (existing) {
-    autoscuolaId = existing.id
-    previousStage = existing.stageId
-  } else {
-    autoscuolaId = `as_${Date.now()}`
+  revalidatePath("/pipeline")
+  revalidatePath(`/autoscuola/${autoscuolaId}`)
+
+  const when = bookingLabel(data.start)
+  const emailSent = await confirmationEmail(person.id, person.name, demo, meetLink)
+  return { ok: true, when, meetLink, emailSent, request: false, salesName: person.name }
+}
+
+type Existing = Awaited<ReturnType<typeof findAutoscuola>>
+type Calendar = NonNullable<Awaited<ReturnType<typeof getGoogleCalendarClient>>>
+
+function toRequestData(data: BookingData, eventId: string | null): RequestData {
+  return {
+    start: data.start,
+    minutes: data.minutes,
+    name: data.name,
+    email: data.email,
+    phone: data.phone,
+    autoscuola: data.autoscuola,
+    town: data.town,
+    province: data.province,
+    guests: data.guests,
+    notes: data.notes ?? "",
+    eventId,
+  }
+}
+
+function detailsOf(d: RequestData) {
+  return [
+    `${BOOKING_MARK} da ${d.name}`,
+    `Autoscuola: ${d.autoscuola} (${d.town}, ${d.province})`,
+    `Durata: ${d.minutes} min`,
+    `Telefono: ${d.phone}`,
+    `Email: ${d.email}`,
+    ...(d.guests.length ? [`Ospiti: ${d.guests.join(", ")}`] : []),
+    ...(d.notes ? [`Note: ${d.notes}`] : []),
+  ].join("\n")
+}
+
+/**
+ * L'autoscuola della prenotazione va in Appuntamento (anche con una richiesta fuori orario, Gabriele
+ * 10/12/2026): quella già nel CRM, con i dati mancanti completati, oppure una nuova del venditore scelto.
+ */
+async function placeInAppuntamento(data: BookingData, person: BookablePerson, existing: Existing, why: string) {
+  if (!existing) {
+    const id = `as_${Date.now()}`
     await db.insert(autoscuole).values({
-      id: autoscuolaId,
+      id,
       name: data.autoscuola,
       owner: data.name,
       province: data.province,
@@ -152,29 +193,102 @@ export async function createBooking(data: BookingData): Promise<BookingResult> {
       students: 0,
       lastContact: 0,
     })
+    await db.insert(activities).values({
+      autoscuolaId: id,
+      userId: person.id,
+      type: "stage_change",
+      title: "Stato cambiato",
+      body: `${stageChangeText(null, "appuntamento")}\nNuova autoscuola. ${why}`,
+      source: "prenotazione",
+    })
+    return id
   }
 
+  // Già nel CRM: in Appuntamento (tutto il gruppo) se non è più avanti; se non era di nessuno, al venditore scelto
+  const ids = await groupIdsOf(existing.id)
+  if (MOVABLE.has(existing.stageId)) {
+    await db
+      .update(autoscuole)
+      .set({ stageId: "appuntamento", lostReason: null, recontactAt: null, followUpAt: null })
+      .where(inArray(autoscuole.id, ids))
+    await db.insert(activities).values({
+      autoscuolaId: existing.id,
+      userId: person.id,
+      type: "stage_change",
+      title: "Stato cambiato",
+      body: `${stageChangeText(existing.stageId, "appuntamento")}\n${why}`,
+      source: "prenotazione",
+    })
+  }
+  if (!existing.assignedTo) {
+    await db.update(autoscuole).set({ assignedTo: person.id }).where(and(inArray(autoscuole.id, ids), sql`${autoscuole.assignedTo} IS NULL`))
+  }
+  await mergeContact(existing, data, existing.assignedTo ?? person.id)
+  return existing.id
+}
+
+/**
+ * Dati scritti dal prospect: riempiono solo i campi vuoti della scheda. Quelli diversi dai dati del CRM
+ * non sovrascrivono niente: finiscono in una nota nello storico della scheda, mai nell'evento Google
+ * (lo legge anche il prospect).
+ */
+async function mergeContact(existing: NonNullable<Existing>, data: BookingData, userId: string) {
+  const fill: Partial<typeof autoscuole.$inferInsert> = {}
+  const added: string[] = []
+  const different: string[] = []
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+  if (!existing.owner?.trim()) {
+    fill.owner = data.name
+    added.push(`Titolare: ${data.name}`)
+  } else if (!same(existing.owner, data.name)) different.push(`Nome: ${data.name} (nel CRM: ${existing.owner})`)
+
+  if (!existing.phone?.trim()) {
+    fill.phone = data.phone
+    added.push(`Telefono: ${data.phone}`)
+  } else if (phoneDigits(existing.phone).slice(-9) !== phoneDigits(data.phone).slice(-9)) {
+    different.push(`Telefono: ${data.phone} (nel CRM: ${existing.phone})`)
+  }
+
+  if (!existing.email?.trim()) {
+    fill.email = data.email
+    added.push(`Email: ${data.email}`)
+  } else if (!same(existing.email, data.email)) different.push(`Email: ${data.email} (nel CRM: ${existing.email})`)
+
+  if (!same(existing.name, data.autoscuola)) different.push(`Autoscuola: ${data.autoscuola} (nel CRM: ${existing.name})`)
+
+  if (added.length) await db.update(autoscuole).set(fill).where(eq(autoscuole.id, existing.id))
+  if (!added.length && !different.length) return
+  await db.insert(activities).values({
+    autoscuolaId: existing.id,
+    userId,
+    type: "note",
+    title: "Dati dalla prenotazione online",
+    body: [
+      ...(added.length ? ["Aggiunti alla scheda:", ...added] : []),
+      ...(different.length ? ["Diversi da quelli nel CRM (non cambiati):", ...different] : []),
+    ].join("\n"),
+    source: "prenotazione",
+  })
+}
+
+/**
+ * La demo vera: evento Google con Meet sul calendario del venditore, il prospect e gli ospiti invitati
+ * (Google manda l'invito), follow up automatico e riga nello storico. Usata dalla prenotazione e dalla
+ * conferma di una richiesta dalla campanella.
+ */
+export async function scheduleDemo(calendar: Calendar, salesId: string, autoscuolaId: string, followerId: string | null, d: RequestData) {
   // Chi segue già l'autoscuola viene invitato, così la demo compare anche sul suo calendario
-  const guests = [{ email: data.email, displayName: data.name }, ...data.guests.map((email) => ({ email, displayName: "" }))]
-  if (existing?.assignedTo && existing.assignedTo !== person.id) {
-    const [owner] = await db.select({ email: users.email }).from(users).where(eq(users.id, existing.assignedTo))
+  const guests = [{ email: d.email, displayName: d.name }, ...d.guests.map((email) => ({ email, displayName: "" }))]
+  if (followerId && followerId !== salesId) {
+    const [owner] = await db.select({ email: users.email }).from(users).where(eq(users.id, followerId))
     if (owner?.email) guests.push({ email: owner.email, displayName: "" })
   }
 
-  const start = instantFromWall(data.start)
-  const end = new Date(start.getTime() + data.minutes * 60_000)
-  const title = `Demo con ${data.autoscuola}`
-  const crmLink = `${CRM_URL}/autoscuola/${autoscuolaId}`
-  const details = [
-    `${BOOKING_MARK} da ${data.name}`,
-    `Autoscuola: ${data.autoscuola} (${data.town}, ${data.province})`,
-    `Durata: ${data.minutes} min`,
-    `Telefono: ${data.phone}`,
-    `Email: ${data.email}`,
-    ...(data.guests.length ? [`Ospiti: ${data.guests.join(", ")}`] : []),
-    ...(data.notes ? [`Note: ${data.notes}`] : []),
-  ].join("\n")
-
+  const start = instantFromWall(d.start)
+  const end = new Date(start.getTime() + d.minutes * 60_000)
+  const title = `Demo con ${d.autoscuola}`
+  const details = detailsOf(d)
   const event = await calendar.events.insert({
     calendarId: "primary",
     conferenceDataVersion: 1,
@@ -182,7 +296,7 @@ export async function createBooking(data: BookingData): Promise<BookingResult> {
     sendUpdates: "all",
     requestBody: {
       summary: title,
-      description: `${details}\n\nLink CRM: ${crmLink}`,
+      description: `${details}\n\nLink CRM: ${CRM_URL}/autoscuola/${autoscuolaId}`,
       start: { dateTime: start.toISOString(), timeZone: "Europe/Rome" },
       end: { dateTime: end.toISOString(), timeZone: "Europe/Rome" },
       attendees: guests.map((g) => ({ email: g.email, ...(g.displayName ? { displayName: g.displayName } : {}) })),
@@ -203,138 +317,57 @@ export async function createBooking(data: BookingData): Promise<BookingResult> {
 
   await db.insert(activities).values({
     autoscuolaId,
-    userId: person.id,
+    userId: salesId,
     type: "meeting",
     title,
     body: details,
     meetLink,
     calendarEventId: eventId,
     scheduledAt: start,
+    source: "prenotazione",
   })
+  return { eventId, meetLink }
+}
 
-  // Già nel CRM: in Appuntamento (tutto il gruppo) se non è più avanti; se non era di nessuno, al venditore scelto
-  if (existing) {
-    const ids = await groupIdsOf(existing.id)
-    if (MOVABLE.has(existing.stageId)) {
-      await db
-        .update(autoscuole)
-        .set({ stageId: "appuntamento", lostReason: null, recontactAt: null })
-        .where(inArray(autoscuole.id, ids))
-      await db.insert(activities).values({
-        autoscuolaId,
-        userId: person.id,
-        type: "stage_change",
-        title: "Stato cambiato",
-        body: `${stageChangeText(previousStage, "appuntamento")}\nDemo prenotata online.`,
-      })
-    }
-    if (!existing.assignedTo) {
-      await db.update(autoscuole).set({ assignedTo: person.id }).where(and(inArray(autoscuole.id, ids), sql`${autoscuole.assignedTo} IS NULL`))
-    }
-  } else {
-    await db.insert(activities).values({
-      autoscuolaId,
-      userId: person.id,
-      type: "stage_change",
-      title: "Stato cambiato",
-      body: `${stageChangeText(null, "appuntamento")}\nNuova autoscuola: demo prenotata online.`,
-    })
-  }
-
-  revalidatePath("/pipeline")
-  revalidatePath(`/autoscuola/${autoscuolaId}`)
-
-  const when = bookingLabel(data.start)
-  let emailSent = false
+/** Email di conferma al prospect (Resend; senza chiave non parte niente). */
+export async function confirmationEmail(salesId: string, salesName: string, d: RequestData, meetLink: string | null) {
+  const [sales] = await db.select({ email: users.email, phone: users.phone }).from(users).where(eq(users.id, salesId))
   try {
-    emailSent = await sendBookingConfirmation({
-      to: data.email,
-      name: data.name,
-      autoscuola: data.autoscuola,
-      when,
-      minutes: data.minutes,
+    return await sendBookingConfirmation({
+      to: d.email,
+      name: d.name,
+      autoscuola: d.autoscuola,
+      when: bookingLabel(d.start),
+      minutes: d.minutes as Duration,
       meetLink,
-      sales: { name: person.name, email: sales?.email ?? "", phone: sales?.phone ?? null },
+      sales: { name: salesName, email: sales?.email ?? "", phone: sales?.phone ?? null },
     })
   } catch (e) {
     console.error("Email di conferma non inviata", e)
+    return false
   }
-
-  return { ok: true, when, meetLink, emailSent, request: false, salesName: person.name }
 }
 
-type Existing = Awaited<ReturnType<typeof findAutoscuola>>
-
 /**
- * Orario fuori disponibilità: niente invito al prospect. L'autoscuola va in «Da richiamare» con il
- * richiamo adesso (in cima a Focus), e sul calendario del venditore compare la richiesta, senza ospiti:
- * il venditore chiama, conferma l'orario e fissa la demo dal CRM.
+ * Orario fuori disponibilità (Gabriele, 10/12/2026): l'autoscuola va comunque in Appuntamento, al
+ * venditore arriva la richiesta nella campanella (la card in Pipeline ha il riquadro giallo finché non la
+ * gestisce) e sul suo calendario compare «Richiesta demo … (da confermare)», senza ospiti. Al prospect
+ * nessun invito: solo l'email «abbiamo ricevuto la richiesta». L'invito parte quando il venditore conferma.
  */
 async function createRequest(data: BookingData, person: BookablePerson, existing: Existing): Promise<BookingResult> {
-  const [sales] = await db.select({ email: users.email, phone: users.phone }).from(users).where(eq(users.id, person.id))
-  const nowWall = wallFromInstant(new Date())
-  const callback = { followUpAt: storedFromWall(nowWall), callbackContact: "titolare" }
-
-  let autoscuolaId: string
-  let previousStage: string | null = null
-  let moved = false
-  if (existing) {
-    autoscuolaId = existing.id
-    previousStage = existing.stageId
-    const ids = await groupIdsOf(existing.id)
-    if (MOVABLE.has(existing.stageId)) {
-      moved = existing.stageId !== "da_richiamare"
-      await db.update(autoscuole).set({ stageId: "da_richiamare", lostReason: null, recontactAt: null, ...callback }).where(inArray(autoscuole.id, ids))
-    }
-    if (!existing.assignedTo) {
-      await db.update(autoscuole).set({ assignedTo: person.id }).where(and(inArray(autoscuole.id, ids), sql`${autoscuole.assignedTo} IS NULL`))
-    }
-  } else {
-    autoscuolaId = `as_${Date.now()}`
-    moved = true
-    await db.insert(autoscuole).values({
-      id: autoscuolaId,
-      name: data.autoscuola,
-      owner: data.name,
-      province: data.province,
-      town: data.town,
-      phone: data.phone,
-      email: data.email,
-      stageId: "da_richiamare",
-      assignedTo: person.id,
-      pipelineValue: 0,
-      students: 0,
-      lastContact: 0,
-      ...callback,
-    })
-  }
-
   const when = bookingLabel(data.start)
-  const details = [
-    `Richiesta online da ${data.name}: demo ${when} (${data.minutes} min), fuori dagli orari liberi. Da confermare.`,
-    `Autoscuola: ${data.autoscuola} (${data.town}, ${data.province})`,
-    `Telefono: ${data.phone}`,
-    `Email: ${data.email}`,
-    ...(data.guests.length ? [`Ospiti: ${data.guests.join(", ")}`] : []),
-    ...(data.notes ? [`Note: ${data.notes}`] : []),
-  ].join("\n")
-
-  await db.insert(activities).values({
-    autoscuolaId,
-    userId: person.id,
-    type: moved ? "stage_change" : "note",
-    title: moved ? "Stato cambiato" : "Richiesta di demo",
-    body: moved
-      ? `${stageChangeText(previousStage, "da_richiamare")}\nRichiamo programmato: ${wallLabel(nowWall)} · Titolare\n${details}`
-      : details,
-  })
+  const autoscuolaId = await placeInAppuntamento(data, person, existing, `Richiesta online: demo ${when} fuori dagli orari liberi, da confermare.`)
+  const salesId = existing?.assignedTo ?? person.id
+  const salesName = salesId === person.id ? person.name : ((await db.select({ name: users.name }).from(users).where(eq(users.id, salesId)))[0]?.name ?? person.name)
+  const details = detailsOf(toRequestData(data, null))
 
   // Promemoria sul calendario del venditore, senza ospiti: nessun invito parte
+  let eventId: string | null = null
   try {
-    const calendar = await getGoogleCalendarClient(person.id)
+    const calendar = await getGoogleCalendarClient(salesId)
     if (calendar) {
       const start = instantFromWall(data.start)
-      await calendar.events.insert({
+      const event = await calendar.events.insert({
         calendarId: "primary",
         sendUpdates: "none",
         requestBody: {
@@ -348,14 +381,26 @@ async function createRequest(data: BookingData, person: BookablePerson, existing
           extendedProperties: { private: { crmRequest: "1", crmAutoscuola: autoscuolaId } },
         },
       })
+      eventId = event.data.id ?? null
     }
   } catch (e) {
     console.error("Richiesta non messa in calendario", e)
   }
 
+  await db.insert(notifications).values({ userId: salesId, kind: "richiesta", autoscuolaId, data: toRequestData(data, eventId) })
+  await db.insert(activities).values({
+    autoscuolaId,
+    userId: salesId,
+    type: "note",
+    title: "Richiesta di demo",
+    body: `Richiesta online da ${data.name}: demo ${when} (${data.minutes} min), fuori dagli orari liberi. Da confermare dalla campanella.\n${details}`,
+    source: "prenotazione",
+  })
+
   revalidatePath("/pipeline")
   revalidatePath(`/autoscuola/${autoscuolaId}`)
 
+  const [sales] = await db.select({ email: users.email, phone: users.phone }).from(users).where(eq(users.id, salesId))
   let emailSent = false
   try {
     emailSent = await sendBookingRequest({
@@ -365,11 +410,11 @@ async function createRequest(data: BookingData, person: BookablePerson, existing
       when,
       minutes: data.minutes,
       meetLink: null,
-      sales: { name: person.name, email: sales?.email ?? "", phone: sales?.phone ?? null },
+      sales: { name: salesName, email: sales?.email ?? "", phone: sales?.phone ?? null },
     })
   } catch (e) {
     console.error("Email di richiesta non inviata", e)
   }
 
-  return { ok: true, when, meetLink: null, emailSent, request: true, salesName: person.name }
+  return { ok: true, when, meetLink: null, emailSent, request: true, salesName }
 }

@@ -47,6 +47,7 @@ export function MeetingDialog({
   initialStart,
   initialEnd,
   initialForUser = null,
+  initialGuests,
   callbackUrl,
 }: {
   /** Autoscuola già collegata; senza, la finestra chiede quale (facoltativa). */
@@ -66,6 +67,8 @@ export function MeetingDialog({
   initialEnd?: string
   /** Calendario proposto (un collega); null = il proprio. */
   initialForUser?: string | null
+  /** Ospiti già scritti (richiesta dalla campanella: il prospect e i suoi ospiti); vuoto = email dell'autoscuola. */
+  initialGuests?: string[]
   callbackUrl?: string
 }) {
   const [picked, setPicked] = useState<Linked | null>(null)
@@ -82,7 +85,7 @@ export function MeetingDialog({
   const [end, setEnd] = useState(
     () => initialEnd ?? addMinutes(initialStart ?? nextQuarter(), EVENT_PRESETS.find((p) => p.id === initialPreset)!.duration)
   )
-  const [guests, setGuests] = useState<string[]>(linked?.email ? [linked.email] : [])
+  const [guests, setGuests] = useState<string[]>(initialGuests ?? (linked?.email ? [linked.email] : []))
   const [guestDraft, setGuestDraft] = useState("")
   const [addMeetLink, setAddMeetLink] = useState(true)
   const [notes, setNotes] = useState("")

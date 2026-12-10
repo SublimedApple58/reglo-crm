@@ -263,7 +263,7 @@ export function FocusClient({
     if (!cur) return
     setBusy(true)
     try {
-      await setCallback(cur.id, wall, contact)
+      await setCallback(cur.id, wall, contact, "focus")
       await recordOutcome(cur.id, "da_richiamare")
     } catch {
       setBusy(false)

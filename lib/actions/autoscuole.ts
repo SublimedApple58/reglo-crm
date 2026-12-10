@@ -1,5 +1,6 @@
 "use server"
 
+import { isSource, type Source } from "@/lib/history"
 import { db } from "@/lib/db"
 import { autoscuole, pipelineStages, activities, users, commissionLines, documents, salesTerritories, contractRequests, scriptNotes } from "@/lib/db/schema"
 import { eq, and, ilike, or, desc, asc, sql, inArray } from "drizzle-orm"
@@ -72,7 +73,7 @@ export async function getAutoscuola(id: string) {
 export async function updateAutoscuolaStage(
   id: string,
   stageId: string,
-  opts?: { lostReason?: string; trialDays?: number; recontactMonth?: number }
+  opts?: { lostReason?: string; trialDays?: number; recontactMonth?: number; via?: Source }
 ) {
   const session = await auth()
   if (!session?.user) throw new Error("Non autorizzato")
@@ -132,6 +133,7 @@ export async function updateAutoscuolaStage(
     type: "stage_change",
     title: "Stato cambiato",
     body: stageChangeText(current.stageId, stageId) + detail,
+    source: isSource(opts?.via) ? opts.via : null,
   })
 
   revalidatePath("/pipeline")
@@ -473,6 +475,7 @@ export async function assignAutoscuola(id: string, userId: string) {
     type: "note",
     title: "Assegnazione cambiata",
     body: `${current.name ?? "Non assegnata"} → ${target.name}`,
+    source: "scheda",
   })
 
   revalidatePath(`/autoscuola/${id}`)
@@ -539,6 +542,7 @@ export async function returnToTerritory(id: string) {
     type: "note",
     title: "Assegnazione cambiata",
     body: `${row.name ?? "Non assegnata"} → ${to?.name ?? "Non assegnata"}`,
+    source: "territorio",
   })
 
   revalidatePath(`/autoscuola/${id}`)
@@ -609,7 +613,7 @@ export async function getAutoscuoleBySales(userId: string) {
  * Crea anche un evento di 10 minuti su Google Calendar (lib/google/callback-events.ts):
  * cambiando il richiamo si sposta, togliendolo sparisce.
  */
-export async function setCallback(autoscuolaId: string, when: string | null, contact?: CallbackContact) {
+export async function setCallback(autoscuolaId: string, when: string | null, contact?: CallbackContact, via?: Source) {
   const session = await auth()
   if (!session?.user) throw new Error("Non autorizzato")
 
@@ -644,6 +648,7 @@ export async function setCallback(autoscuolaId: string, when: string | null, con
     type: moves ? "stage_change" : "note",
     title: moves ? "Stato cambiato" : text,
     body: moves ? `${stageChangeText(current.stageId, "da_richiamare")}\n${text}` : null,
+    source: isSource(via) ? via : null,
   })
 
   revalidatePath(`/autoscuola/${autoscuolaId}`)

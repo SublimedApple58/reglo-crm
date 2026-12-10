@@ -91,6 +91,8 @@ export const activities = pgTable("activities", {
   calendarEventId: text("calendar_event_id"),
   status: text("status", { enum: ["scheduled", "completed", "cancelled"] }).notNull().default("scheduled"),
   scheduledAt: timestamp("scheduled_at"),
+  /** Da dove è stato fatto uno spostamento, per lo Storico (lib/history.ts, drizzle/0024). Vuoto = righe di prima. */
+  source: text("source"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 })
 
@@ -175,6 +177,23 @@ export const focusOutcomes = pgTable("focus_outcomes", {
   points: integer("points").notNull(),
   /** Appuntamento: la Demo su Google che l'ha prodotto. Eliminando la Demo dal CRM la riga se ne va (drizzle/0023). */
   calendarEventId: text("calendar_event_id"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+})
+
+// Campanella (drizzle/0024): oggi solo le richieste di demo fuori orario (kind «richiesta», data = RequestData
+// di lib/notifications.ts). status «aperta» = riquadro giallo in Pipeline, poi «confermata» o «spostata».
+export const notifications = pgTable("notifications", {
+  id: serial("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id),
+  kind: text("kind").notNull(),
+  autoscuolaId: text("autoscuola_id"),
+  data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+  status: text("status").notNull().default("aperta"),
+  readAt: timestamp("read_at"),
+  handledAt: timestamp("handled_at"),
+  handledBy: text("handled_by"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 })
 

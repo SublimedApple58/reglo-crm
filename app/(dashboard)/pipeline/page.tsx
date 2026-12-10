@@ -6,6 +6,7 @@ import { cookies } from "next/headers"
 import { getAllSalesTerritories, getAutoscuole, getPipelineDates } from "@/lib/actions/autoscuole"
 import { getSalesTeam } from "@/lib/actions/data"
 import { getSalesWithGoogle, hasGoogleConnected } from "@/lib/actions/calendar"
+import { getBell, openRequestsOf } from "@/lib/actions/notifications"
 import { PIPE_VIEW_COOKIE, PipelineClient } from "@/components/pages/pipeline-client"
 
 export default async function PipelinePage({ searchParams }: { searchParams: Promise<{ vista?: string }> }) {
@@ -18,7 +19,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
 
   // Sales see only their assigned autoscuole
   const filters = isAdmin ? undefined : { assignedTo: u.id as string }
-  const [results, team, googleConnected, calendarColleagues, territories, dates, cookieStore, params] = await Promise.all([
+  const [results, team, googleConnected, calendarColleagues, territories, dates, cookieStore, params, bell, requests] = await Promise.all([
     getAutoscuole(filters),
     getSalesTeam(),
     hasGoogleConnected(),
@@ -27,6 +28,8 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     getPipelineDates(isAdmin ? undefined : (u.id as string)),
     cookies(),
     searchParams,
+    getBell(),
+    openRequestsOf(),
   ])
 
   // Sedi unite: una card sola, quella della sede principale, con il numero di sedi
@@ -56,6 +59,7 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     lat: a.lat,
     lng: a.lng,
     ...dates[a.id],
+    request: requests[a.id],
   }))
 
   // Chi non è più attivo resta solo se ha ancora autoscuole
@@ -76,7 +80,13 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     }))
 
   // Colonne o Mappa: la scelta resta salvata (cookie); /pipeline/mappa porta qui con ?vista=mappa
-  const view = params.vista === "mappa" || (!params.vista && cookieStore.get(PIPE_VIEW_COOKIE)?.value === "map") ? "map" : "board"
+  const saved = cookieStore.get(PIPE_VIEW_COOKIE)?.value
+  const view =
+    params.vista === "mappa" || (!params.vista && saved === "map")
+      ? "map"
+      : params.vista === "storico" || (!params.vista && saved === "history")
+        ? "history"
+        : "board"
 
   return (
     <Suspense>
@@ -89,6 +99,8 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
         currentUserName={session.user.name ?? ""}
         territories={mapTerritories}
         initialView={view}
+        bell={bell}
+        currentUserId={u.id as string}
       />
     </Suspense>
   )

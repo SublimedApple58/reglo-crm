@@ -10,6 +10,10 @@ import { recontactLabel, STAGE_PROMPTS, trialDaysLeft, trialText } from "@/lib/s
 import { callbackDueText, callbackLateMinutes, callbackRank, type CallbackContact } from "@/lib/callback"
 import { CallbackDialog } from "@/components/callback-picker"
 import { MeetingDialog } from "@/components/meeting-dialog"
+import { NotificationBell, REQUEST_YELLOW } from "@/components/notification-bell"
+import { PipelineHistory } from "@/components/pipeline-history"
+import type { BellItem } from "@/lib/actions/notifications"
+import { requestWhen } from "@/lib/notifications"
 import { setCallback } from "@/lib/actions/autoscuole"
 import { wallFromInstant } from "@/lib/rome-time"
 import { demoText, followUpBadge, noShowBadge } from "@/lib/pipeline-badges"
@@ -68,11 +72,13 @@ export type PipelineItem = {
   demoCreatedWall?: string
   /** Da quando è in No show. */
   noShowWall?: string
+  /** Richiesta di demo fuori orario ancora da gestire: riquadro giallo (campanella). */
+  request?: { id: number; start: string; minutes: number }
 }
 
 /** Vista Colonne o Mappa, ricordata tra una visita e l'altra (specifiche sezione 11). */
 export const PIPE_VIEW_COOKIE = "crm_pipe_view"
-type View = "board" | "map"
+type View = "board" | "map" | "history"
 const VIEW_OPTIONS: { value: View; label: string; icon: React.ReactNode }[] = [
   { value: "board", label: "Colonne", icon: <Icon paths={["M4 4h6v16h-6z", "M14 4h6v10h-6z"]} size={20} /> },
   {
@@ -80,6 +86,8 @@ const VIEW_OPTIONS: { value: View; label: string; icon: React.ReactNode }[] = [
     label: "Mappa territorio",
     icon: <Icon paths={["M3 7l6 -3l6 3l6 -3v13l-6 3l-6 -3l-6 3v-13", "M9 4v13", "M15 7v13"]} size={20} />,
   },
+  // Storico (Gabriele, 10/12/2026): orologio con la freccia che gira
+  { value: "history", label: "Storico", icon: <Icon paths={["M12 8v4l2 2", "M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"]} size={20} /> },
 ]
 
 // Ritorno dalla scheda: entro 4 ore la Pipeline torna dov'era (scorrimenti, filtri, ricerca, «mostra altre»)
@@ -151,6 +159,8 @@ export function PipelineClient({
   currentUserName,
   territories,
   initialView,
+  bell,
+  currentUserId,
 }: {
   autoscuole: PipelineItem[]
   people: Person[]
@@ -160,6 +170,8 @@ export function PipelineClient({
   currentUserName: string
   territories: MapTerritory[]
   initialView: View
+  bell: BellItem[]
+  currentUserId: string
 }) {
   const searchParams = useSearchParams()
   const [view, setViewState] = useState<View>(initialView)
@@ -321,7 +333,9 @@ export function PipelineClient({
           ? [...(byStage.get(stage.id) ?? [])].sort((a, b) => callbackRank(a, now) - callbackRank(b, now))
           : stage.id === "no_show"
             ? [...(byStage.get(stage.id) ?? [])].sort((a, b) => noShowLate(a) - noShowLate(b))
-            : (byStage.get(stage.id) ?? []),
+            : stage.id === "appuntamento"
+              ? [...(byStage.get(stage.id) ?? [])].sort((a, b) => (a.request ? 0 : 1) - (b.request ? 0 : 1))
+              : (byStage.get(stage.id) ?? []),
     }))
   }, [filtered, filters.hidden])
 
@@ -404,7 +418,7 @@ export function PipelineClient({
 
     applyStage(target.id, destination.droppableId)
     try {
-      await updateAutoscuolaStage(target.id, destination.droppableId)
+      await updateAutoscuolaStage(target.id, destination.droppableId, { via: "pipeline" })
     } catch {
       setAutoscuole((prev) => prev.map((a) => (a.id === target.id ? target : a)))
       setError(`${target.name}: lo stato non è stato salvato. Riprova.`)
@@ -416,7 +430,7 @@ export function PipelineClient({
     const { id, name, stageId } = pendingMove
     startLostTransition(async () => {
       try {
-        await updateAutoscuolaStage(id, stageId, value)
+        await updateAutoscuolaStage(id, stageId, { ...value, via: "pipeline" })
         applyStage(id, stageId, value)
       } catch {
         setError(`${name}: lo stato non è stato salvato. Riprova.`)
@@ -430,7 +444,7 @@ export function PipelineClient({
     const { id, name } = pendingMove
     startLostTransition(async () => {
       try {
-        await setCallback(id, wall, contact)
+        await setCallback(id, wall, contact, "pipeline")
         applyStage(id, "da_richiamare")
         setAutoscuole((prev) =>
           prev.map((a) => (a.id === id ? { ...a, followUpWall: wall, callbackContact: contact } : a))
@@ -456,7 +470,11 @@ export function PipelineClient({
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder={`Cerca per autoscuola, città o telefono su ${formatCount(shown)} ${shown === 1 ? "autoscuola" : "autoscuole"}`}
+              placeholder={
+                view === "history"
+                  ? "Cerca un'autoscuola nello storico"
+                  : `Cerca per autoscuola, città o telefono su ${formatCount(shown)} ${shown === 1 ? "autoscuola" : "autoscuole"}`
+              }
               aria-label="Cerca autoscuola"
               className="min-w-0 flex-1 bg-transparent px-0.5 py-px text-[15px] text-[#222222] outline-none placeholder:text-[#9a9a9a] [&::-webkit-search-cancel-button]:cursor-pointer [&::-webkit-search-cancel-button]:brightness-[0.15] [&::-webkit-search-cancel-button]:grayscale"
             />
@@ -470,6 +488,8 @@ export function PipelineClient({
           >
             <Icon paths={PATHS.plus} size={22} stroke={2.2} />
           </button>
+          {view !== "history" && (
+            <>
           <div ref={filtersRef} className="sm:relative">
             <button
               type="button"
@@ -516,6 +536,8 @@ export function PipelineClient({
             <Icon size={18} paths={["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 9h.01", "M11 12h1v4h1"]} />
             Legenda
           </button>
+            </>
+          )}
           <Link
             href="/focus"
             className={`flex h-[52px] items-center gap-2 rounded-full bg-[#3b3fb0] px-[22px] text-[14px] font-semibold text-white no-underline transition-[background-color,transform] duration-150 hover:bg-[#32359a] active:scale-[0.97] ${FOCUS}`}
@@ -523,6 +545,13 @@ export function PipelineClient({
             <Icon size={18} paths={["M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"]} />
             Focus
           </Link>
+          <NotificationBell
+            items={bell}
+            currentUserId={currentUserId}
+            colleagues={calendarColleagues}
+            currentUserName={currentUserName}
+            googleConnected={googleConnected}
+          />
         </div>
         {error && (
           <p role="alert" className="text-center text-[14px] font-medium text-[#c13515]">
@@ -531,7 +560,11 @@ export function PipelineClient({
         )}
       </div>
 
-      {view === "map" ? (
+      {view === "history" ? (
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 sm:px-7">
+          <PipelineHistory people={people} search={search} />
+        </div>
+      ) : view === "map" ? (
         <div className="min-h-0 flex-1 px-4 pt-5 sm:px-7">
           <PipelineMap
             autoscuole={mapItems}
@@ -891,7 +924,9 @@ const Card = memo(function Card({
     ? "shadow-[inset_0_0_0_1.5px_#111111]"
     : seen
       ? "pl-seen"
-      : late
+      : item.request
+        ? ""
+        : late
         ? "shadow-[inset_0_0_0_1.5px_#e0301e]"
         : "shadow-[inset_0_0_0_1px_#dddddd] hover:shadow-[inset_0_0_0_1px_#bdbdbd]"
   return (
@@ -900,7 +935,13 @@ const Card = memo(function Card({
       prefetch={false}
       draggable={false}
       onClick={() => onOpen(item.id)}
-      style={seen ? { boxShadow: `inset 0 0 0 2px ${getStage(item.stageId).color}` } : undefined}
+      style={
+        seen
+          ? { boxShadow: `inset 0 0 0 2px ${getStage(item.stageId).color}` }
+          : item.request && !dragging
+            ? { boxShadow: `inset 0 0 0 2px ${REQUEST_YELLOW}`, background: "#fffbea" }
+            : undefined
+      }
       className={`relative flex cursor-pointer flex-col gap-1.5 rounded-[18px] bg-white px-4 py-3.5 text-[#222222] transition-shadow duration-[400ms] ${ring} ${FOCUS}`}
     >
       <div className="text-[15px] leading-[1.3] font-semibold break-words text-[#111111]">
@@ -928,7 +969,12 @@ const Card = memo(function Card({
           {noShow.text}
         </span>
       )}
-      {appt && <span className={`${BADGE} tabular-nums bg-[#e3f5ea] text-[#1f7a45]`}>{demoText(appt, now)}</span>}
+      {item.request && (
+        <span className={`${BADGE} tabular-nums text-[#5c4300]`} style={{ background: "#fdeaa0" }}>
+          Richiesta {requestWhen(item.request.start)} · da confermare
+        </span>
+      )}
+      {appt && !item.request && <span className={`${BADGE} tabular-nums bg-[#e3f5ea] text-[#1f7a45]`}>{demoText(appt, now)}</span>}
       {followUp && (
         <span className={`${BADGE} tabular-nums ${followUp.late ? "bg-[#e0301e] text-white" : "bg-[#e3f5ea] text-[#1f7a45]"}`}>
           {followUp.text}

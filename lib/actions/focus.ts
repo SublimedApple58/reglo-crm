@@ -303,9 +303,9 @@ export async function recordOutcome(autoscuolaId: string, outcome: OutcomeId, ca
     calendarEventId = undefined
   }
 
-  if (outcome === "non_interessato") await updateAutoscuolaStage(autoscuolaId, "non_interessato")
+  if (outcome === "non_interessato") await updateAutoscuolaStage(autoscuolaId, "non_interessato", { via: "focus" })
   // Non risponde resta in coda: un nuovo contatto passa a «Non risponde», gli altri restano dove sono
-  if (outcome === "non_risponde" && school.stageId === "da_chiamare") await updateAutoscuolaStage(autoscuolaId, "non_risponde")
+  if (outcome === "non_risponde" && school.stageId === "da_chiamare") await updateAutoscuolaStage(autoscuolaId, "non_risponde", { via: "focus" })
 
   const { label, points } = OUTCOMES[outcome]
   await db.insert(activities).values({

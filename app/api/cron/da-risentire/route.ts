@@ -48,6 +48,7 @@ export async function GET(request: Request) {
         type: "stage_change",
         title: "Passaggio automatico a Da richiamare",
         body: `${stageChangeText("da_risentire", "da_richiamare")}\nÈ arrivato il mese di ricontatto.`,
+        source: "automatico",
       })
     }
   }

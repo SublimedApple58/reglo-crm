@@ -239,7 +239,7 @@ export async function createCalendarEvent(data: {
     // decisione di Gabriele del 9/12/2026). Se lo stato non cambia, l'evento resta comunque creato.
     if (data.kind === "demo") {
       try {
-        await updateAutoscuolaStage(data.autoscuolaId, "appuntamento")
+        await updateAutoscuolaStage(data.autoscuolaId, "appuntamento", { via: "appuntamento" })
       } catch (e) {
         console.error("Stato Appuntamento non salvato", e)
       }
