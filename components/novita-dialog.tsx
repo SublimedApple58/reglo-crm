@@ -167,7 +167,7 @@ export function NovitaDialog({ onClose }: { onClose: () => void }) {
           alt=""
           aria-hidden
           draggable={false}
-          className="mt-8 h-[120px] w-auto mix-blend-multiply select-none max-lg:hidden"
+          className="mt-6 h-[150px] w-auto mix-blend-multiply select-none max-lg:hidden"
         />
       </div>
 
