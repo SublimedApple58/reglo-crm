@@ -730,7 +730,7 @@ export function PrenotaClient({
           isFree ? "text-[#111111]" : "text-[#6a6a6a]"
         } ${extra}`}
       >
-        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${isFree ? "bg-[#22c98a]" : "shadow-[inset_0_0_0_1.5px_#b5b5b5]"}`} />
+        <span aria-hidden="true" className={`h-2 w-2 rounded-full ${isFree ? "bg-[#3B8EFD]" : "shadow-[inset_0_0_0_1.5px_#b5b5b5]"}`} />
         {clock(t, h12)}
       </button>
     )
