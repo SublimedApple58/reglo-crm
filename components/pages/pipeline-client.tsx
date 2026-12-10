@@ -221,6 +221,8 @@ export function PipelineClient({
   const [loaded, setLoaded] = useState(initialAutoscuole)
   const [showFilters, setShowFilters] = useState(false)
   const [showLegend, setShowLegend] = useState(false)
+  // Filtro dello Storico: chi ha fatto lo spostamento (i filtri cambiano con la vista, Gabriele 10/12/2026)
+  const [historyUser, setHistoryUser] = useState("")
   const [newStage, setNewStage] = useState<string | null>(null)
   const [pendingMove, setPendingMove] = useState<{ id: string; name: string; stageId: string } | null>(null)
   const [isLostPending, startLostTransition] = useTransition()
@@ -410,6 +412,7 @@ export function PipelineClient({
     (filters.hidden.length > 0 ? 1 : 0) +
     (filters.region ? 1 : 0) +
     (filters.province ? 1 : 0)
+  const activeFilters = view === "history" ? (historyUser ? 1 : 0) : filterCount
 
   const applyStage = useCallback((id: string, stageId: string, value: StageMoveValue = {}) => {
     setAutoscuole((prev) =>
@@ -512,15 +515,14 @@ export function PipelineClient({
                 className="min-w-0 flex-1 bg-transparent px-0.5 py-px text-[15px] text-[#222222] outline-none placeholder:text-[#9a9a9a] [&::-webkit-search-cancel-button]:cursor-pointer [&::-webkit-search-cancel-button]:brightness-[0.15] [&::-webkit-search-cancel-button]:grayscale"
               />
             </label>
-            {view !== "history" && (
-              <>
+            <>
                 <div ref={filtersRef} className="sm:relative">
                   <button
                     type="button"
                     onClick={() => setShowFilters((v) => !v)}
                     aria-haspopup="dialog"
                     aria-expanded={showFilters}
-                    aria-label={filterCount > 0 ? `Filtri, ${filterCount} attivi` : "Filtri"}
+                    aria-label={activeFilters > 0 ? `Filtri, ${activeFilters} attivi` : "Filtri"}
                     title="Filtri"
                     className={`${ICON_BTN} ${showFilters ? "bg-[#f0f0f0]" : ""}`}
                   >
@@ -528,9 +530,17 @@ export function PipelineClient({
                       size={20}
                       paths={["M4 4h16v2.2a2 2 0 0 1 -.6 1.4l-4.4 4.4v7l-6 2v-8.5l-4.5 -4.9a2 2 0 0 1 -.5 -1.3z"]}
                     />
-                    {filterCount > 0 && <span className={ICON_COUNT}>{filterCount}</span>}
+                    {activeFilters > 0 && <span className={ICON_COUNT}>{activeFilters}</span>}
                   </button>
-                  {showFilters && (
+                  {showFilters && view === "history" && (
+                    <HistoryFiltersPanel
+                      people={people}
+                      userId={historyUser}
+                      onChange={setHistoryUser}
+                      onClose={() => setShowFilters(false)}
+                    />
+                  )}
+                  {showFilters && view !== "history" && (
                     <FiltersPanel
                       filters={filters}
                       provinces={provinces}
@@ -558,8 +568,7 @@ export function PipelineClient({
                 >
                   <Icon size={20} paths={["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 9h.01", "M11 12h1v4h1"]} />
                 </button>
-              </>
-            )}
+            </>
             <NotificationBell
               items={bell}
               currentUserId={currentUserId}
@@ -594,10 +603,10 @@ export function PipelineClient({
 
       {view === "history" ? (
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 sm:px-7">
-          <PipelineHistory people={people} search={search} />
+          <PipelineHistory people={people} search={search} userId={historyUser} />
         </div>
       ) : view === "map" ? (
-        <div className="min-h-0 flex-1 px-4 pt-5 sm:px-7">
+        <div className="min-h-0 flex-1 px-4 pt-5 pb-4 sm:px-7 sm:pb-7">
           <PipelineMap
             autoscuole={mapItems}
             territories={mapTerritories}
@@ -802,6 +811,67 @@ function FiltersPanel({
           className={`h-10 cursor-pointer rounded-full bg-[#111111] px-5 text-[14px] font-semibold text-white transition-colors duration-150 hover:bg-[#2b2b2b] ${FOCUS}`}
         >
           {active ? `Mostra ${formatCount(shown)} ${shown === 1 ? "autoscuola" : "autoscuole"}` : "Fatto"}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// Filtri dello Storico: solo chi ha fatto lo spostamento, gli stessi tasti del pannello della Pipeline
+function HistoryFiltersPanel({
+  people,
+  userId,
+  onChange,
+  onClose,
+}: {
+  people: Person[]
+  userId: string
+  onChange: (userId: string) => void
+  onClose: () => void
+}) {
+  const chip = (value: string, label: string, person?: Person) => (
+    <button
+      key={value}
+      type="button"
+      aria-pressed={userId === value}
+      onClick={() => onChange(value)}
+      className={`${CHIP} ${chipColors(userId === value)}`}
+    >
+      {person && (
+        <span className="-ml-1.5 flex rounded-full shadow-[0_0_0_1.5px_#ffffff]">
+          <SalesAvatar person={person} size={20} />
+        </span>
+      )}
+      {label}
+    </button>
+  )
+  return (
+    <div
+      role="dialog"
+      aria-label="Filtri"
+      className={`fixed inset-x-4 bottom-4 z-40 flex max-h-[calc(100dvh-5rem)] flex-col gap-[18px] overflow-y-auto rounded-[28px] p-5 text-left duration-150 animate-in fade-in sm:absolute sm:inset-x-auto sm:top-full sm:bottom-auto sm:left-1/2 sm:mt-3 sm:max-h-[calc(100dvh-200px)] sm:w-[420px] sm:-translate-x-1/2 ${POPOVER}`}
+    >
+      <div className="flex flex-col gap-2.5">
+        <span className={SECTION_LABEL}>Chi ha fatto lo spostamento</span>
+        <div className="flex flex-wrap gap-1.5">
+          {chip("", "Tutto il team")}
+          {people.map((p) => chip(p.id, p.name, p))}
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-3 border-t border-[#efefef] pt-3.5">
+        <button
+          type="button"
+          onClick={() => onChange("")}
+          className={`h-10 cursor-pointer rounded-[8px] px-1 text-[14px] font-semibold text-[#6a6a6a] transition-colors duration-150 hover:text-[#111111] ${FOCUS}`}
+        >
+          Azzera filtri
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          className={`h-10 cursor-pointer rounded-full bg-[#111111] px-5 text-[14px] font-semibold text-white transition-colors duration-150 hover:bg-[#2b2b2b] ${FOCUS}`}
+        >
+          Fatto
         </button>
       </div>
     </div>
