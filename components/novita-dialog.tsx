@@ -8,7 +8,7 @@ import { Dialog, FOCUS, Icon, PATHS, SalesAvatar } from "@/components/sales-ui";
 // Popup delle novità (specs CRM Sales sezione 13, NovitaPopup.dc.html): si apre dalla card in fondo al menu.
 // A sinistra testo e navigazione, a destra lo screenshot vero della funzione su grigio chiaro, con la
 // mascotte di Timly sopra all'immagine, in basso a sinistra (Gabriele, 10/12/2026): rossa che sbuca dal lato per
-// Timly, blu con il cappellino che sbuca dal basso per la Campanella, verde con la lente per lo Storico.
+// Timly, blu con il cappellino che sbuca da destra per la Campanella, verde con la lente per lo Storico.
 // Sotto i 1024px lo screenshot va sopra il testo, più piccolo e senza mascotte.
 
 // Novità del 10/12/2026 (Gabriele): Timly, Campanella, Storico. Timly ha lo screenshot vero (`shot`);
@@ -32,9 +32,10 @@ const STEPS: { key: string; tag: string; title: string; text: string; shot: stri
     text: "Se un cliente sceglie un orario in cui non siete liberi, non parte nessun invito: vi arriva una richiesta nella campanella accanto a Focus e la card in Pipeline ha la cornice gialla. Confermate l'orario con un clic oppure ne proponete un altro.",
     shot: "",
     shotAlt: "",
-    // Timly blu con il cappellino da notte che sbuca dal basso (Gabriele, 10/12/2026)
+    // Timly blu con il cappellino da notte che sbuca da destra, grande come il rosso: il cappellino sfiora
+    // la card delle notifiche (Gabriele, 10/12/2026)
     mascot: "/timly/timly-cappellino.png",
-    mascotClass: "bottom-0 left-8 h-[200px]",
+    mascotClass: "-right-14 bottom-0 h-[300px]",
   },
   {
     key: "storico",
