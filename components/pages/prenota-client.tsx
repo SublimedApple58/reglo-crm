@@ -23,11 +23,11 @@ const SHORT_DAYS = ["dom", "lun", "mar", "mer", "gio", "ven", "sab"]
 const GLOBE = ["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M3.6 9h16.8", "M3.6 15h16.8", "M11.5 3a17 17 0 0 0 0 18", "M12.5 3a17 17 0 0 1 0 18"]
 const INFO = ["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 9h.01", "M11 12h1v4h1"]
 const MONTHS_SHORT = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
-/** Righe della vista Settimana: mezz'ore dalle 8:00 alle 19:30, alte 28 px (57 px l'ora come Cal.com). */
-const ROWS = Array.from({ length: 24 }, (_, i) => `${String(8 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`)
+/** Righe della vista Settimana: tutte le mezz'ore del giorno come Cal.com, alte 28 px (57 px l'ora). */
+const ROWS = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`)
 const ROW = 28
 /** Tratteggio delle ore non prenotabili, come Cal.com. */
-const HATCH = { backgroundColor: "#f7f7f7", backgroundImage: "repeating-linear-gradient(135deg, transparent 0 6px, #e9e9e9 6px 7px)" }
+const HATCH = { backgroundColor: "#f7f7f7", backgroundImage: "repeating-linear-gradient(135deg, transparent 0 7px, #e3e3e3 7px 8px)" }
 export type View = "month" | "week" | "column"
 const VIEWS: { id: View; label: string; icon: string[] }[] = [
   { id: "month", label: "Mese", icon: ["M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2z", "M16 3v4", "M8 3v4", "M4 11h16"] },
@@ -178,6 +178,19 @@ export function PrenotaClient({
     mq.addEventListener("change", update)
     return () => mq.removeEventListener("change", update)
   }, [])
+
+  // Settimana: si apre già scorsa a un'ora prima del primo orario della settimana (come Cal.com)
+  const weekKey = `${viewChoice}|${weekStart}|${minutes}|${anyTime}`
+  useEffect(() => {
+    if (view !== "week") return
+    const days = new Set(Array.from({ length: 7 }, (_, i) => addDays(weekFrom, i)))
+    const firstTime = shown.filter((d) => days.has(d.day)).flatMap((d) => d.times).sort()[0] ?? "09:00"
+    const hour = Math.max(0, Number(firstTime.slice(0, 2)) - 1)
+    const row = document.getElementById(`riga-${String(hour).padStart(2, "0")}:00`)
+    const grid = document.getElementById("griglia")
+    if (row && grid) grid.scrollTop = row.offsetTop - 12
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [weekKey, view])
 
   function chooseView(v: View) {
     setView(v)
@@ -570,7 +583,7 @@ export function PrenotaClient({
             title={v.label}
             onClick={() => chooseView(v.id)}
             className={`flex h-[27px] w-8 cursor-pointer items-center justify-center rounded-[6px] transition-colors duration-150 ${FOCUS} ${
-              on ? "bg-[#f3f3f3] text-[#111111]" : "text-[#8a8a8a] hover:text-[#222222]"
+              on ? "bg-white text-[#111111] shadow-[inset_0_0_0_1.5px_#4a4a4a]" : "text-[#8a8a8a] hover:text-[#222222]"
             }`}
           >
             <Icon paths={v.icon} size={16} />
@@ -650,29 +663,28 @@ export function PrenotaClient({
     const last = new Date(`${weekDays[6]}T00:00:00.000Z`)
     const range =
       first.getUTCMonth() === last.getUTCMonth()
-        ? `${MONTHS_SHORT[first.getUTCMonth()]} ${first.getUTCDate()}–${last.getUTCDate()},`
+        ? `${MONTHS_SHORT[first.getUTCMonth()]} ${first.getUTCDate()}- ${last.getUTCDate()},`
         : `${MONTHS_SHORT[first.getUTCMonth()]} ${first.getUTCDate()} – ${MONTHS_SHORT[last.getUTCMonth()]} ${last.getUTCDate()},`
     const canPrev = weekFrom > today
     const canNext = !!lastDay && weekDays[6] < lastDay
     const nowWall = nowRome()
     const nowTop = (() => {
       const [hh, mm] = nowWall.slice(11, 16).split(":").map(Number)
-      const minutesFrom8 = (hh - 8) * 60 + mm
-      return minutesFrom8 >= 0 && minutesFrom8 <= ROWS.length * 30 ? (minutesFrom8 / 30) * ROW : null
+      return ((hh * 60 + mm) / 30) * ROW
     })()
     const todayIndex = weekDays.indexOf(nowWall.slice(0, 10))
 
     return (
-      <div key={`view-${view}`} className={`flex min-h-screen bg-white leading-[normal] text-[#222222] ${ENTER}`}>
-        <aside className="sticky top-0 h-screen w-[412px] shrink-0 overflow-y-auto border-r border-[#e5e5e5] px-6 pt-6 pb-8">
+      <div key={`view-${view}`} className={`flex h-screen overflow-hidden bg-white leading-[normal] text-[#222222] ${ENTER}`}>
+        <aside className="h-screen w-[412px] shrink-0 overflow-y-auto border-r border-[#e5e5e5] px-6 pt-6 pb-8">
           {info(true)}
           <div className="mt-12">
             {monthNav}
             {monthGrid}
           </div>
         </aside>
-        <main className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-20 flex h-[67px] shrink-0 items-center gap-6 border-b border-[#e5e5e5] bg-white px-5">
+        <main className="flex h-screen min-w-0 flex-1 flex-col">
+          <header className="z-20 flex h-[67px] shrink-0 items-center gap-6 border-b border-[#e5e5e5] bg-white px-5">
             <h2 className="m-0 text-[16px] leading-5 font-semibold text-[#111111] tabular-nums">
               {range} <span className="font-medium text-[#6a6a6a]">{last.getUTCFullYear()}</span>
             </h2>
@@ -691,24 +703,26 @@ export function PrenotaClient({
           </header>
 
           {view === "week" ? (
-            <div>
-              <div className="px-6 pt-3.5 pb-6">{anyBar}</div>
-              <div className="sticky top-[67px] z-10 grid grid-cols-[62px_repeat(7,1fr)] border-b border-[#e5e5e5] bg-white">
+            <div className="flex min-h-0 flex-1 flex-col">
+              <div className="shrink-0 px-6 pt-3.5 pb-6">{anyBar}</div>
+              <div className="grid shrink-0 grid-cols-[62px_repeat(7,1fr)] border-b border-[#e5e5e5] bg-white [scrollbar-gutter:stable]">
                 <span />
                 {weekDays.map((d) => {
                   const dd = new Date(`${d}T00:00:00.000Z`)
                   return (
-                    <span key={d} className="flex h-10 items-center justify-center gap-1.5 text-[12px] font-medium tracking-[0.6px] text-[#4a4a4a] uppercase tabular-nums">
+                    <span key={d} className="flex h-10 items-center justify-center gap-2 text-[12px] font-medium tracking-[0.8px] text-[#4a4a4a] uppercase tabular-nums">
                       {SHORT_DAYS[dd.getUTCDay()]} <span className={d === today ? "font-semibold text-[#111111]" : ""}>{dd.getUTCDate()}</span>
                     </span>
                   )
                 })}
               </div>
-              <div className="relative grid grid-cols-[62px_repeat(7,1fr)] pt-3">
+              <div id="griglia" className="relative grid min-h-0 flex-1 grid-cols-[62px_repeat(7,1fr)] overflow-y-auto pt-3 [scrollbar-gutter:stable]">
                 <div>
                   {ROWS.map((t) => (
-                    <div key={t} style={{ height: ROW }} className="relative">
-                      {t.endsWith(":00") && <span className="absolute -top-2 right-3 text-[12px] text-[#8a8a8a] tabular-nums">{clock(t, h12)}</span>}
+                    <div key={t} id={`riga-${t}`} style={{ height: ROW }} className="relative">
+                      {t.endsWith(":00") && t !== "00:00" && (
+                        <span className="absolute -top-[8px] right-2 text-[13px] leading-4 text-[#6a6a6a] tabular-nums">{clock(t, h12)}</span>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -719,7 +733,7 @@ export function PrenotaClient({
                       {ROWS.map((t) => {
                         const open = !!times?.has(t)
                         const free = freeSet.has(`${d}T${t}`)
-                        const line = t.endsWith(":00") ? "border-t border-[#ececec]" : "border-t border-dashed border-[#f3f3f3]"
+                        const line = t.endsWith(":00") && t !== "00:00" ? "border-t border-[#e5e5e5]" : ""
                         return open ? (
                           <button
                             key={t}
@@ -742,13 +756,14 @@ export function PrenotaClient({
                 })}
                 {todayIndex >= 0 && nowTop !== null && (
                   <div aria-hidden="true" className="pointer-events-none absolute right-0 left-[62px] h-px bg-[#111111]" style={{ top: nowTop + 12 }}>
-                    <span className="absolute -top-2.5 -left-[52px] bg-white px-1 text-[12px] font-medium text-[#111111] tabular-nums">{clock(nowWall.slice(11, 16), h12)}</span>
+                    <span className="absolute -top-[8px] -left-[54px] bg-white px-0.5 text-[13px] leading-4 font-medium text-[#111111] tabular-nums">{clock(nowWall.slice(11, 16), h12)}</span>
+                    <span className="absolute -top-[4px] left-0 h-[9px] w-px bg-[#111111]" />
                   </div>
                 )}
               </div>
             </div>
           ) : (
-            <div className="px-6 pb-8">
+            <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-8">
               <div className="grid gap-4 pt-4 pb-3" style={{ gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(0, 1fr))` }}>
                 {columns.map((d) => {
                   const dd = new Date(`${d}T00:00:00.000Z`)
