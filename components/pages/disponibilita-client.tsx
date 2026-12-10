@@ -346,8 +346,11 @@ function BookingLink({ url }: { url: string | null }) {
     <section className="relative mt-6 flex h-[240px] w-full overflow-hidden rounded-[32px] bg-[#f7f7f7]">
       <div className="relative z-10 flex min-w-0 flex-1 flex-col justify-center px-8 md:pl-12 lg:pr-[46%]">
         <h2 className="flex items-center gap-2 text-[22px] font-semibold tracking-[-0.2px] text-[#111111]">
-          Scopri Timly
-          <span className="rounded-full bg-[#d9f99d] px-2 py-[3px] text-[11px] leading-none font-semibold tracking-[0.2px] text-[#3f6212]">NEW</span>
+          Scopri
+          {/* «timly» con il font del logo (Gabriele, 10/12/2026): è un'immagine, il nome resta per i lettori di schermo */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/timly/timly-scritta.png" alt="Timly" draggable={false} className="h-[25px] w-auto translate-y-[3px] select-none" />
+          <span className="ml-1 rounded-full bg-[#d9f99d] px-2 py-[3px] text-[11px] leading-none font-semibold tracking-[0.2px] text-[#3f6212]">NEW</span>
         </h2>
         <p className="mt-2 max-w-[420px] text-[15px] leading-[1.45] text-[#6a6a6a]">
           Il nuovo modo di prenotare la demo, direttamente dal CRM. Condividi il tuo link con i clienti.

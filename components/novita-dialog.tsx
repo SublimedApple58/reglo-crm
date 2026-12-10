@@ -1,16 +1,19 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
-import { Dialog, FOCUS, Icon, PATHS } from "@/components/sales-ui";
+import { useEffect, useId, useRef, useState } from "react";
+import { getNovitaTeam, type NovitaTeam } from "@/lib/actions/novita";
+import { getStage } from "@/lib/constants";
+import { Dialog, FOCUS, Icon, PATHS, SalesAvatar } from "@/components/sales-ui";
 
 // Popup delle novità (specs CRM Sales sezione 13, NovitaPopup.dc.html): si apre dalla card in fondo al menu.
 // A sinistra testo e navigazione, a destra lo screenshot vero della funzione su grigio chiaro, con la
-// mascotte di Timly che sbuca dall'angolo in basso a sinistra (Gabriele, 10/12/2026).
+// mascotte di Timly in piedi in basso a sinistra, sopra all'immagine (Gabriele, 10/12/2026): rossa per Timly,
+// verde per la Campanella, blu per lo Storico.
 // Sotto i 1024px lo screenshot va sopra il testo, più piccolo e senza mascotte.
 
-// Novità del 10/12/2026 (Gabriele): Timly, Campanella, Storico. Ogni passaggio ha lo screenshot vero
-// (`shot`); la campanella non ha ancora richieste vere, quindi mostra l'esempio disegnato (`shot` vuoto).
-const STEPS: { key: string; tag: string; title: string; text: string; shot: string; shotAlt: string }[] = [
+// Novità del 10/12/2026 (Gabriele): Timly, Campanella, Storico. Timly ha lo screenshot vero (`shot`);
+// Campanella e Storico mostrano un esempio disegnato (`shot` vuoto): lo Storico con i sales veri del team.
+const STEPS: { key: string; tag: string; title: string; text: string; shot: string; shotAlt: string; mascot: string }[] = [
   {
     key: "timly",
     tag: "Timly",
@@ -18,6 +21,7 @@ const STEPS: { key: string; tag: string; title: string; text: string; shot: stri
     text: "Ognuno di voi ha il suo link di prenotazione: lo trovate in Disponibilità. Mandatelo alle autoscuole, scelgono un orario libero e ricevono l'invito con il Meet. La demo finisce nel vostro calendario e l'autoscuola passa da sola in Appuntamento.",
     shot: "/novita/timly-prenotazione.jpg",
     shotAlt: "La pagina di prenotazione: Analisi Strategica Autoscuola, il calendario di dicembre e gli orari liberi",
+    mascot: "/timly/timly-rosso.png",
   },
   {
     key: "richieste",
@@ -26,14 +30,16 @@ const STEPS: { key: string; tag: string; title: string; text: string; shot: stri
     text: "Se un cliente sceglie un orario in cui non siete liberi, non parte nessun invito: vi arriva una richiesta nella campanella accanto a Focus e la card in Pipeline ha la cornice gialla. Confermate l'orario con un clic oppure ne proponete un altro.",
     shot: "",
     shotAlt: "",
+    mascot: "/timly/timly-verde.png",
   },
   {
     key: "storico",
     tag: "Storico",
     title: "Chi ha spostato cosa",
     text: "Nella Pipeline c'è una terza vista, Storico: tutti gli spostamenti del team giorno per giorno, con chi li ha fatti, a che ora e da dove, dalla Pipeline, dalla scheda, da Focus o da una prenotazione. Da Filtri scegliete una persona.",
-    shot: "/novita/storico.jpg",
-    shotAlt: "Lo Storico della Pipeline: chi ha spostato quale autoscuola, in che stato e a che ora",
+    shot: "",
+    shotAlt: "",
+    mascot: "/timly/timly-blu.png",
   },
 ];
 
@@ -45,7 +51,14 @@ export function NovitaDialog({ onClose }: { onClose: () => void }) {
   const titleId = useId();
   const [step, setStep] = useState(0);
   const nextRef = useRef<HTMLButtonElement>(null);
+  const [team, setTeam] = useState<NovitaTeam | null>(null);
   const current = STEPS[step];
+
+  useEffect(() => {
+    getNovitaTeam()
+      .then(setTeam)
+      .catch(() => setTeam({ territories: [], people: [] }));
+  }, []);
   const last = step === STEPS.length - 1;
 
 
@@ -165,17 +178,18 @@ export function NovitaDialog({ onClose }: { onClose: () => void }) {
             aria-hidden="true"
             className="absolute top-[88px] left-10 origin-top-left max-lg:top-6 max-lg:left-6 max-lg:scale-[0.7]"
           >
-            <RichiesteArt />
+            {current.key === "storico" ? <StoricoArt people={team?.people ?? []} /> : <RichiesteArt />}
           </div>
         )}
-        {/* Timly specchiato che sbuca dall'angolo in basso a sinistra; «multiply» toglie il fondo bianco */}
+        {/* Timly in piedi, sopra all'immagine (non trasparente), colore diverso per ogni novità */}
         {/* eslint-disable-next-line @next/next/no-img-element -- immagine statica */}
         <img
-          src="/timly/mascotte-angolo-sx.jpg"
+          key={`m-${current.key}`}
+          src={current.mascot}
           alt=""
           aria-hidden
           draggable={false}
-          className="pointer-events-none absolute bottom-0 left-0 h-[190px] w-auto mix-blend-multiply select-none max-lg:hidden"
+          className={`pointer-events-none absolute bottom-5 left-6 z-[3] h-[170px] w-auto select-none max-lg:hidden ${ART}`}
         />
       </div>
     </Dialog>
@@ -214,6 +228,48 @@ function RichiesteArt() {
             </span>
           </span>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** Lo Storico: spostamenti di oggi, con chi e da dove. Le persone sono quelle vere, i fatti di esempio. */
+function StoricoArt({ people }: { people: NovitaTeam["people"] }) {
+  const moves: { from: string; to: string; school: string; time: string; via: string }[] = [
+    { from: "da_chiamare", to: "appuntamento", school: "Autoscuola Lago", time: "12:07", via: "dalla Pipeline" },
+    { from: "non_risponde", to: "da_richiamare", school: "Autoscuola Sole", time: "11:46", via: "da Focus" },
+    { from: "da_chiamare", to: "appuntamento", school: "Autoscuola Centro", time: "11:20", via: "da una prenotazione" },
+  ];
+  return (
+    <div className={`w-[420px] ${CARD}`}>
+      <span className="text-[12.5px] font-semibold text-[#8a8a8a]">Oggi</span>
+      <div className="mt-1">
+        {moves.map((m, i) => {
+          const person = people[i % Math.max(people.length, 1)];
+          return (
+            <div key={m.school} className="flex items-start gap-3 border-b border-[#f2f2f2] py-3 last:border-0">
+              {person ? (
+                <SalesAvatar person={person} size={26} />
+              ) : (
+                <span className="h-[26px] w-[26px] shrink-0 rounded-full bg-[#ececec]" />
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13.5px] text-[#222222]">
+                  <b className="font-semibold">{person?.name.split(" ")[0] ?? "Aurora"}</b> ha spostato{" "}
+                  <b className="font-semibold">{m.school}</b>
+                </span>
+                <span className="mt-1 flex items-center gap-1.5 text-[12px] text-[#6a6a6a]">
+                  <span className="h-1.5 w-1.5 rounded-full" style={{ background: getStage(m.from).color }} />
+                  {getStage(m.from).label} →
+                  <span className="h-1.5 w-1.5 rounded-full" style={{ background: getStage(m.to).color }} />
+                  <span className="font-medium text-[#111111]">{getStage(m.to).label}</span>
+                  <span className="text-[#9a9a9a]">· {m.via}</span>
+                </span>
+              </span>
+              <span className="text-[12px] text-[#8a8a8a] tabular-nums">{m.time}</span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
