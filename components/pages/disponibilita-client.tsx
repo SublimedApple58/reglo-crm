@@ -370,10 +370,12 @@ function BookingLink({ url }: { url: string | null }) {
           <span aria-live="polite">{copied ? "Copiato" : "Copia link"}</span>
         </button>
       </div>
-      {/* Le tre mascotte di Timly che sbucano dal bordo in basso a destra; «multiply» toglie il fondo bianco */}
+      {/* Le tre mascotte di Timly che sbucano dal bordo in basso a destra; «multiply» toglie il fondo bianco.
+          Il bordo sinistro sfuma: nella foto la mascotte verde è tagliata e non si deve vedere lo stacco (Gabriele) */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src="/timly/tre-mascotte.jpg"
+        style={{ maskImage: "linear-gradient(to right, transparent 0%, #000 22%)", WebkitMaskImage: "linear-gradient(to right, transparent 0%, #000 22%)" }}
         alt=""
         aria-hidden
         draggable={false}
