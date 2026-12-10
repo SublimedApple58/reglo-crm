@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import { getMyAvailability } from "@/lib/actions/availability"
 import { currentWeek } from "@/lib/availability"
 import { DisponibilitaClient } from "@/components/pages/disponibilita-client"
+import { SITE_URL } from "@/lib/site-url"
 
 export default async function DisponibilitaPage() {
   const session = await auth()
@@ -17,6 +18,6 @@ export default async function DisponibilitaPage() {
       saved={availability}
       color={color}
       current={current}
-      bookingUrl={bookingPath ? `${process.env.NEXTAUTH_URL ?? ""}${bookingPath}` : null}
+      bookingUrl={bookingPath ? `${SITE_URL}${bookingPath}` : null}
     />
 }

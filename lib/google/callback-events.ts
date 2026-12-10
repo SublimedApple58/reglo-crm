@@ -4,6 +4,7 @@ import { autoscuole } from "@/lib/db/schema"
 import { getGoogleCalendarClient } from "@/lib/google/client"
 import { instantFromWall } from "@/lib/rome-time"
 import { CALLBACK_CONTACTS, type CallbackContact } from "@/lib/callback"
+import { SITE_URL } from "@/lib/site-url"
 
 // Prossimo richiamo su Google Calendar (Gabriele, 9/12/2026): un evento di 10 minuti sul calendario
 // di chi segue l'autoscuola, legato all'autoscuola con extendedProperties (crmCallbackOf).
@@ -68,7 +69,7 @@ export async function syncCallbackEvent(
     if (start.getTime() < Date.now() - 60_000) return
     const end = new Date(start.getTime() + CALLBACK_MINUTES * 60_000)
     const who = CALLBACK_CONTACTS.find((c) => c.id === (contact || "titolare"))!.label
-    const link = `${process.env.NEXTAUTH_URL ?? ""}/autoscuola/${autoscuolaId}`
+    const link = `${SITE_URL}/autoscuola/${autoscuolaId}`
     // Sul calendario di chi la segue; se non ha Google collegato, su quello di chi l'ha fissato
     const target = calendars.find((c) => c.userId === school.assignedTo) ?? calendars[0]
     await target.calendar.events.insert({

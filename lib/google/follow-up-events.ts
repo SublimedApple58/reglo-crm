@@ -1,5 +1,6 @@
 import type { calendar_v3 } from "googleapis"
 import { FOLLOW_UP_DESCRIPTION, followUpSlot, followUpTitle } from "@/lib/follow-up"
+import { SITE_URL } from "@/lib/site-url"
 
 // Usato da createCalendarEvent (lib/actions/calendar.ts) e dalle prenotazioni online (lib/booking-server.ts).
 
@@ -12,7 +13,7 @@ type Calendar = calendar_v3.Calendar
 export async function createFollowUp(calendar: Calendar, demo: { id: string; title: string; start: Date; autoscuolaId?: string }) {
   const slot = followUpSlot(demo.start)
   if (!slot) return null
-  const link = demo.autoscuolaId ? `\nLink CRM: ${process.env.NEXTAUTH_URL ?? ""}/autoscuola/${demo.autoscuolaId}` : ""
+  const link = demo.autoscuolaId ? `\nLink CRM: ${SITE_URL}/autoscuola/${demo.autoscuolaId}` : ""
   const fu = await calendar.events.insert({
     calendarId: "primary",
     requestBody: {
