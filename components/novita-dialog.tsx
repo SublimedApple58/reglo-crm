@@ -13,6 +13,7 @@ import { Dialog, FOCUS, Icon, PATHS, SalesAvatar } from "@/components/sales-ui";
 
 // Novità del 10/12/2026 (Gabriele): Timly, Campanella, Storico. Timly ha lo screenshot vero (`shot`);
 // Campanella e Storico mostrano un esempio disegnato (`shot` vuoto): lo Storico con i sales veri del team.
+// Le tre mascotte hanno la stessa grandezza (Gabriele): le altezze sono calcolate perché gli occhi distino ~100px.
 const STEPS: { key: string; tag: string; title: string; text: string; shot: string; shotAlt: string; mascot: string; mascotClass: string; artTop?: string }[] = [
   {
     key: "timly",
@@ -23,7 +24,7 @@ const STEPS: { key: string; tag: string; title: string; text: string; shot: stri
     shotAlt: "La pagina di prenotazione: Analisi Strategica Autoscuola, il calendario di dicembre e gli orari liberi",
     // Timly rosso che sbuca dal lato sinistro, a metà altezza (Gabriele, 10/12/2026)
     mascot: "/timly/timly-sbuca.png",
-    mascotClass: "bottom-0 left-0 h-[210px]",
+    mascotClass: "bottom-0 left-0 h-[250px]",
   },
   {
     key: "richieste",
@@ -48,7 +49,7 @@ const STEPS: { key: string; tag: string; title: string; text: string; shot: stri
     shotAlt: "",
     // Timly verde con la lente che sbuca da destra; la card passa dietro (Gabriele, 10/12/2026)
     mascot: "/timly/timly-lente.png",
-    mascotClass: "-right-6 bottom-0 h-[300px]",
+    mascotClass: "-right-6 bottom-0 h-[272px]",
     artTop: "top-[150px]",
   },
 ];

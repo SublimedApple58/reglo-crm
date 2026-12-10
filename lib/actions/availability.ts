@@ -3,7 +3,7 @@
 import { and, asc, eq, gte, inArray, ne } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { auth } from "@/lib/auth"
-import { type Availability, currentWeek, parseAvailability } from "@/lib/availability"
+import { type Availability, availabilityColor, currentWeek, parseAvailability } from "@/lib/availability"
 import { db } from "@/lib/db"
 import { loadAvailability } from "@/lib/availability-data"
 import { availabilityRecurring, availabilityWeeks, oauthTokens, users } from "@/lib/db/schema"
@@ -25,7 +25,7 @@ export async function getMyAvailability() {
   ])
   // Link di prenotazione (lib/booking.ts): funziona solo con Google collegato
   const bookingPath = user && token ? `/prenota/${bookingSlug({ id, name: user.name }, everyone)}` : null
-  return { color: user?.color ?? "#111111", availability: data[id], bookingPath }
+  return { color: availabilityColor(id, user?.color), availability: data[id], bookingPath }
 }
 
 /** Disponibilità dei sales attivi, senza chi le guarda. Solo per gli admin. */
@@ -40,7 +40,10 @@ export async function getTeamAvailability() {
     .where(and(eq(users.active, true), inArray(users.role, ["sales", "both"]), ne(users.id, session.user.id)))
     .orderBy(asc(users.createdAt))
   const data = await loadAvailability(people.map((p) => p.id))
-  return people.map((person) => ({ person, availability: data[person.id] }))
+  return people.map((person) => ({
+    person: { ...person, color: availabilityColor(person.id, person.color) },
+    availability: data[person.id],
+  }))
 }
 
 /**
