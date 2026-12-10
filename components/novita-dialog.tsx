@@ -49,7 +49,7 @@ const STEPS: { key: string; tag: string; title: string; text: string; shot: stri
     // Timly verde con la lente che sbuca dal basso, al centro; la card passa appena dietro (Gabriele, 10/12/2026)
     mascot: "/timly/timly-lente.png",
     mascotClass: "bottom-0 left-1/2 -translate-x-1/2 h-[272px]",
-    artTop: "top-[112px]",
+    artTop: "top-[140px]",
   },
 ];
 
