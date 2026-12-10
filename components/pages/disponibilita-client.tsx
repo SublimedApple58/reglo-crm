@@ -395,14 +395,14 @@ function BookingLink({ url }: { url: string | null }) {
           <span aria-live="polite">{copied ? "Copiato" : "Copia link"}</span>
         </button>
       </div>
-      {/* Mascotte di Timly in basso a destra; «multiply» fa sparire il suo fondo bianco sul grigio del banner */}
+      {/* Mascotte di Timly che sbuca dall'angolo in basso a destra (Gabriele); «multiply» toglie il fondo bianco */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src="/timly/mascotte.jpg"
+        src="/timly/mascotte-angolo.jpg"
         alt=""
         aria-hidden
         draggable={false}
-        className="pointer-events-none absolute -right-2 -bottom-9 hidden h-[230px] w-auto mix-blend-multiply select-none md:block"
+        className="pointer-events-none absolute right-0 bottom-0 hidden h-[190px] w-auto mix-blend-multiply select-none md:block"
       />
     </section>
   )
