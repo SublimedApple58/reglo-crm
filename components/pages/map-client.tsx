@@ -197,14 +197,12 @@ function ClusterMarker({
   lat,
   lng,
   count,
-  color,
   details,
   targetZoom,
 }: {
   lat: number
   lng: number
   count: number
-  color: string
   /** Dettagli al passaggio del mouse (il clic avvicina) */
   details?: () => BubbleDetails
   /** Zoom a cui portare il clic (regione); senza, si avvicina di due livelli */
@@ -235,20 +233,8 @@ function ClusterMarker({
           setBelow(!!area && box.top - area.top < area.height / 2)
           setOpen(true)
         }}
-        style={{
-          width: size,
-          height: size,
-          borderRadius: "50%",
-          backgroundColor: color,
-          border: "3px solid white",
-          boxShadow: `0 2px 8px ${color}60`,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontSize: count > 999 ? "12px" : "13px",
-          fontWeight: 700,
-          color: "white",
-        }}
+        className={`flex cursor-pointer items-center justify-center rounded-full bg-white font-sans font-semibold text-[#111111] tabular-nums transition-[box-shadow,transform] duration-150 ${open ? "scale-105 shadow-[inset_0_0_0_1.5px_#111111,0_4px_14px_rgba(0,0,0,0.18)]" : "shadow-[inset_0_0_0_1px_#dddddd,0_2px_8px_rgba(0,0,0,0.12)]"}`}
+        style={{ width: size, height: size, fontSize: count > 999 ? 13 : 14 }}
       >
         {count}
       </div>
@@ -316,23 +302,21 @@ function ClusteredMarkers({
 
   // Una bolla per regione, al centro delle sue autoscuole (così cade sulla terra, dove sono)
   const regionBubbles = useMemo(() => {
-    const groups: Record<string, { lat: number; lng: number; count: number; colors: Record<string, number>; list: MapAutoscuola[] }> = {}
+    const groups: Record<string, { lat: number; lng: number; count: number; list: MapAutoscuola[] }> = {}
     for (const a of items) {
       if (!a.lat || !a.lng) continue
       const region = REGION_OF_PROVINCE[a.province.toUpperCase()] ?? "Altro"
-      const g = (groups[region] ??= { lat: 0, lng: 0, count: 0, colors: {}, list: [] })
+      const g = (groups[region] ??= { lat: 0, lng: 0, count: 0, list: [] })
       g.list.push(a)
       g.lat += a.lat
       g.lng += a.lng
       g.count++
-      g.colors[a.stageColor] = (g.colors[a.stageColor] ?? 0) + 1
     }
     return Object.entries(groups).map(([region, g]) => ({
       region,
       lat: g.lat / g.count,
       lng: g.lng / g.count,
       count: g.count,
-      color: Object.entries(g.colors).sort((x, y) => y[1] - x[1])[0][0],
       list: g.list,
     }))
   }, [items])
@@ -358,7 +342,6 @@ function ClusteredMarkers({
             lat={r.lat}
             lng={r.lng}
             count={r.count}
-            color={r.color}
             details={() => {
               const owner = territories.find((t) => t.region === r.region)
               return {
@@ -380,14 +363,7 @@ function ClusteredMarkers({
         const props = cluster.properties as Record<string, unknown>
 
         if (props.cluster) {
-          // Determine dominant color in cluster
           const leaves = index.getLeaves(props.cluster_id as number, Infinity)
-          const colorCounts: Record<string, number> = {}
-          for (const leaf of leaves) {
-            const c = leaf.properties.stageColor
-            colorCounts[c] = (colorCounts[c] ?? 0) + 1
-          }
-          const dominantColor = Object.entries(colorCounts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? "#1a1a2e"
 
           return (
             <ClusterMarker
@@ -395,7 +371,6 @@ function ClusteredMarkers({
               lat={lat}
               lng={lng}
               count={props.point_count as number}
-              color={dominantColor}
               details={() => {
                 const list = leaves.map((l) => itemById[l.properties.id]).filter(Boolean)
                 return {
@@ -412,7 +387,7 @@ function ClusteredMarkers({
         const a = itemById[props.id as string]
         if (!a) return null
         if (zoom < CITY_ZOOM)
-          return <ClusterMarker key={`one-${a.id}`} lat={lat} lng={lng} count={1} color={a.stageColor} />
+          return <ClusterMarker key={`one-${a.id}`} lat={lat} lng={lng} count={1} />
         return (
           <AutoscuolaMarker
             key={a.id}
