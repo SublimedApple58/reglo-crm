@@ -1,6 +1,7 @@
-import { and, eq, inArray } from "drizzle-orm"
+import { and, eq, inArray, like } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { autoscuole } from "@/lib/db/schema"
+import { activities, autoscuole } from "@/lib/db/schema"
+import { CRM_URL } from "@/lib/crm-url"
 import { getGoogleCalendarClient } from "@/lib/google/client"
 import { instantFromWall } from "@/lib/rome-time"
 import { CALLBACK_CONTACTS, type CallbackContact } from "@/lib/callback"
@@ -43,6 +44,31 @@ async function removeFuture(calendars: Awaited<ReturnType<typeof calendarsOf>>, 
 }
 
 /**
+ * Richiami fissati prima del 9/12: hanno ancora il vecchio evento «Follow-up con …» (attività
+ * «scheduled» con il suo evento Google). Quando il richiamo cambia o viene tolto, quello va via:
+ * dal calendario di chi l'aveva creato, e l'attività passa ad annullata, come faceva il vecchio codice.
+ */
+async function removeOldFollowUps(autoscuolaIds: string[]) {
+  const old = await db
+    .select({ id: activities.id, userId: activities.userId, eventId: activities.calendarEventId })
+    .from(activities)
+    .where(
+      and(
+        inArray(activities.autoscuolaId, autoscuolaIds),
+        like(activities.title, "Follow-up con%"),
+        eq(activities.status, "scheduled")
+      )
+    )
+  for (const a of old) {
+    if (a.eventId) {
+      const calendar = await getGoogleCalendarClient(a.userId).catch(() => null)
+      await calendar?.events.delete({ calendarId: "primary", eventId: a.eventId }).catch(() => {})
+    }
+    await db.update(activities).set({ status: "cancelled" }).where(eq(activities.id, a.id))
+  }
+}
+
+/**
  * Allinea Google al richiamo: wall = ora italiana «YYYY-MM-DDTHH:mm», null = richiamo tolto.
  * Non lancia mai: un errore di Google non deve far perdere il richiamo.
  */
@@ -61,14 +87,16 @@ export async function syncCallbackEvent(
     if (!school) return
     const calendars = await calendarsOf([school.assignedTo, actingUserId])
     if (!calendars.length) return
-    await removeFuture(calendars, groupIds.length ? groupIds : [autoscuolaId])
+    const ids = groupIds.length ? groupIds : [autoscuolaId]
+    await removeOldFollowUps(ids)
+    await removeFuture(calendars, ids)
     if (!wall) return
 
     const start = instantFromWall(wall)
     if (start.getTime() < Date.now() - 60_000) return
     const end = new Date(start.getTime() + CALLBACK_MINUTES * 60_000)
     const who = CALLBACK_CONTACTS.find((c) => c.id === (contact || "titolare"))!.label
-    const link = `${process.env.NEXTAUTH_URL ?? ""}/autoscuola/${autoscuolaId}`
+    const link = `${CRM_URL}/autoscuola/${autoscuolaId}`
     // Sul calendario di chi la segue; se non ha Google collegato, su quello di chi l'ha fissato
     const target = calendars.find((c) => c.userId === school.assignedTo) ?? calendars[0]
     await target.calendar.events.insert({
@@ -94,6 +122,7 @@ export async function removeCallbackEvents(groupIds: string[], userIds: (string 
       .select({ assignedTo: autoscuole.assignedTo })
       .from(autoscuole)
       .where(and(inArray(autoscuole.id, groupIds)))
+    await removeOldFollowUps(groupIds)
     await removeFuture(await calendarsOf([...rows.map((r) => r.assignedTo), ...userIds]), groupIds)
   } catch (e) {
     console.error("Evento del richiamo non tolto da Google", e)

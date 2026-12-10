@@ -12,6 +12,7 @@ import { getGoogleCalendarClient } from "@/lib/google/client"
 import { createFollowUp } from "@/lib/google/follow-up-events"
 import { groupIdsOf } from "@/lib/groups"
 import { instantFromWall, storedFromWall, wallFromInstant, wallLabel } from "@/lib/rome-time"
+import { CRM_URL } from "@/lib/crm-url"
 
 // Lato server delle prenotazioni online (regole in lib/booking.ts). Pagine pubbliche: niente login,
 // quindi qui non si legge mai la sessione e ai client arrivano solo id, nome, colore e foto.
@@ -163,7 +164,7 @@ export async function createBooking(data: BookingData): Promise<BookingResult> {
   const start = instantFromWall(data.start)
   const end = new Date(start.getTime() + data.minutes * 60_000)
   const title = `Demo con ${data.autoscuola}`
-  const crmLink = `${process.env.NEXTAUTH_URL ?? ""}/autoscuola/${autoscuolaId}`
+  const crmLink = `${CRM_URL}/autoscuola/${autoscuolaId}`
   const details = [
     `${BOOKING_MARK} da ${data.name}`,
     `Autoscuola: ${data.autoscuola} (${data.town}, ${data.province})`,
@@ -338,7 +339,7 @@ async function createRequest(data: BookingData, person: BookablePerson, existing
         sendUpdates: "none",
         requestBody: {
           summary: `Richiesta demo: ${data.autoscuola} (da confermare)`,
-          description: `${details}\n\nLink CRM: ${process.env.NEXTAUTH_URL ?? ""}/autoscuola/${autoscuolaId}`,
+          description: `${details}\n\nLink CRM: ${CRM_URL}/autoscuola/${autoscuolaId}`,
           start: { dateTime: start.toISOString(), timeZone: "Europe/Rome" },
           end: { dateTime: new Date(start.getTime() + data.minutes * 60_000).toISOString(), timeZone: "Europe/Rome" },
           status: "tentative",
