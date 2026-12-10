@@ -8,12 +8,13 @@ import { Dialog, FOCUS, Icon, PATHS, SalesAvatar } from "@/components/sales-ui";
 // Popup delle novità (specs CRM Sales sezione 13, NovitaPopup.dc.html): si apre dalla card in fondo al menu.
 // A sinistra testo e navigazione, a destra lo screenshot vero della funzione su grigio chiaro, con la
 // mascotte di Timly sopra all'immagine, in basso a sinistra (Gabriele, 10/12/2026): rossa che sbuca dal lato per
-// Timly, blu con il cappellino che sbuca da destra per la Campanella, verde con la lente per lo Storico.
+// Timly, blu con il cappellino che sbuca da destra per la Campanella, verde con la lente che sbuca da destra per lo Storico. Le card disegnate passano dietro al pupazzo (`artTop`).
 // Sotto i 1024px lo screenshot va sopra il testo, più piccolo e senza mascotte.
 
 // Novità del 10/12/2026 (Gabriele): Timly, Campanella, Storico. Timly ha lo screenshot vero (`shot`);
 // Campanella e Storico mostrano un esempio disegnato (`shot` vuoto): lo Storico con i sales veri del team.
-const STEPS: { key: string; tag: string; title: string; text: string; shot: string; shotAlt: string; mascot: string; mascotClass: string }[] = [
+// Le tre mascotte hanno la stessa grandezza (Gabriele): le altezze sono calcolate perché gli occhi distino ~100px.
+const STEPS: { key: string; tag: string; title: string; text: string; shot: string; shotAlt: string; mascot: string; mascotClass: string; artTop?: string }[] = [
   {
     key: "timly",
     tag: "Timly",
@@ -23,7 +24,7 @@ const STEPS: { key: string; tag: string; title: string; text: string; shot: stri
     shotAlt: "La pagina di prenotazione: Analisi Strategica Autoscuola, il calendario di dicembre e gli orari liberi",
     // Timly rosso che sbuca dal lato sinistro, a metà altezza (Gabriele, 10/12/2026)
     mascot: "/timly/timly-sbuca.png",
-    mascotClass: "bottom-0 left-0 h-[210px]",
+    mascotClass: "bottom-0 left-0 h-[250px]",
   },
   {
     key: "richieste",
@@ -36,6 +37,8 @@ const STEPS: { key: string; tag: string; title: string; text: string; shot: stri
     // la card delle notifiche (Gabriele, 10/12/2026)
     mascot: "/timly/timly-cappellino.png",
     mascotClass: "-right-14 bottom-0 h-[300px]",
+    // Card più in basso: passa dietro al cappellino, come lo screenshot dietro al Timly rosso
+    artTop: "top-[170px]",
   },
   {
     key: "storico",
@@ -44,8 +47,10 @@ const STEPS: { key: string; tag: string; title: string; text: string; shot: stri
     text: "Nella Pipeline c'è una terza vista, Storico: tutti gli spostamenti del team giorno per giorno, con chi li ha fatti, a che ora e da dove, dalla Pipeline, dalla scheda, da Focus o da una prenotazione. Da Filtri scegliete una persona.",
     shot: "",
     shotAlt: "",
+    // Timly verde con la lente che sbuca da destra; la card passa dietro (Gabriele, 10/12/2026)
     mascot: "/timly/timly-lente.png",
-    mascotClass: "bottom-5 left-6 h-[170px]",
+    mascotClass: "-right-6 bottom-0 h-[272px]",
+    artTop: "top-[150px]",
   },
 ];
 
@@ -182,7 +187,7 @@ export function NovitaDialog({ onClose }: { onClose: () => void }) {
           <div
             key={current.key}
             aria-hidden="true"
-            className="absolute top-[88px] left-10 origin-top-left max-lg:top-6 max-lg:left-6 max-lg:scale-[0.7]"
+            className={`absolute left-10 origin-top-left max-lg:top-6 max-lg:left-6 max-lg:scale-[0.7] ${current.artTop ?? "top-[88px]"}`}
           >
             {current.key === "storico" ? <StoricoArt people={team?.people ?? []} /> : <RichiesteArt />}
           </div>

@@ -10,6 +10,21 @@ export const FIRST_HOUR = 8
 export const DAY_NAMES = ["LUN", "MAR", "MER", "GIO", "VEN"]
 const MONTHS = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
 
+/**
+ * Colori delle disponibilità (Gabriele, 10/12/2026): i tre sales hanno i colori dei tre Timly. Valgono solo nelle
+ * pagine Disponibilità e Disponibilità team; altrove (mappa, calendario, territori) resta `users.color`.
+ * Chi non è in elenco tiene il suo colore.
+ */
+export const TIMLY_COLORS = { verde: "#8fae22", blu: "#2473e7", rosso: "#e8262f" } as const
+const AVAILABILITY_COLORS: Record<string, string> = {
+  u_1787826710331: TIMLY_COLORS.verde, // Daniel Di Marcantonio
+  u_1776688223653: TIMLY_COLORS.blu, // Gabriele Torta
+  u_1783437523388: TIMLY_COLORS.rosso, // Aurora Montefiore
+}
+export function availabilityColor(userId: string, own: string | null | undefined): string {
+  return AVAILABILITY_COLORS[userId] ?? own ?? "#111111"
+}
+
 export type Rule = { from: string; slots: number[] }
 
 export type Availability = {
