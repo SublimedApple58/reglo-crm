@@ -146,6 +146,9 @@ function AutoscuolaMarker({
 }
 
 // ── Cluster marker ──────────────────────────────────────────────────
+/** Da questo zoom (una città) si vedono le singole autoscuole. */
+const CITY_ZOOM = 13
+
 function ClusterMarker({
   lat,
   lng,
@@ -158,14 +161,15 @@ function ClusterMarker({
   color: string
 }) {
   const map = useMap()
-  const size = Math.min(48, 24 + Math.sqrt(count) * 4)
+  // Tre misure sole, secondo le cifre: niente bolle giganti accanto a bolle piccole (Gabriele, 10/12/2026)
+  const size = count >= 1000 ? 52 : count >= 100 ? 46 : 40
   return (
     <AdvancedMarker
       position={{ lat, lng }}
       zIndex={5}
       onClick={() => {
         map?.panTo({ lat, lng })
-        map?.setZoom((map.getZoom() ?? 8) + 2)
+        map?.setZoom(Math.min(CITY_ZOOM, (map.getZoom() ?? 8) + 2))
       }}
       style={{ cursor: "pointer" }}
     >
@@ -180,7 +184,7 @@ function ClusterMarker({
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          fontSize: count > 99 ? "10px" : "11px",
+          fontSize: count > 999 ? "12px" : "13px",
           fontWeight: 700,
           color: "white",
         }}
@@ -230,9 +234,10 @@ function ClusteredMarkers({
 
   // Build supercluster index
   const index = useMemo(() => {
+    // Raggruppa largo e fino al livello città: i pallini delle singole autoscuole si vedono solo dentro la città
     const sc = new Supercluster<{ id: string; stageColor: string }>({
-      radius: 20,
-      maxZoom: 10,
+      radius: 70,
+      maxZoom: CITY_ZOOM - 1,
     })
     const points: Supercluster.PointFeature<{ id: string; stageColor: string }>[] = items
       .filter((a) => a.lat && a.lng)
@@ -284,9 +289,11 @@ function ClusteredMarkers({
           )
         }
 
-        // Individual marker
+        // Singola autoscuola: lontano dalla città resta una bolla «1», il pallino arriva solo da vicino
         const a = itemById[props.id as string]
         if (!a) return null
+        if (zoom < CITY_ZOOM)
+          return <ClusterMarker key={`one-${a.id}`} lat={lat} lng={lng} count={1} color={a.stageColor} />
         return (
           <AutoscuolaMarker
             key={a.id}
