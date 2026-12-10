@@ -33,12 +33,11 @@ const STEPS: { key: string; tag: string; title: string; text: string; shot: stri
     text: "Se un cliente sceglie un orario in cui non siete liberi, non parte nessun invito: vi arriva una richiesta nella campanella accanto a Focus e la card in Pipeline ha la cornice gialla. Confermate l'orario con un clic oppure ne proponete un altro.",
     shot: "",
     shotAlt: "",
-    // Timly blu con il cappellino da notte che sbuca da destra, grande come il rosso: il cappellino sfiora
-    // la card delle notifiche (Gabriele, 10/12/2026)
+    // Timly blu con il cappellino da notte che sbuca dall'angolo in basso a destra (Gabriele, 10/12/2026)
     mascot: "/timly/timly-cappellino.png",
-    mascotClass: "-right-14 bottom-0 h-[300px]",
-    // Card più in basso: passa dietro al cappellino, come lo screenshot dietro al Timly rosso
-    artTop: "top-[128px]",
+    mascotClass: "right-0 bottom-0 h-[286px]",
+    // Card appena sopra: il cappellino la sfiora (Gabriele, 10/12/2026)
+    artTop: "top-[150px]",
   },
   {
     key: "storico",
