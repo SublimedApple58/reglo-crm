@@ -17,7 +17,7 @@ import { requestWhen } from "@/lib/notifications"
 import { setCallback } from "@/lib/actions/autoscuole"
 import { wallFromInstant } from "@/lib/rome-time"
 import { demoText, followUpBadge, noShowBadge } from "@/lib/pipeline-badges"
-import { PipelineMap, type MapAutoscuola, type MapTerritory } from "@/components/pages/map-client"
+import { MapSearchResults, PipelineMap, type MapAutoscuola, type MapTerritory } from "@/components/pages/map-client"
 import { formatProvince } from "@/lib/utils"
 import { StageMoveDialog, type StageMoveValue } from "@/components/stage-move-dialog"
 import {
@@ -223,6 +223,7 @@ export function PipelineClient({
   const [showLegend, setShowLegend] = useState(false)
   // Filtro dello Storico: chi ha fatto lo spostamento (i filtri cambiano con la vista, Gabriele 10/12/2026)
   const [historyUser, setHistoryUser] = useState("")
+  const [mapHovered, setMapHovered] = useState<string | null>(null)
   const [newStage, setNewStage] = useState<string | null>(null)
   const [pendingMove, setPendingMove] = useState<{ id: string; name: string; stageId: string } | null>(null)
   const [isLostPending, startLostTransition] = useTransition()
@@ -498,8 +499,9 @@ export function PipelineClient({
             <ViewTabs value={view} onChange={setView} />
           </div>
           <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
+            <div className="relative mr-2 w-[440px] max-w-full min-w-0">
             <label
-              className={`mr-2 flex h-[52px] w-[440px] max-w-full min-w-0 items-center gap-3 rounded-full bg-white px-5 text-[#6a6a6a] transition-shadow duration-150 ${RING} focus-within:shadow-[inset_0_0_0_1px_#bdbdbd]`}
+              className={`flex h-[52px] w-full max-w-full min-w-0 items-center gap-3 rounded-full bg-white px-5 text-[#6a6a6a] transition-shadow duration-150 ${RING} focus-within:shadow-[inset_0_0_0_1px_#bdbdbd]`}
             >
               <Icon paths={PATHS.search} />
               <input
@@ -515,6 +517,10 @@ export function PipelineClient({
                 className="min-w-0 flex-1 bg-transparent px-0.5 py-px text-[15px] text-[#222222] outline-none placeholder:text-[#9a9a9a] [&::-webkit-search-cancel-button]:cursor-pointer [&::-webkit-search-cancel-button]:brightness-[0.15] [&::-webkit-search-cancel-button]:grayscale"
               />
             </label>
+              {view === "map" && search.trim() !== "" && (
+                <MapSearchResults autoscuole={mapItems} onHover={setMapHovered} />
+              )}
+            </div>
             <>
                 <div ref={filtersRef} className="sm:relative">
                   <button
@@ -610,9 +616,10 @@ export function PipelineClient({
           <PipelineMap
             autoscuole={mapItems}
             territories={mapTerritories}
-            search={search}
             isAdmin={isAdmin}
             legendOpen={mapLegend}
+            hoveredId={mapHovered}
+            setHoveredId={setMapHovered}
             onCloseLegend={closeMapLegend}
           />
         </div>
