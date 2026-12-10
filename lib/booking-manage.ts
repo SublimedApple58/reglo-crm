@@ -6,7 +6,8 @@ import { isFree } from "@/lib/booking"
 import { stageChangeText } from "@/lib/constants"
 import { db } from "@/lib/db"
 import { activities, autoscuole, focusOutcomes, notifications, users } from "@/lib/db/schema"
-import { sendBookingConfirmation } from "@/lib/email"
+import { sendBookingCancelled, sendBookingConfirmation } from "@/lib/email"
+import { CRM_URL } from "@/lib/crm-url"
 import { getGoogleCalendarClient } from "@/lib/google/client"
 import { createFollowUp, syncFollowUp } from "@/lib/google/follow-up-events"
 import { groupIdsOf } from "@/lib/groups"
@@ -161,6 +162,26 @@ export async function cancelDemo(token: string, reason: string): Promise<{ ok: t
   }
 
   await notifySales("annullata", row.a.userId, autoscuolaId, d, start, { reason: why })
+
+  // Email al prospect: annullata, con il link per prenotarne un'altra con lo stesso venditore
+  if (d.email) {
+    const [sales] = await db.select({ name: users.name, email: users.email, phone: users.phone }).from(users).where(eq(users.id, row.a.userId))
+    const slug = (await bookablePeople()).find((p) => p.id === row.a.userId)?.slug
+    try {
+      await sendBookingCancelled({
+        to: d.email,
+        name: d.name,
+        autoscuola: d.autoscuola,
+        when: bookingLabel(start),
+        minutes: d.minutes,
+        meetLink: null,
+        bookAgain: `${CRM_URL}/prenota${slug ? `/${slug}` : ""}`,
+        sales: { name: sales?.name ?? "Reglo", email: sales?.email ?? "", phone: sales?.phone ?? null },
+      })
+    } catch (e) {
+      console.error("Email di annullamento non inviata", e)
+    }
+  }
   revalidatePath("/pipeline")
   revalidatePath(`/autoscuola/${autoscuolaId}`)
   return { ok: true }
