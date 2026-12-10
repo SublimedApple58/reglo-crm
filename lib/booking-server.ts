@@ -46,19 +46,28 @@ export async function bookablePeople(): Promise<BookablePerson[]> {
   return all.filter((p) => connected.has(p.id)).map((p) => ({ ...p, slug: bookingSlug(p, all) }))
 }
 
+/** Impegni su Google; letti a blocchi di 8 settimane (Google non accetta intervalli troppo lunghi). */
 async function busyOf(userId: string): Promise<Busy[] | null> {
   const calendar = await getGoogleCalendarClient(userId)
   if (!calendar) return null
   const weeks = bookingWeeks()
-  const res = await calendar.freebusy.query({
-    requestBody: {
-      timeMin: instantFromWall(`${weeks[0]}T00:00`).toISOString(),
-      timeMax: instantFromWall(`${addDays(weeks[weeks.length - 1], 7)}T00:00`).toISOString(),
-      timeZone: "Europe/Rome",
-      items: [{ id: "primary" }],
-    },
-  })
-  return (res.data.calendars?.primary?.busy ?? []).map((b) => ({ start: Date.parse(b.start!), end: Date.parse(b.end!) }))
+  const chunks: string[][] = []
+  for (let i = 0; i < weeks.length; i += 8) chunks.push(weeks.slice(i, i + 8))
+  const parts = await Promise.all(
+    chunks.map(async (c) => {
+      const res = await calendar.freebusy.query({
+        requestBody: {
+          timeMin: instantFromWall(`${c[0]}T00:00`).toISOString(),
+          timeMax: instantFromWall(`${addDays(c[c.length - 1], 7)}T00:00`).toISOString(),
+          timeZone: "Europe/Rome",
+          items: [{ id: "primary" }],
+        },
+      })
+      if (res.data.calendars?.primary?.errors?.length) throw new Error(JSON.stringify(res.data.calendars.primary.errors))
+      return (res.data.calendars?.primary?.busy ?? []).map((b) => ({ start: Date.parse(b.start!), end: Date.parse(b.end!) }))
+    })
+  )
+  return parts.flat()
 }
 
 type Schedule = { availability: Availability; busy: Busy[] | null }

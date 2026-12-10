@@ -29,8 +29,11 @@ export const TEAM_LINK_OWNERS = ["u_gabriele", "u_tiziano"]
 export const FIXED_GUESTS: Record<string, string> = { u_1787826710331: "u_1776688223653" }
 /** Preavviso minimo: niente demo che iniziano tra meno di 3 ore. */
 export const MIN_NOTICE_MINUTES = 180
-/** Quante settimane si possono prenotare, compresa quella in corso. */
-export const BOOKING_WEEKS = 3
+/**
+ * Fin quando si può prenotare (Gabriele, 10/12/2026: tutto il 2027). Gli orari seguono sempre la
+ * Disponibilità e Google Calendar di oggi: quello che i sales cambiano nel CRM vale subito anche qui.
+ */
+export const BOOKING_UNTIL = "2027-12-31"
 /** Inizio del testo dell'attività creata da una prenotazione: lo usa il promemoria del giorno prima. */
 export const BOOKING_MARK = "Prenotata online"
 
@@ -65,8 +68,9 @@ export function slotClock(position: number) {
 
 /** Settimane prenotabili: quella in corso e le successive. */
 export function bookingWeeks(now = new Date()) {
-  const first = currentWeek(now)
-  return Array.from({ length: BOOKING_WEEKS }, (_, i) => addDays(first, i * 7))
+  const out: string[] = []
+  for (let week = currentWeek(now); week <= BOOKING_UNTIL; week = addDays(week, 7)) out.push(week)
+  return out
 }
 
 /**
