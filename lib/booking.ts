@@ -161,18 +161,15 @@ export type BookingInput = {
   phone: string
   email: string
   notes?: string
-  /** Casella «Acconsento al trattamento dei dati personali per comunicazioni da Reglo». */
-  consent?: boolean
   /** Email di altri ospiti da invitare, separate da virgole o spazi (al massimo 5). */
   guests?: string
   /** Campo trappola per i bot: deve restare vuoto. */
   website?: string
 }
 
-export type BookingData = Omit<BookingInput, "website" | "notes" | "minutes" | "request" | "guests" | "province" | "town" | "consent"> & {
+export type BookingData = Omit<BookingInput, "website" | "notes" | "minutes" | "request" | "guests" | "province" | "town"> & {
   province: string
   town: string
-  consent: boolean
   notes: string
   minutes: Duration
   request: boolean
@@ -204,7 +201,6 @@ export function parseBooking(input: BookingInput, provinces: Record<string, stri
     notes: typeof input.notes === "string" ? input.notes.trim().slice(0, 600) : "",
     minutes: isDuration(input.minutes) ? input.minutes : BOOKING_MINUTES,
     request: input.request === true,
-    consent: input.consent === true,
     guests: [],
   }
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(data.start)) return "Scegliete giorno e ora."
