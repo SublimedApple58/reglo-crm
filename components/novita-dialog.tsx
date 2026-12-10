@@ -71,7 +71,8 @@ export function NovitaDialog({ onClose }: { onClose: () => void }) {
         </div>
         <div className="flex items-center gap-3 max-lg:pt-4">
           <div className="flex min-w-0 flex-1 gap-1.5">
-            {STEPS.map((s, i) => (
+            {/* Con una sola novità i pallini non servono */}
+            {STEPS.length > 1 && STEPS.map((s, i) => (
               <button
                 key={s.key}
                 type="button"
