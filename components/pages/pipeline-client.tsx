@@ -34,7 +34,6 @@ import {
   type Person,
   POPOVER,
   SalesAvatar,
-  SegmentedTabs,
   SelectMenu,
 } from "@/components/sales-ui"
 
@@ -79,15 +78,16 @@ export type PipelineItem = {
 /** Vista Colonne o Mappa, ricordata tra una visita e l'altra (specifiche sezione 11). */
 export const PIPE_VIEW_COOKIE = "crm_pipe_view"
 type View = "board" | "map" | "history"
-const VIEW_OPTIONS: { value: View; label: string; icon: React.ReactNode }[] = [
-  { value: "board", label: "Colonne", icon: <Icon paths={["M4 4h6v16h-6z", "M14 4h6v10h-6z"]} size={20} /> },
+const VIEW_OPTIONS: { value: View; label: string; tab: string; icon: React.ReactNode }[] = [
+  { value: "board", label: "Colonne", tab: "Colonne", icon: <Icon paths={["M4 4h6v16h-6z", "M14 4h6v10h-6z"]} size={20} /> },
   {
     value: "map",
     label: "Mappa territorio",
+    tab: "Mappa",
     icon: <Icon paths={["M3 7l6 -3l6 3l6 -3v13l-6 3l-6 -3l-6 3v-13", "M9 4v13", "M15 7v13"]} size={20} />,
   },
   // Storico (Gabriele, 10/12/2026): orologio con la freccia che gira
-  { value: "history", label: "Storico", icon: <Icon paths={["M12 8v4l2 2", "M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"]} size={20} /> },
+  { value: "history", label: "Storico", tab: "Storico", icon: <Icon paths={["M12 8v4l2 2", "M3.05 11a9 9 0 1 1 .5 4m-.5 5v-5h5"]} size={20} /> },
 ]
 
 // Ritorno dalla scheda: entro 4 ore la Pipeline torna dov'era (scorrimenti, filtri, ricerca, «mostra altre»)
@@ -145,10 +145,39 @@ const digits = (value: string) => value.replace(/\D/g, "")
 const CHIP = `inline-flex h-9 cursor-pointer items-center gap-2 rounded-full px-3.5 text-[13px] font-semibold ${FOCUS}`
 const chipColors = (on: boolean) =>
   on ? "bg-[#111111] text-white" : "bg-white text-[#222222] shadow-[inset_0_0_0_1px_#dddddd]"
-const TOOL = `flex h-[52px] cursor-pointer items-center gap-2 rounded-full bg-white px-5 text-[14px] font-semibold text-[#222222] ${FOCUS}`
 const RING = "shadow-[inset_0_0_0_1px_#dddddd]"
-const RING_ON = "shadow-[inset_0_0_0_1.5px_#111111]"
+// Strumenti della barra: icona nuda, il cerchio grigio chiaro compare solo al passaggio
+const ICON_BTN = `relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#222222] transition-colors duration-150 hover:bg-[#f0f0f0] ${FOCUS}`
+const ICON_COUNT =
+  "absolute top-0.5 right-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#111111] px-1 text-[11px] font-semibold text-white tabular-nums shadow-[0_0_0_2px_#ffffff]"
 const SECTION_LABEL = "text-[12px] font-semibold tracking-[0.4px] text-[#6a6a6a] uppercase"
+
+// Viste come schede di testo: quella scelta nera con la riga sotto (Gabriele, 10/12/2026)
+function ViewTabs({ value, onChange }: { value: View; onChange: (v: View) => void }) {
+  return (
+    <div role="tablist" aria-label="Vista" className="flex items-center gap-7">
+      {VIEW_OPTIONS.map((o) => {
+        const on = o.value === value
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="tab"
+            aria-selected={on}
+            onClick={() => onChange(o.value)}
+            className={`relative cursor-pointer py-2 text-[17px] font-semibold whitespace-nowrap transition-colors duration-200 ${on ? "text-[#111111]" : "text-[#8a8a8a] hover:text-[#222222]"} ${FOCUS}`}
+          >
+            {o.tab}
+            <span
+              aria-hidden
+              className={`absolute inset-x-0 -bottom-0.5 h-[2px] rounded-full bg-[#111111] transition-[opacity,transform] duration-200 ease-out ${on ? "scale-x-100 opacity-100" : "scale-x-50 opacity-0"}`}
+            />
+          </button>
+        )
+      })}
+    </div>
+  )
+}
 
 export function PipelineClient({
   autoscuole: initialAutoscuole,
@@ -458,100 +487,103 @@ export function PipelineClient({
 
   return (
     <div className="flex h-[calc(100dvh-3rem)] flex-col bg-white leading-[normal] text-[#222222] md:h-screen">
-      <div className="flex shrink-0 flex-col items-center gap-4 px-4 pt-7 pb-1 sm:px-7">
-        <h1 className="sr-only">Pipeline</h1>
-        <div className="flex w-full flex-wrap items-center justify-center gap-2.5">
-          <SegmentedTabs label="Vista" value={view} options={VIEW_OPTIONS} onChange={setView} iconOnly />
-          <label
-            className={`flex h-[52px] w-[520px] max-w-full items-center gap-3 rounded-full bg-white px-5 text-[#6a6a6a] transition-shadow duration-150 ${RING} focus-within:shadow-[inset_0_0_0_1.5px_#111111]`}
-          >
-            <Icon paths={PATHS.search} />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={
-                view === "history"
-                  ? "Cerca un'autoscuola nello storico"
-                  : `Cerca per autoscuola, città o telefono su ${formatCount(shown)} ${shown === 1 ? "autoscuola" : "autoscuole"}`
-              }
-              aria-label="Cerca autoscuola"
-              className="min-w-0 flex-1 bg-transparent px-0.5 py-px text-[15px] text-[#222222] outline-none placeholder:text-[#9a9a9a] [&::-webkit-search-cancel-button]:cursor-pointer [&::-webkit-search-cancel-button]:brightness-[0.15] [&::-webkit-search-cancel-button]:grayscale"
+      <div className="flex shrink-0 flex-col gap-4 px-4 pt-7 pb-1 sm:px-7">
+        {/* Barra (Gabriele, 10/12/2026): a sinistra titolo e viste, a destra ricerca, strumenti leggeri, «+» e Focus */}
+        <div className="flex w-full flex-wrap items-center justify-between gap-x-6 gap-y-4">
+          <div className="flex min-w-0 items-center gap-8">
+            <h1 className="text-[28px] leading-none font-bold tracking-[-0.4px] text-[#111111]">Pipeline</h1>
+            <ViewTabs value={view} onChange={setView} />
+          </div>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
+            <label
+              className={`mr-2 flex h-[52px] w-[440px] max-w-full min-w-0 items-center gap-3 rounded-full bg-white px-5 text-[#6a6a6a] transition-shadow duration-150 ${RING} focus-within:shadow-[inset_0_0_0_1px_#bdbdbd]`}
+            >
+              <Icon paths={PATHS.search} />
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={
+                  view === "history"
+                    ? "Cerca un'autoscuola nello storico"
+                    : `Cerca tra ${formatCount(shown)} ${shown === 1 ? "autoscuola" : "autoscuole"}`
+                }
+                aria-label="Cerca autoscuola, città o telefono"
+                className="min-w-0 flex-1 bg-transparent px-0.5 py-px text-[15px] text-[#222222] outline-none placeholder:text-[#9a9a9a] [&::-webkit-search-cancel-button]:cursor-pointer [&::-webkit-search-cancel-button]:brightness-[0.15] [&::-webkit-search-cancel-button]:grayscale"
+              />
+            </label>
+            {view !== "history" && (
+              <>
+                <div ref={filtersRef} className="sm:relative">
+                  <button
+                    type="button"
+                    onClick={() => setShowFilters((v) => !v)}
+                    aria-haspopup="dialog"
+                    aria-expanded={showFilters}
+                    aria-label={filterCount > 0 ? `Filtri, ${filterCount} attivi` : "Filtri"}
+                    title="Filtri"
+                    className={`${ICON_BTN} ${showFilters ? "bg-[#f0f0f0]" : ""}`}
+                  >
+                    <Icon
+                      size={20}
+                      paths={["M4 4h16v2.2a2 2 0 0 1 -.6 1.4l-4.4 4.4v7l-6 2v-8.5l-4.5 -4.9a2 2 0 0 1 -.5 -1.3z"]}
+                    />
+                    {filterCount > 0 && <span className={ICON_COUNT}>{filterCount}</span>}
+                  </button>
+                  {showFilters && (
+                    <FiltersPanel
+                      filters={filters}
+                      provinces={provinces}
+                      people={people}
+                      isAdmin={isAdmin}
+                      shown={shown}
+                      active={filterCount > 0}
+                      onChange={setFilters}
+                      onClose={() => setShowFilters(false)}
+                    />
+                  )}
+                </div>
+                <button
+                  type="button"
+                  data-legend-toggle
+                  aria-expanded={view === "map" ? mapLegend : undefined}
+                  aria-label="Legenda"
+                  title="Legenda"
+                  onClick={() => {
+                    setShowFilters(false)
+                    if (view === "map") setMapLegend((v) => !v)
+                    else setShowLegend(true)
+                  }}
+                  className={`${ICON_BTN} ${view === "map" && mapLegend ? "bg-[#f0f0f0]" : ""}`}
+                >
+                  <Icon size={20} paths={["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 9h.01", "M11 12h1v4h1"]} />
+                </button>
+              </>
+            )}
+            <NotificationBell
+              items={bell}
+              currentUserId={currentUserId}
+              colleagues={calendarColleagues}
+              currentUserName={currentUserName}
+              googleConnected={googleConnected}
             />
-          </label>
-          <button
-            type="button"
-            onClick={() => setNewStage(STAGES[0].id)}
-            aria-label="Nuova opportunità"
-            title="Nuova opportunità"
-            className={`flex h-[52px] w-[52px] cursor-pointer items-center justify-center rounded-full bg-[#111111] text-white transition-colors duration-150 hover:bg-[#2b2b2b] ${FOCUS}`}
-          >
-            <Icon paths={PATHS.plus} size={22} stroke={2.2} />
-          </button>
-          {view !== "history" && (
-            <>
-          <div ref={filtersRef} className="sm:relative">
             <button
               type="button"
-              onClick={() => setShowFilters((v) => !v)}
-              aria-haspopup="dialog"
-              aria-expanded={showFilters}
-              className={`${TOOL} ${showFilters || filterCount > 0 ? RING_ON : RING}`}
+              onClick={() => setNewStage(STAGES[0].id)}
+              aria-label="Nuova opportunità"
+              title="Nuova opportunità"
+              className={`ml-2 flex h-[52px] w-[52px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#111111] text-white transition-[background-color,transform] duration-150 hover:bg-[#2b2b2b] active:scale-[0.96] ${FOCUS}`}
             >
-              <Icon
-                size={18}
-                paths={["M4 4h16v2.2a2 2 0 0 1 -.6 1.4l-4.4 4.4v7l-6 2v-8.5l-4.5 -4.9a2 2 0 0 1 -.5 -1.3z"]}
-              />
-              Filtri
-              {filterCount > 0 && (
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#111111] px-1.5 text-[12px] text-white">
-                  {filterCount}
-                </span>
-              )}
+              <Icon paths={PATHS.plus} size={22} stroke={2.2} />
             </button>
-            {showFilters && (
-              <FiltersPanel
-                filters={filters}
-                provinces={provinces}
-                people={people}
-                isAdmin={isAdmin}
-                shown={shown}
-                active={filterCount > 0}
-                onChange={setFilters}
-                onClose={() => setShowFilters(false)}
-              />
-            )}
+            <Link
+              href="/focus"
+              className={`flex h-[52px] shrink-0 items-center gap-2 rounded-full bg-[#3b3fb0] px-[26px] text-[15px] font-semibold text-white no-underline transition-[background-color,transform] duration-150 hover:bg-[#32359a] active:scale-[0.97] ${FOCUS}`}
+            >
+              <Icon size={18} paths={["M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"]} />
+              Focus
+            </Link>
           </div>
-          <button
-            type="button"
-            data-legend-toggle
-            aria-expanded={view === "map" ? mapLegend : undefined}
-            onClick={() => {
-              setShowFilters(false)
-              if (view === "map") setMapLegend((v) => !v)
-              else setShowLegend(true)
-            }}
-            className={`${TOOL} ${view === "map" && mapLegend ? RING_ON : RING}`}
-          >
-            <Icon size={18} paths={["M3 12a9 9 0 1 0 18 0a9 9 0 0 0 -18 0", "M12 9h.01", "M11 12h1v4h1"]} />
-            Legenda
-          </button>
-            </>
-          )}
-          <Link
-            href="/focus"
-            className={`flex h-[52px] items-center gap-2 rounded-full bg-[#3b3fb0] px-[22px] text-[14px] font-semibold text-white no-underline transition-[background-color,transform] duration-150 hover:bg-[#32359a] active:scale-[0.97] ${FOCUS}`}
-          >
-            <Icon size={18} paths={["M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"]} />
-            Focus
-          </Link>
-          <NotificationBell
-            items={bell}
-            currentUserId={currentUserId}
-            colleagues={calendarColleagues}
-            currentUserName={currentUserName}
-            googleConnected={googleConnected}
-          />
         </div>
         {error && (
           <p role="alert" className="text-center text-[14px] font-medium text-[#c13515]">
@@ -684,7 +716,7 @@ function FiltersPanel({
     <div
       role="dialog"
       aria-label="Filtri"
-      className={`fixed inset-x-4 bottom-4 z-40 flex max-h-[calc(100dvh-5rem)] flex-col gap-[18px] overflow-y-auto rounded-[28px] p-5 text-left duration-150 animate-in fade-in sm:absolute sm:inset-x-auto sm:top-full sm:bottom-auto sm:left-1/2 sm:mt-2.5 sm:max-h-[calc(100dvh-200px)] sm:w-[420px] sm:-translate-x-1/2 ${POPOVER}`}
+      className={`fixed inset-x-4 bottom-4 z-40 flex max-h-[calc(100dvh-5rem)] flex-col gap-[18px] overflow-y-auto rounded-[28px] p-5 text-left duration-150 animate-in fade-in sm:absolute sm:inset-x-auto sm:top-full sm:bottom-auto sm:left-1/2 sm:mt-3 sm:max-h-[calc(100dvh-200px)] sm:w-[420px] sm:-translate-x-1/2 ${POPOVER}`}
     >
       {isAdmin && (
         <div className="flex flex-col gap-2.5">

@@ -95,11 +95,11 @@ export function NotificationBell({
         aria-controls={panelId}
         aria-label={unread ? `Notifiche, ${unread} nuove` : "Notifiche"}
         title="Notifiche"
-        className={`relative flex h-[52px] w-[52px] cursor-pointer items-center justify-center rounded-full bg-white text-[#222222] transition-shadow duration-150 ${open ? "shadow-[inset_0_0_0_1.5px_#111111]" : "shadow-[inset_0_0_0_1px_#dddddd] hover:shadow-[inset_0_0_0_1px_#bdbdbd]"} ${FOCUS}`}
+        className={`relative flex h-11 w-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#222222] transition-colors duration-150 hover:bg-[#f0f0f0] ${open ? "bg-[#f0f0f0]" : ""} ${FOCUS}`}
       >
         <Icon paths={BELL} size={20} />
         {unread > 0 && (
-          <span className="absolute top-2 right-2 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#111111] px-1 text-[11px] font-semibold text-white tabular-nums shadow-[0_0_0_2px_#ffffff]">
+          <span className="absolute top-0.5 right-0.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#111111] px-1 text-[11px] font-semibold text-white tabular-nums shadow-[0_0_0_2px_#ffffff]">
             {unread}
           </span>
         )}
@@ -110,7 +110,7 @@ export function NotificationBell({
           id={panelId}
           role="dialog"
           aria-label="Notifiche"
-          className="bell-in absolute top-[60px] right-4 left-4 z-40 flex max-h-[min(640px,calc(100dvh-120px))] flex-col overflow-hidden rounded-[24px] bg-white shadow-[0_0_0_1px_#e5e5e5,0_24px_60px_-20px_rgba(0,0,0,0.25)] sm:right-0 sm:left-auto sm:w-[420px]"
+          className="bell-in absolute top-[56px] right-4 left-4 z-40 flex max-h-[min(640px,calc(100dvh-120px))] flex-col overflow-hidden rounded-[24px] bg-white shadow-[0_0_0_1px_#e5e5e5,0_24px_60px_-20px_rgba(0,0,0,0.25)] sm:right-0 sm:left-auto sm:w-[420px]"
         >
           <div className="flex items-baseline justify-between px-5 pt-5 pb-3">
             <h2 className="text-[17px] font-semibold text-[#111111]">Notifiche</h2>
