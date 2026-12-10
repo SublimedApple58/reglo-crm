@@ -37,7 +37,7 @@ const STEPS: { key: string; tag: string; title: string; text: string; shot: stri
     mascot: "/timly/timly-cappellino.png",
     mascotClass: "right-0 bottom-0 h-[286px]",
     // Card appena sopra: il cappellino la sfiora (Gabriele, 10/12/2026)
-    artTop: "top-[150px]",
+    artTop: "top-[164px]",
   },
   {
     key: "storico",
@@ -248,7 +248,7 @@ function StoricoArt({ people }: { people: NovitaTeam["people"] }) {
   const moves: { from: string; to: string; school: string; time: string; via: string }[] = [
     { from: "da_chiamare", to: "appuntamento", school: "Autoscuola Lago", time: "12:07", via: "dalla Pipeline" },
     { from: "non_risponde", to: "da_richiamare", school: "Autoscuola Sole", time: "11:46", via: "da Focus" },
-    { from: "da_chiamare", to: "appuntamento", school: "Autoscuola Centro", time: "11:20", via: "da una prenotazione" },
+    { from: "da_chiamare", to: "appuntamento", school: "Autoscuola Centro", time: "11:20", via: "" },
   ];
   return (
     <div className={`w-[420px] ${CARD}`}>
@@ -273,7 +273,7 @@ function StoricoArt({ people }: { people: NovitaTeam["people"] }) {
                   {getStage(m.from).label} →
                   <span className="h-1.5 w-1.5 rounded-full" style={{ background: getStage(m.to).color }} />
                   <span className="font-medium text-[#111111]">{getStage(m.to).label}</span>
-                  <span className="text-[#9a9a9a]">· {m.via}</span>
+                  {m.via && <span className="text-[#9a9a9a]">· {m.via}</span>}
                 </span>
               </span>
               <span className="text-[12px] text-[#8a8a8a] tabular-nums">{m.time}</span>
