@@ -170,7 +170,7 @@ type NavItem = {
 // Ordine e tag delle specifiche CRM Sales, sezione 12 (Sidebar.dc.html)
 const DRIVE_URL = "https://drive.google.com/drive/folders/0AO7mn34VlK4AUk9PVA";
 const navItems: NavItem[] = [
-  { label: "Home", href: "/", icon: ICONS.home, note: "NEW" },
+  { label: "Home", href: "/", icon: ICONS.home },
   {
     label: "Pipeline",
     href: "/pipeline",
@@ -188,7 +188,6 @@ const navItems: NavItem[] = [
     label: "Classifica",
     href: "/classifica",
     icon: ICONS.classifica,
-    note: "NEW",
   },
   { label: "Disponibilità", href: "/disponibilita", icon: ICONS.disponibilita },
   { label: "Calcolatore", href: "/calcolatore", icon: ICONS.calcolatore },

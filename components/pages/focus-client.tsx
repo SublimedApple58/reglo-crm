@@ -474,7 +474,7 @@ export function FocusClient({
                   <span className="text-[14px] font-semibold">{alertText(soon.title, soon.demo, minutesBetween(soon.start, now.wall))}</span>
                   <button
                     type="button"
-                    onClick={() => router.push("/")}
+                    onClick={() => router.push("/pipeline")}
                     className={`h-9 cursor-pointer rounded-full bg-[#3b3fb0] px-3.5 text-[13px] font-semibold text-white hover:bg-[#32359a] ${RING}`}
                   >
                     Esci da Focus
@@ -492,7 +492,8 @@ export function FocusClient({
               </div>
             )}
 
-            <Link href="/" aria-label="Esci da Focus" title="Esci da Focus" className={`${ROUND} ${RING}`}>
+            {/* Uscendo si torna sempre alla Pipeline, da qualunque pagina si sia entrati (Gabriele, 10/12/2026) */}
+            <Link href="/pipeline" aria-label="Esci da Focus" title="Esci da Focus" className={`${ROUND} ${RING}`}>
               <Icon paths={PATHS.x} size={20} />
             </Link>
           </div>

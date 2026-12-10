@@ -342,7 +342,10 @@ function BookingLink({ url }: { url: string | null }) {
   }
   return (
     <div className="mt-4 flex max-w-full flex-wrap items-center gap-x-3 gap-y-2">
-      <span className="text-[14px] font-medium text-[#222222]">Il tuo link</span>
+      <span className="flex items-center gap-2 text-[14px] font-medium text-[#222222]">
+        Il tuo link
+        <span className="rounded-full bg-[#d9f99d] px-2 py-[3px] text-[11px] font-semibold tracking-[0.2px] text-[#3f6212]">NEW</span>
+      </span>
       <a
         href={url}
         target="_blank"
