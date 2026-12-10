@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import { activities, autoscuole, users } from "@/lib/db/schema"
 import { addDays } from "@/lib/availability"
 import { BOOKING_MARK, bookingLabel } from "@/lib/booking"
+import { manageUrl } from "@/lib/booking-token"
 import { sendBookingReminder } from "@/lib/email"
 import { instantFromWall, wallFromInstant } from "@/lib/rome-time"
 
@@ -23,6 +24,7 @@ export async function GET(request: Request) {
 
   const rows = await db
     .select({
+      id: activities.id,
       scheduledAt: activities.scheduledAt,
       meetLink: activities.meetLink,
       body: activities.body,
@@ -61,6 +63,7 @@ export async function GET(request: Request) {
           when: bookingLabel(wallFromInstant(r.scheduledAt)),
           minutes: Number(lines.find((l) => l.startsWith("Durata: "))?.match(/\d+/)?.[0] ?? 45),
           meetLink: r.meetLink,
+          manageLink: manageUrl(r.id),
           sales: { name: r.salesName, email: r.salesEmail, phone: r.salesPhone },
         })
       )

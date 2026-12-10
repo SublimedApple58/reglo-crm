@@ -114,11 +114,11 @@ export function NotificationBell({
         >
           <div className="flex items-baseline justify-between px-5 pt-5 pb-3">
             <h2 className="text-[17px] font-semibold text-[#111111]">Notifiche</h2>
-            <span className="text-[13px] text-[#8a8a8a]">Richieste di demo fuori orario</span>
+            <span className="text-[13px] text-[#8a8a8a]">Prenotazioni online</span>
           </div>
           {items.length === 0 ? (
             <p className="px-5 pt-6 pb-10 text-center text-[15px] text-[#6a6a6a]">
-              Nessuna richiesta. Quando un cliente chiede un orario fuori dalle tue disponibilità, arriva qui.
+              Niente di nuovo. Qui arrivano le richieste fuori orario e le demo che i clienti spostano o annullano.
             </p>
           ) : (
             <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
@@ -131,7 +131,7 @@ export function NotificationBell({
                       <span
                         aria-hidden
                         className="mt-[7px] h-2 w-2 shrink-0 rounded-full"
-                        style={{ background: openNow ? REQUEST_YELLOW : "#d4d4d4" }}
+                        style={{ background: item.kind === "richiesta" ? (openNow ? REQUEST_YELLOW : "#d4d4d4") : item.read ? "#d4d4d4" : "#111111" }}
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline justify-between gap-3">
@@ -150,14 +150,23 @@ export function NotificationBell({
                           <span className="shrink-0 text-[12px] text-[#8a8a8a]">{ago(item.createdAt)}</span>
                         </div>
                         <p className="mt-0.5 text-[14px] text-[#222222] tabular-nums">
-                          Chiede la demo {requestWhen(r.start)} · {r.minutes} min
+                          {item.kind === "annullata" ? (
+                            <>Ha annullato la demo di {requestWhen(r.start)}</>
+                          ) : item.kind === "spostata" ? (
+                            <>
+                              Ha spostato la demo a {requestWhen(r.start)} · {r.minutes} min
+                              {r.from && <span className="block text-[13px] text-[#8a8a8a] line-through">{requestWhen(r.from)}</span>}
+                            </>
+                          ) : (
+                            <>Chiede la demo {requestWhen(r.start)} · {r.minutes} min</>
+                          )}
                         </p>
                         <p className="mt-0.5 truncate text-[13px] text-[#6a6a6a]">
                           {r.name} · {r.phone}
                           {item.salesId !== currentUserId && item.salesName ? ` · per ${item.salesName}` : ""}
                         </p>
-                        {r.notes && <p className="mt-1 line-clamp-2 text-[13px] text-[#6a6a6a] italic">«{r.notes}»</p>}
-                        {openNow ? (
+                        {(r.reason || r.notes) && <p className="mt-1 line-clamp-2 text-[13px] text-[#6a6a6a] italic">«{r.reason || r.notes}»</p>}
+                        {item.kind !== "richiesta" ? null : openNow ? (
                           <div className="mt-3 flex flex-wrap gap-2">
                             <button
                               type="button"

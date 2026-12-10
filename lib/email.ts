@@ -34,6 +34,10 @@ type BookingMail = {
   when: string
   minutes: number
   meetLink: string | null
+  /** Pagina della demo con Riprogramma e Annulla. */
+  manageLink?: string
+  /** Demo spostata dal prospect: oggetto e testo «spostata». */
+  moved?: boolean
   sales: { name: string; email: string; phone: string | null }
 }
 
@@ -52,17 +56,24 @@ function meetButton(link: string | null) {
   return `<p style="margin:24px 0"><a href="${esc(link)}" style="display:inline-block;background:#111111;color:#ffffff;text-decoration:none;font-weight:600;padding:12px 22px;border-radius:999px">Entra nella call</a></p>`
 }
 
-/** Subito dopo la prenotazione. */
+function manage(link: string | undefined) {
+  if (!link) return ""
+  const a = (label: string) => `<a href="${esc(link)}" style="color:#111111;text-decoration:underline">${label}</a>`
+  return `<p style="margin:16px 0 0;font-size:14px;color:#6a6a6a">Hai bisogno di fare una modifica? ${a("Riprogramma")} o ${a("Annulla")}</p>`
+}
+
+/** Subito dopo la prenotazione (e dopo uno spostamento fatto dal prospect). */
 export function sendBookingConfirmation(m: BookingMail) {
   const first = m.name.split(" ")[0]
   const html = layout(
     `<p style="margin:0">Ciao ${esc(first)},</p>
-<p style="margin:16px 0 0">grazie per aver prenotato la demo di Reglo per ${esc(m.autoscuola)}. Ci vediamo <strong style="color:#111111">${esc(m.when)}</strong> in videochiamata, dura circa ${m.minutes} minuti.</p>
+<p style="margin:16px 0 0">${m.moved ? `la demo di Reglo per ${esc(m.autoscuola)} è stata spostata. Ci vediamo` : `grazie per aver prenotato la demo di Reglo per ${esc(m.autoscuola)}. Ci vediamo`} <strong style="color:#111111">${esc(m.when)}</strong> in videochiamata, dura circa ${m.minutes} minuti.</p>
 ${meetButton(m.meetLink)}
-<p style="margin:0">Vi è arrivato anche l’invito di Google Calendar: accettatelo così vi resta in agenda. Se dovete spostare l’appuntamento rispondete pure a questa email.</p>`,
+<p style="margin:0">${m.moved ? "L’invito di Google Calendar è già aggiornato con il nuovo orario." : "Vi è arrivato anche l’invito di Google Calendar: accettatelo così vi resta in agenda."}</p>
+${manage(m.manageLink)}`,
     m.sales
   )
-  return send(m.to, `Demo Reglo confermata: ${m.when}`, html, m.sales.email)
+  return send(m.to, m.moved ? `Demo Reglo spostata: ${m.when}` : `Demo Reglo confermata: ${m.when}`, html, m.sales.email)
 }
 
 /** Il giorno prima (cron /api/cron/promemoria-prenotazioni). */
@@ -72,7 +83,8 @@ export function sendBookingReminder(m: BookingMail) {
     `<p style="margin:0">Ciao ${esc(first)},</p>
 <p style="margin:16px 0 0">vi ricordiamo la demo di Reglo di domani, <strong style="color:#111111">${esc(m.when)}</strong>. In ${m.minutes} minuti vi mostriamo come gestire guide, istruttori e allievi in un solo posto.</p>
 ${meetButton(m.meetLink)}
-<p style="margin:0">Se non riuscite più a esserci rispondete a questa email e troviamo un altro orario.</p>`,
+<p style="margin:0">Se non riuscite più a esserci potete spostarla o annullarla da qui sotto, oppure rispondete a questa email.</p>
+${manage(m.manageLink)}`,
     m.sales
   )
   return send(m.to, `Domani la demo Reglo: ${m.when}`, html, m.sales.email)

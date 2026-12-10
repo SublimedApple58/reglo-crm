@@ -14,6 +14,7 @@ import { isRequestData, requestWhen, type RequestData } from "@/lib/notification
 
 export type BellItem = {
   id: number
+  kind: string
   autoscuolaId: string | null
   autoscuolaName: string
   salesId: string
@@ -45,6 +46,7 @@ export async function getBell(): Promise<BellItem[]> {
     .filter((r) => isRequestData(r.n.data))
     .map((r) => ({
       id: r.n.id,
+      kind: r.n.kind,
       autoscuolaId: r.n.autoscuolaId,
       autoscuolaName: r.autoscuolaName ?? (r.n.data as RequestData).autoscuola,
       salesId: r.n.userId,
@@ -104,9 +106,9 @@ export async function confirmRequest(id: number) {
   if (taken.length === 0) throw new Error("Questa richiesta è già stata gestita")
 
   try {
-    const { meetLink } = await scheduleDemo(calendar, row.userId, row.autoscuolaId, school?.assignedTo ?? null, request)
+    const { meetLink, activityId } = await scheduleDemo(calendar, row.userId, row.autoscuolaId, school?.assignedTo ?? null, request)
     await removeRequestEvent(row.userId, request.eventId)
-    await confirmationEmail(row.userId, sales?.name ?? "", request, meetLink)
+    await confirmationEmail(row.userId, sales?.name ?? "", request, meetLink, activityId)
   } catch (e) {
     await db.update(notifications).set({ status: "aperta", handledAt: null, handledBy: null }).where(eq(notifications.id, id))
     console.error("Demo della richiesta non creata", e)
