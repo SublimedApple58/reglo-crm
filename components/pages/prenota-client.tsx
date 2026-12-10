@@ -178,7 +178,6 @@ export function PrenotaClient({
   const [done, setDone] = useState<{ start: string; email: string; salesName: string } | null>(null)
   const [showGuests, setShowGuests] = useState(false)
   const [country, setCountry] = useState<Country>({ code: "IT", dial: "39" })
-  const [consent, setConsent] = useState(false)
   const [isPending, startTransition] = useTransition()
 
   const free = slotsBy[minutes]
@@ -256,7 +255,7 @@ export function PrenotaClient({
     if (!start || isPending) return
     // Fuori dall'Italia il numero porta il prefisso davanti
     const phone = country.code === "IT" || !form.phone.trim() ? form.phone : `+${country.dial} ${form.phone.trim().replace(/^\+\d+\s*/, "")}`
-    const input = { ...form, phone, consent, slug, start, minutes, request: isRequest }
+    const input = { ...form, phone, slug, start, minutes, request: isRequest }
     const check = parseBooking(input, Object.fromEntries(provinces.map((p) => [p.code, p.name])))
     if (typeof check === "string") {
       setError(check)
@@ -513,24 +512,13 @@ export function PrenotaClient({
                 className="absolute -left-[9999px] h-px w-px opacity-0"
               />
             </div>
-            <label className="mt-8 flex cursor-pointer items-start gap-3 text-[14px] leading-5 text-[#4a4a4a]">
-              <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="peer sr-only" />
-              <span
-                aria-hidden="true"
-                className={`mt-px flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[5px] transition-colors duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[#111111] ${
-                  consent ? "bg-[#111111] text-white" : "bg-white shadow-[inset_0_0_0_1.5px_#cfcfcf]"
-                }`}
-              >
-                {consent && <Icon paths={PATHS.check} size={13} stroke={3} />}
-              </span>
-              <span>
-                Acconsento al trattamento dei dati personali per comunicazioni da Reglo in conformità con la{" "}
-                <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className="text-[#111111] underline underline-offset-2">
-                  privacy policy
-                </a>{" "}
-                di Reglo.
-              </span>
-            </label>
+            <p className="mt-8 text-[14px] leading-5 text-[#6a6a6a]">
+              Confermando acconsenti al trattamento dei dati personali per comunicazioni da Reglo in conformità con la{" "}
+              <a href={PRIVACY_URL} target="_blank" rel="noreferrer" className="text-[#111111] underline underline-offset-2">
+                privacy policy
+              </a>{" "}
+              di Reglo.
+            </p>
             {error && (
               <p role="alert" className={`mt-3 text-[14px] font-medium text-[#c13515] ${ENTER}`}>
                 {error}

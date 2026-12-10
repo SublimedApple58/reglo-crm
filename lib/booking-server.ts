@@ -167,13 +167,9 @@ function toRequestData(data: BookingData, eventId: string | null): RequestData {
     province: data.province,
     guests: data.guests,
     notes: data.notes ?? "",
-    consent: data.consent,
     eventId,
   }
 }
-
-/** Nell'invito Google (lo legge anche il prospect) niente riga del consenso: resta solo nello storico. */
-const forInvite = (details: string) => details.split("\n").filter((l) => !l.startsWith("Consenso comunicazioni:")).join("\n")
 
 function detailsOf(d: RequestData) {
   return [
@@ -184,7 +180,6 @@ function detailsOf(d: RequestData) {
     `Email: ${d.email}`,
     ...(d.guests.length ? [`Ospiti: ${d.guests.join(", ")}`] : []),
     ...(d.notes ? [`Note: ${d.notes}`] : []),
-    `Consenso comunicazioni: ${d.consent ? "sì" : "no"}`,
   ].join("\n")
 }
 
@@ -314,7 +309,7 @@ export async function scheduleDemo(calendar: Calendar, salesId: string, autoscuo
     sendUpdates: "all",
     requestBody: {
       summary: title,
-      description: `${forInvite(details)}\n\nLink CRM: ${CRM_URL}/autoscuola/${autoscuolaId}`,
+      description: `${details}\n\nLink CRM: ${CRM_URL}/autoscuola/${autoscuolaId}`,
       start: { dateTime: start.toISOString(), timeZone: "Europe/Rome" },
       end: { dateTime: end.toISOString(), timeZone: "Europe/Rome" },
       attendees: guests.map((g) => ({ email: g.email, ...(g.displayName ? { displayName: g.displayName } : {}) })),
@@ -355,7 +350,7 @@ export async function scheduleDemo(calendar: Calendar, salesId: string, autoscuo
         calendarId: "primary",
         eventId,
         sendUpdates: "none",
-        requestBody: { description: `${forInvite(details)}\n\nPer spostare o annullare la demo: ${manageUrl(activity.id)}\n\nLink CRM: ${CRM_URL}/autoscuola/${autoscuolaId}` },
+        requestBody: { description: `${details}\n\nPer spostare o annullare la demo: ${manageUrl(activity.id)}\n\nLink CRM: ${CRM_URL}/autoscuola/${autoscuolaId}` },
       })
     } catch (e) {
       console.error("Link di gestione non messo nell'invito", e)
@@ -408,7 +403,7 @@ async function createRequest(data: BookingData, person: BookablePerson, existing
         sendUpdates: "none",
         requestBody: {
           summary: `Richiesta demo: ${data.autoscuola} (da confermare)`,
-          description: `${forInvite(details)}\n\nLink CRM: ${CRM_URL}/autoscuola/${autoscuolaId}`,
+          description: `${details}\n\nLink CRM: ${CRM_URL}/autoscuola/${autoscuolaId}`,
           start: { dateTime: start.toISOString(), timeZone: "Europe/Rome" },
           end: { dateTime: new Date(start.getTime() + data.minutes * 60_000).toISOString(), timeZone: "Europe/Rome" },
           status: "tentative",

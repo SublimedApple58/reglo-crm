@@ -16,8 +16,6 @@ export type RequestData = {
   province: string
   guests: string[]
   notes: string
-  /** Consenso alle comunicazioni da Reglo (casella del modulo). */
-  consent?: boolean
   /** Evento «Richiesta demo … (da confermare)» sul calendario del sales: si toglie quando la richiesta è gestita. */
   eventId: string | null
   /** «spostata»: l'orario di prima. */
