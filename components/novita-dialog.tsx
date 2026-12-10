@@ -8,12 +8,12 @@ import { Dialog, FOCUS, Icon, PATHS, SalesAvatar } from "@/components/sales-ui";
 // Popup delle novità (specs CRM Sales sezione 13, NovitaPopup.dc.html): si apre dalla card in fondo al menu.
 // A sinistra testo e navigazione, a destra lo screenshot vero della funzione su grigio chiaro, con la
 // mascotte di Timly sopra all'immagine, in basso a sinistra (Gabriele, 10/12/2026): rossa che sbuca dal lato per
-// Timly, blu in piedi per la Campanella, verde con la lente per lo Storico.
+// Timly, blu con il cappellino che sbuca dal basso per la Campanella, verde con la lente per lo Storico.
 // Sotto i 1024px lo screenshot va sopra il testo, più piccolo e senza mascotte.
 
 // Novità del 10/12/2026 (Gabriele): Timly, Campanella, Storico. Timly ha lo screenshot vero (`shot`);
 // Campanella e Storico mostrano un esempio disegnato (`shot` vuoto): lo Storico con i sales veri del team.
-const STEPS: { key: string; tag: string; title: string; text: string; shot: string; shotAlt: string; mascot: string; peek?: boolean }[] = [
+const STEPS: { key: string; tag: string; title: string; text: string; shot: string; shotAlt: string; mascot: string; mascotClass: string }[] = [
   {
     key: "timly",
     tag: "Timly",
@@ -23,7 +23,7 @@ const STEPS: { key: string; tag: string; title: string; text: string; shot: stri
     shotAlt: "La pagina di prenotazione: Analisi Strategica Autoscuola, il calendario di dicembre e gli orari liberi",
     // Timly rosso che sbuca dal lato sinistro, a metà altezza (Gabriele, 10/12/2026)
     mascot: "/timly/timly-sbuca.png",
-    peek: true,
+    mascotClass: "bottom-0 left-0 h-[210px]",
   },
   {
     key: "richieste",
@@ -32,7 +32,9 @@ const STEPS: { key: string; tag: string; title: string; text: string; shot: stri
     text: "Se un cliente sceglie un orario in cui non siete liberi, non parte nessun invito: vi arriva una richiesta nella campanella accanto a Focus e la card in Pipeline ha la cornice gialla. Confermate l'orario con un clic oppure ne proponete un altro.",
     shot: "",
     shotAlt: "",
-    mascot: "/timly/timly-blu.png",
+    // Timly blu con il cappellino da notte che sbuca dal basso (Gabriele, 10/12/2026)
+    mascot: "/timly/timly-cappellino.png",
+    mascotClass: "bottom-0 left-8 h-[200px]",
   },
   {
     key: "storico",
@@ -42,6 +44,7 @@ const STEPS: { key: string; tag: string; title: string; text: string; shot: stri
     shot: "",
     shotAlt: "",
     mascot: "/timly/timly-lente.png",
+    mascotClass: "bottom-5 left-6 h-[170px]",
   },
 ];
 
@@ -191,9 +194,7 @@ export function NovitaDialog({ onClose }: { onClose: () => void }) {
           alt=""
           aria-hidden
           draggable={false}
-          className={`pointer-events-none absolute z-[3] w-auto select-none max-lg:hidden ${
-            current.peek ? "bottom-0 left-0 h-[210px]" : "bottom-5 left-6 h-[170px]"
-          } ${ART}`}
+          className={`pointer-events-none absolute z-[3] w-auto select-none max-lg:hidden ${current.mascotClass} ${ART}`}
         />
       </div>
     </Dialog>
