@@ -106,7 +106,7 @@ export function ClassificaClient({ data, todayIndex }: { data: LeaderboardWeek; 
                       <Icon paths={CROWN} size={24} />
                     </span>
                   )}
-                  <span className="rounded-full" style={{ boxShadow: `0 0 0 3px #ffffff, 0 0 0 ${first ? "5px #b8901a" : "4px #e3e3e3"}` }}>
+                  <span className="flex rounded-full" style={{ boxShadow: `0 0 0 3px #ffffff, 0 0 0 ${first ? "5px #b8901a" : "4px #e3e3e3"}` }}>
                     <SalesAvatar person={p} size={first ? 72 : 56} />
                   </span>
                   <span className="text-[16px] font-bold text-[#111111]">{p.name}</span>
