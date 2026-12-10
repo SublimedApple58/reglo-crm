@@ -8,7 +8,7 @@ import { Dialog, FOCUS, Icon, PATHS, SalesAvatar } from "@/components/sales-ui";
 // Popup delle novità (specs CRM Sales sezione 13, NovitaPopup.dc.html): si apre dalla card in fondo al menu.
 // A sinistra testo e navigazione, a destra lo screenshot vero della funzione su grigio chiaro, con la
 // mascotte di Timly sopra all'immagine, in basso a sinistra (Gabriele, 10/12/2026): rossa che sbuca dal lato per
-// Timly, blu con il cappellino che sbuca da destra per la Campanella, verde con la lente che sbuca da destra per lo Storico. Le card disegnate passano dietro al pupazzo (`artTop`).
+// Timly, blu con il cappellino che sbuca da destra per la Campanella, verde con la lente che sbuca dal basso al centro per lo Storico. Le card disegnate passano dietro al pupazzo (`artTop`).
 // Sotto i 1024px lo screenshot va sopra il testo, più piccolo e senza mascotte.
 
 // Novità del 10/12/2026 (Gabriele): Timly, Campanella, Storico. Timly ha lo screenshot vero (`shot`);
@@ -38,7 +38,7 @@ const STEPS: { key: string; tag: string; title: string; text: string; shot: stri
     mascot: "/timly/timly-cappellino.png",
     mascotClass: "-right-14 bottom-0 h-[300px]",
     // Card più in basso: passa dietro al cappellino, come lo screenshot dietro al Timly rosso
-    artTop: "top-[170px]",
+    artTop: "top-[128px]",
   },
   {
     key: "storico",
@@ -47,10 +47,10 @@ const STEPS: { key: string; tag: string; title: string; text: string; shot: stri
     text: "Nella Pipeline c'è una terza vista, Storico: tutti gli spostamenti del team giorno per giorno, con chi li ha fatti, a che ora e da dove, dalla Pipeline, dalla scheda, da Focus o da una prenotazione. Da Filtri scegliete una persona.",
     shot: "",
     shotAlt: "",
-    // Timly verde con la lente che sbuca da destra; la card passa dietro (Gabriele, 10/12/2026)
+    // Timly verde con la lente che sbuca dal basso, al centro; la card passa appena dietro (Gabriele, 10/12/2026)
     mascot: "/timly/timly-lente.png",
-    mascotClass: "-right-6 bottom-0 h-[272px]",
-    artTop: "top-[150px]",
+    mascotClass: "bottom-0 left-1/2 -translate-x-1/2 h-[272px]",
+    artTop: "top-[112px]",
   },
 ];
 
