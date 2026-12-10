@@ -109,11 +109,9 @@ export function PipelineHistory({ people, search }: { people: Person[]; search: 
 
   return (
     <div className="mx-auto flex w-full max-w-[860px] flex-col pb-16">
-      <div className="flex flex-wrap items-center justify-between gap-3 pb-2">
-        <div>
-          <h2 className="text-[22px] font-semibold tracking-[-0.3px] text-[#111111]">Storico</h2>
-          <p className="mt-0.5 text-[14px] text-[#6a6a6a]">Chi ha spostato cosa, quando e da dove.</p>
-        </div>
+      {/* Il titolo sta già nella scheda «Storico» della barra in alto (Gabriele, 10/12/2026) */}
+      <div className="relative flex items-center justify-end pb-2">
+        <h2 className="sr-only">Storico</h2>
         <div className="relative w-[240px]">
           <SelectMenu label="Persona" value={userId} options={personOptions} onChange={setUserId} check />
         </div>
