@@ -59,6 +59,8 @@ type Content = {
   noPlace?: boolean
   whenNote?: string
   manageLink?: string
+  /** Annullata: piede grigio «Vuoi fissare un altro incontro? Prenota di nuovo». */
+  bookAgain?: string
   m: BookingMail
 }
 
@@ -132,7 +134,13 @@ function render(c: Content): Rendered {
       </td></tr>`
     : ""
 
-  const footer = c.manageLink
+  const band = `bgcolor="${C.band}" align="center" style="background:${C.band}; padding:20px 32px; border-top:1px solid ${C.line}; border-radius:0 0 16px 16px; font-family:${FONT}; font-size:14px; color:${C.muted};"`
+  const footer = c.bookAgain
+    ? `<tr><td ${band}>
+        Vuoi fissare un altro incontro?&nbsp;
+        <a href="${esc(c.bookAgain)}" style="color:${C.ink}; font-weight:600; text-decoration:none;">Prenota di nuovo</a>
+      </td></tr>`
+    : c.manageLink
     ? `<tr><td bgcolor="${C.band}" align="center" style="background:${C.band}; padding:20px 32px; border-top:1px solid ${C.line}; border-radius:0 0 16px 16px; font-family:${FONT}; font-size:14px; color:${C.muted};">
         Hai bisogno di una modifica?&nbsp;
         <a href="${esc(c.manageLink)}/riprogramma" style="color:${C.ink}; font-weight:600; text-decoration:none;">Riprogramma</a>
@@ -219,6 +227,7 @@ function render(c: Content): Rendered {
     `Quando: ${w.day}, ${w.time} (ora italiana)`,
     `Chi: ${m.sales.name} (organizzatore, ${m.sales.email}); ${m.name} (ospite, ${m.to})`,
     ...(c.noPlace ? [] : [`Dove: Google Meet${m.meetLink && !c.struck ? ` ${m.meetLink}` : ""}`]),
+    ...(c.bookAgain ? ["", `Prenota di nuovo: ${c.bookAgain}`] : []),
     ...(c.manageLink ? ["", `Riprogramma: ${c.manageLink}/riprogramma`, `Annulla: ${c.manageLink}?annulla=1`] : []),
     "",
     ...(m.sales.email ? [`Per qualsiasi domanda scrivi a ${firstName(m.sales.name)}: ${m.sales.email}`] : []),
@@ -290,7 +299,7 @@ export function cancelledMail(m: BookingMail): Rendered {
     state: "annullata",
     heading: "La tua demo è stata annullata",
     intro: `Come chiesto, abbiamo annullato la demo. Nessun problema: quando vuoi, scegli un altro orario.`,
-    cta: m.bookAgain ? { label: "Prenota un altro orario", url: m.bookAgain } : null,
+    bookAgain: m.bookAgain,
     struck: true,
     m,
   })
