@@ -16,7 +16,7 @@ const STATES = {
   confermata: { label: "Confermata", bg: "#e3f5ea", fg: "#1f8a4c" },
   ora: { label: "Tra un’ora", bg: "#efeafd", fg: "#6b46c1" },
   spostata: { label: "Spostata", bg: "#fdeedd", fg: "#c2620a" },
-  annullata: { label: "Annullata", bg: "#111111", fg: "#ffffff" },
+  annullata: { label: "Annullata", bg: "#fdecea", fg: "#c13515" },
   richiesta: { label: "Da confermare", bg: "#fdf5d3", fg: "#8a6800" },
 } as const
 type State = keyof typeof STATES
