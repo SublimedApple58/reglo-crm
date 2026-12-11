@@ -46,28 +46,40 @@ export async function bookablePeople(): Promise<BookablePerson[]> {
   return all.filter((p) => connected.has(p.id)).map((p) => ({ ...p, slug: bookingSlug(p, all) }))
 }
 
-/** Impegni su Google; letti a blocchi di 8 settimane (Google non accetta intervalli troppo lunghi). */
+/**
+ * Impegni su Google, letti evento per evento (non con freebusy) per poter saltare quelli del CRM che non
+ * occupano il sales: i richiami «Richiamare …» (`crmCallbackOf`) e i follow up «Conferma demo»
+ * (`crmFollowUpOf`), brevi telefonate che non devono togliere orari alle prenotazioni (Gabriele, 11/12/2026).
+ * Come freebusy: contano solo gli eventi «occupato» (non «libero»), non rifiutati, anche di un giorno intero.
+ */
 async function busyOf(userId: string): Promise<Busy[] | null> {
   const calendar = await getGoogleCalendarClient(userId)
   if (!calendar) return null
   const weeks = bookingWeeks()
-  const chunks: string[][] = []
-  for (let i = 0; i < weeks.length; i += 8) chunks.push(weeks.slice(i, i + 8))
-  const parts = await Promise.all(
-    chunks.map(async (c) => {
-      const res = await calendar.freebusy.query({
-        requestBody: {
-          timeMin: instantFromWall(`${c[0]}T00:00`).toISOString(),
-          timeMax: instantFromWall(`${addDays(c[c.length - 1], 7)}T00:00`).toISOString(),
-          timeZone: "Europe/Rome",
-          items: [{ id: "primary" }],
-        },
-      })
-      if (res.data.calendars?.primary?.errors?.length) throw new Error(JSON.stringify(res.data.calendars.primary.errors))
-      return (res.data.calendars?.primary?.busy ?? []).map((b) => ({ start: Date.parse(b.start!), end: Date.parse(b.end!) }))
+  const out: Busy[] = []
+  let pageToken: string | undefined
+  do {
+    const res = await calendar.events.list({
+      calendarId: "primary",
+      timeMin: instantFromWall(`${weeks[0]}T00:00`).toISOString(),
+      timeMax: instantFromWall(`${addDays(weeks[weeks.length - 1], 7)}T00:00`).toISOString(),
+      singleEvents: true,
+      maxResults: 2500,
+      pageToken,
+      fields: "nextPageToken,items(status,transparency,start,end,attendees(self,responseStatus),extendedProperties/private)",
     })
-  )
-  return parts.flat()
+    for (const e of res.data.items ?? []) {
+      if (e.status === "cancelled" || e.transparency === "transparent") continue
+      const crm = e.extendedProperties?.private
+      if (crm?.crmCallbackOf || crm?.crmFollowUpOf) continue
+      if (e.attendees?.some((a) => a.self && a.responseStatus === "declined")) continue
+      const start = e.start?.dateTime ? Date.parse(e.start.dateTime) : e.start?.date ? instantFromWall(`${e.start.date}T00:00`).getTime() : NaN
+      const end = e.end?.dateTime ? Date.parse(e.end.dateTime) : e.end?.date ? instantFromWall(`${e.end.date}T00:00`).getTime() : NaN
+      if (Number.isFinite(start) && Number.isFinite(end)) out.push({ start, end })
+    }
+    pageToken = res.data.nextPageToken ?? undefined
+  } while (pageToken)
+  return out
 }
 
 type Schedule = { availability: Availability; busy: Busy[] | null }

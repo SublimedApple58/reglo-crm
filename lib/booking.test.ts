@@ -100,6 +100,7 @@ test("feste italiane bloccate", () => {
   assert.equal(isHoliday("2026-12-08"), true)
   assert.equal(isHoliday("2027-03-29"), true) // Pasquetta 2027
   assert.equal(isHoliday("2027-03-28"), true) // Pasqua 2027
-  assert.equal(isHoliday("2026-12-24"), false)
+  assert.equal(isHoliday("2026-12-24"), true)
+  assert.equal(isHoliday("2026-12-23"), false)
   assert.ok(!anySlots(new Date("2026-12-21T06:00:00Z")).some((d) => d.day === "2026-12-25"))
 })
