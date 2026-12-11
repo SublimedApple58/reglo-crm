@@ -3,7 +3,7 @@
 // Grafica copiata dall'email di conferma di Cal.com (Gabriele, 11/12/2026), in bianco e nero: card con
 // testata (logo nero, che regge anche in modalità scura), titolo, righe Cosa / Quando / Chi / Dove
 // separate da fili, piede grigio con Riprogramma e Annulla (aprono direttamente il passo giusto). Tag
-// colorato e icona centrale per stato (`STATES`, icone in public/email/), «Ciao [nome],» a capo. «Entra nella call» solo nel promemoria
+// colorato e icona centrale per stato (`STATES`, icone in public/email/). «Entra nella call» solo nel promemoria
 // di un'ora prima. Tabelle e stile inline perché regga su Outlook e Gmail.
 
 const C = { ink: "#111111", text: "#222222", muted: "#6a6a6a", soft: "#929292", line: "#ececec", band: "#f6f6f6", page: "#f3f3f3" }
@@ -52,7 +52,6 @@ type Content = {
   state: State
   heading: string
   intro: string
-  /** Testo sotto «Ciao [nome],». */
   /** Bottone nero sotto il titolo (promemoria: «Entra nella call»; annullata: «Prenota un altro orario»). */
   cta?: { label: string; url: string } | null
   struck?: boolean
@@ -99,8 +98,6 @@ const row = (label: string, value: string, last = false) => {
     <td valign="top" style="padding:22px 32px 22px 0; font-family:${FONT}; font-size:15px; line-height:1.5; color:${C.ink};${border}">${value}</td>
   </tr>`
 }
-
-const hi = (m: BookingMail) => esc(firstName(m.name))
 
 function render(c: Content): Rendered {
   const { m } = c
@@ -183,7 +180,7 @@ function render(c: Content): Rendered {
               <td align="center" style="padding:18px 32px 0; font-family:${FONT}; font-size:26px; line-height:1.25; font-weight:700; letter-spacing:-0.6px; color:${C.ink};">${esc(c.heading)}</td>
             </tr>
             <tr>
-              <td align="center" style="padding:12px 40px ${c.cta ? "0" : "34px"}; font-family:${FONT}; font-size:16px; line-height:1.55; color:${C.muted};">Ciao ${hi(m)},<br /><br />${c.intro}</td>
+              <td align="center" style="padding:12px 40px ${c.cta ? "0" : "34px"}; font-family:${FONT}; font-size:16px; line-height:1.55; color:${C.muted};">${c.intro}</td>
             </tr>
             ${cta}
             <tr>
@@ -214,8 +211,6 @@ function render(c: Content): Rendered {
   const strip = (t: string) => t.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"')
   const text = [
     c.heading,
-    "",
-    `Ciao ${firstName(m.name)},`,
     "",
     strip(c.intro),
     ...(c.cta ? ["", `${c.cta.label}: ${c.cta.url}`] : []),
