@@ -11,9 +11,11 @@ export const metadata: Metadata = {
 }
 
 /** Pagina della demo prenotata online: dettagli, Aggiungi al calendario, Riprogramma, Annulla. */
-export default async function DemoPage({ params }: { params: Promise<{ token: string }> }) {
+// «?annulla=1» (link «Annulla» delle email) apre subito il riquadro per annullare.
+export default async function DemoPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ annulla?: string }> }) {
   const { token } = await params
+  const { annulla } = await searchParams
   const demo = await loadDemo(token)
   if (!demo) notFound()
-  return <PrenotaDemoClient view={demo} />
+  return <PrenotaDemoClient view={demo} startCancelling={annulla === "1"} />
 }

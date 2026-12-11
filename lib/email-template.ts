@@ -2,12 +2,24 @@
 // aprono nel browser e lo stile si prova senza inviare.
 // Grafica copiata dall'email di conferma di Cal.com (Gabriele, 11/12/2026), in bianco e nero: card con
 // testata (logo nero, che regge anche in modalità scura), titolo, righe Cosa / Quando / Chi / Dove
-// separate da fili, piede grigio con Riprogramma e Annulla. «Entra nella call» solo nel promemoria
+// separate da fili, piede grigio con Riprogramma e Annulla (aprono direttamente il passo giusto). Tag
+// colorato e icona centrale per stato (`STATES`, icone in public/email/), «Ciao [nome],» a capo. «Entra nella call» solo nel promemoria
 // di un'ora prima. Tabelle e stile inline perché regga su Outlook e Gmail.
 
 const C = { ink: "#111111", text: "#222222", muted: "#6a6a6a", soft: "#929292", line: "#ececec", band: "#f6f6f6", page: "#f3f3f3" }
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-const LOGO = "https://sales.reglo.it/email/reglo-logo.png"
+const ASSETS = "https://sales.reglo.it/email"
+const LOGO = `${ASSETS}/reglo-logo.png`
+
+/** Stato della demo: tag colorato in testata e icona al centro (Gabriele, 11/12/2026). */
+const STATES = {
+  confermata: { label: "Confermata", bg: "#e3f5ea", fg: "#1f8a4c" },
+  ora: { label: "Tra un’ora", bg: "#efeafd", fg: "#6b46c1" },
+  spostata: { label: "Spostata", bg: "#fdeedd", fg: "#c2620a" },
+  annullata: { label: "Annullata", bg: "#111111", fg: "#ffffff" },
+  richiesta: { label: "Da confermare", bg: "#fdf5d3", fg: "#8a6800" },
+} as const
+type State = keyof typeof STATES
 const SITE = "https://www.reglo.it"
 const TITLE = "Analisi Strategica Autoscuola"
 const ABOUT =
@@ -37,10 +49,10 @@ export type Rendered = { subject: string; html: string; text: string }
 type Content = {
   subject: string
   preheader: string
-  /** Stato in testata, a destra del logo: «Confermata», «Annullata»… */
-  status: string
+  state: State
   heading: string
   intro: string
+  /** Testo sotto «Ciao [nome],». */
   /** Bottone nero sotto il titolo (promemoria: «Entra nella call»; annullata: «Prenota un altro orario»). */
   cta?: { label: string; url: string } | null
   struck?: boolean
@@ -88,8 +100,11 @@ const row = (label: string, value: string, last = false) => {
   </tr>`
 }
 
+const hi = (m: BookingMail) => esc(firstName(m.name))
+
 function render(c: Content): Rendered {
   const { m } = c
+  const st = STATES[c.state]
   const w = whenParts(m.when, m.minutes)
   const strike = c.struck ? " text-decoration:line-through;" : ""
   const rows = [
@@ -104,15 +119,15 @@ function render(c: Content): Rendered {
       : [
           row(
             "Dove",
-            `<div style="font-weight:600;">Google Meet</div>${m.meetLink && !c.struck ? `<div style="padding-top:2px;"><a href="${esc(m.meetLink)}" style="color:${C.ink}; text-decoration:underline;">${esc(m.meetLink)}</a></div>` : ""}`,
+            `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td valign="middle" width="28" style="width:28px;"><img src="${ASSETS}/google-meet.png" width="20" height="20" alt="" style="display:block; width:20px; height:20px;" /></td><td valign="middle" style="font-family:${FONT}; font-size:15px; font-weight:600; color:${C.ink};">Google Meet</td></tr></table>${m.meetLink && !c.struck ? `<div style="padding:4px 0 0 28px;"><a href="${esc(m.meetLink)}" style="color:${C.ink}; text-decoration:underline;">${esc(m.meetLink)}</a></div>` : ""}`,
             true
           ),
         ]),
   ].join("")
 
   const cta = c.cta
-    ? `<tr><td style="padding:24px 32px 28px;">
-        <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+    ? `<tr><td align="center" style="padding:24px 32px 32px;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>
           <td bgcolor="${C.ink}" style="background:${C.ink}; border-radius:12px;">
             <a href="${esc(c.cta.url)}" style="display:inline-block; padding:14px 28px; font-family:${FONT}; font-size:15px; font-weight:600; color:#ffffff; text-decoration:none;">${esc(c.cta.label)}</a>
           </td>
@@ -123,9 +138,9 @@ function render(c: Content): Rendered {
   const footer = c.manageLink
     ? `<tr><td bgcolor="${C.band}" align="center" style="background:${C.band}; padding:20px 32px; border-top:1px solid ${C.line}; border-radius:0 0 16px 16px; font-family:${FONT}; font-size:14px; color:${C.muted};">
         Hai bisogno di una modifica?&nbsp;
-        <a href="${esc(c.manageLink)}" style="color:${C.ink}; font-weight:600; text-decoration:none;">Riprogramma</a>
+        <a href="${esc(c.manageLink)}/riprogramma" style="color:${C.ink}; font-weight:600; text-decoration:none;">Riprogramma</a>
         <span style="color:#c4c4c4; padding:0 6px;">•</span>
-        <a href="${esc(c.manageLink)}" style="color:${C.ink}; font-weight:600; text-decoration:none;">Annulla</a>
+        <a href="${esc(c.manageLink)}?annulla=1" style="color:${C.ink}; font-weight:600; text-decoration:none;">Annulla</a>
       </td></tr>`
     : ""
 
@@ -145,7 +160,7 @@ function render(c: Content): Rendered {
         <td align="center" style="padding:40px 16px 32px;">
           <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center" bgcolor="#ffffff" style="width:100%; max-width:600px; background:#ffffff; border:1px solid #e4e4e4; border-radius:16px; text-align:left;">
             <tr>
-              <td style="padding:24px 32px 22px; border-bottom:1px solid ${C.line};">
+              <td bgcolor="${C.band}" style="background:${C.band}; padding:22px 32px 20px; border-bottom:1px solid ${C.line}; border-radius:16px 16px 0 0;">
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
                   <td valign="middle">
                     <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
@@ -153,15 +168,22 @@ function render(c: Content): Rendered {
                       <td valign="middle" style="padding-left:12px; font-family:${FONT}; font-size:20px; font-weight:700; letter-spacing:-0.4px; color:${C.ink};">Reglo</td>
                     </tr></table>
                   </td>
-                  <td valign="middle" align="right" style="font-family:${FONT}; font-size:14px; font-weight:600; color:${C.ink};">${esc(c.status)}</td>
+                  <td valign="middle" align="right">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="right"><tr>
+                      <td bgcolor="${st.bg}" style="background:${st.bg}; border-radius:8px; padding:6px 12px; font-family:${FONT}; font-size:13px; font-weight:600; color:${st.fg}; white-space:nowrap;"><span style="font-size:9px; vertical-align:2px;">●</span>&nbsp; ${esc(st.label)}</td>
+                    </tr></table>
+                  </td>
                 </tr></table>
               </td>
             </tr>
             <tr>
-              <td style="padding:32px 32px 0; font-family:${FONT}; font-size:26px; line-height:1.25; font-weight:700; letter-spacing:-0.6px; color:${C.ink};">${esc(c.heading)}</td>
+              <td align="center" style="padding:36px 32px 0;"><img src="${ASSETS}/stato-${c.state}.png" width="56" height="56" alt="" style="display:block; width:56px; height:56px; margin:0 auto;" /></td>
             </tr>
             <tr>
-              <td style="padding:8px 32px ${c.cta ? "0" : "28px"}; font-family:${FONT}; font-size:16px; line-height:1.55; color:${C.muted};">${c.intro}</td>
+              <td align="center" style="padding:18px 32px 0; font-family:${FONT}; font-size:26px; line-height:1.25; font-weight:700; letter-spacing:-0.6px; color:${C.ink};">${esc(c.heading)}</td>
+            </tr>
+            <tr>
+              <td align="center" style="padding:12px 40px ${c.cta ? "0" : "34px"}; font-family:${FONT}; font-size:16px; line-height:1.55; color:${C.muted};">Ciao ${hi(m)},<br /><br />${c.intro}</td>
             </tr>
             ${cta}
             <tr>
@@ -174,7 +196,7 @@ function render(c: Content): Rendered {
           <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center" style="width:100%; max-width:600px;">
             <tr>
               <td align="center" style="padding:22px 24px 0; font-family:${FONT}; font-size:13px; line-height:1.6; color:${C.soft};">
-                Per qualsiasi domanda rispondi a questa email: arriva a ${esc(firstName(m.sales.name) || "Reglo")}.
+                ${m.sales.email ? `Per qualsiasi domanda scrivi a ${esc(firstName(m.sales.name))}: <a href="mailto:${esc(m.sales.email)}" style="color:${C.muted}; text-decoration:underline;">${esc(m.sales.email)}</a>` : ""}
               </td>
             </tr>
             <tr>
@@ -192,6 +214,9 @@ function render(c: Content): Rendered {
   const strip = (t: string) => t.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"')
   const text = [
     c.heading,
+    "",
+    `Ciao ${firstName(m.name)},`,
+    "",
     strip(c.intro),
     ...(c.cta ? ["", `${c.cta.label}: ${c.cta.url}`] : []),
     "",
@@ -199,25 +224,23 @@ function render(c: Content): Rendered {
     `Quando: ${w.day}, ${w.time} (ora italiana)`,
     `Chi: ${m.sales.name} (organizzatore, ${m.sales.email}); ${m.name} (ospite, ${m.to})`,
     ...(c.noPlace ? [] : [`Dove: Google Meet${m.meetLink && !c.struck ? ` ${m.meetLink}` : ""}`]),
-    ...(c.manageLink ? ["", `Riprogramma o annulla: ${c.manageLink}`] : []),
+    ...(c.manageLink ? ["", `Riprogramma: ${c.manageLink}/riprogramma`, `Annulla: ${c.manageLink}?annulla=1`] : []),
     "",
-    `Per qualsiasi domanda rispondi a questa email: arriva a ${firstName(m.sales.name) || "Reglo"}.`,
+    ...(m.sales.email ? [`Per qualsiasi domanda scrivi a ${firstName(m.sales.name)}: ${m.sales.email}`] : []),
     "Reglo · www.reglo.it",
   ].join("\n")
 
   return { subject: c.subject, html, text }
 }
 
-const hi = (m: BookingMail) => esc(firstName(m.name))
-
 /** Subito dopo la prenotazione (e quando il venditore conferma una richiesta). */
 export function confirmationMail(m: BookingMail): Rendered {
   return render({
     subject: `Demo confermata: ${m.when}`,
     preheader: `Ci vediamo ${m.when} su Google Meet.`,
-    status: "Confermata",
+    state: "confermata",
     heading: "La tua demo è confermata",
-    intro: `Grazie ${hi(m)}, ci vediamo in videochiamata. Ti abbiamo mandato anche l’invito di Google Calendar: accettalo e la demo ti resta in agenda.`,
+    intro: `Grazie per aver prenotato: ci vediamo in videochiamata. Ti abbiamo mandato anche l’invito di Google Calendar: accettalo e la demo ti resta in agenda.`,
     manageLink: m.manageLink,
     m,
   })
@@ -228,9 +251,9 @@ export function movedMail(m: BookingMail): Rendered {
   return render({
     subject: `Demo spostata: ${m.when}`,
     preheader: `Nuovo orario: ${m.when}.`,
-    status: "Spostata",
+    state: "spostata",
     heading: "La tua demo è stata spostata",
-    intro: `Fatto ${hi(m)}: ecco il nuovo orario. Il link della videochiamata resta lo stesso e l’invito di Google Calendar è già aggiornato.`,
+    intro: `Fatto: ecco il nuovo orario. Il link della videochiamata resta lo stesso e l’invito di Google Calendar è già aggiornato.`,
     manageLink: m.manageLink,
     m,
   })
@@ -241,9 +264,9 @@ export function reminderMail(m: BookingMail): Rendered {
   return render({
     subject: "Tra un'ora la demo con Reglo",
     preheader: `Alle ${m.when.split(" alle ")[1] ?? ""} su Google Meet: entra dal link.`,
-    status: "Tra un’ora",
+    state: "ora",
     heading: "Ci vediamo tra un’ora",
-    intro: `Ciao ${hi(m)}, la demo inizia tra poco. Basta un computer con la connessione: niente da installare.`,
+    intro: `La demo inizia tra poco. Basta un computer con la connessione: niente da installare.`,
     cta: m.meetLink ? { label: "Entra nella call", url: m.meetLink } : null,
     manageLink: m.manageLink,
     m,
@@ -255,9 +278,9 @@ export function requestMail(m: BookingMail): Rendered {
   return render({
     subject: `Richiesta di demo ricevuta: ${m.when}`,
     preheader: "Ti confermiamo l’orario a breve.",
-    status: "Da confermare",
+    state: "richiesta",
     heading: "Abbiamo ricevuto la tua richiesta",
-    intro: `Grazie ${hi(m)}. L’orario che hai scelto è fuori dai nostri orari liberi: te lo confermiamo a breve, oppure ti proponiamo un orario vicino. Con la conferma arriva il link della videochiamata.`,
+    intro: `Grazie della richiesta. L’orario che hai scelto è fuori dai nostri orari liberi: te lo confermiamo a breve, oppure ti proponiamo un orario vicino. Con la conferma arriva il link della videochiamata.`,
     whenNote: "Orario richiesto, da confermare",
     noPlace: true,
     m,
@@ -269,9 +292,9 @@ export function cancelledMail(m: BookingMail): Rendered {
   return render({
     subject: `Demo annullata: ${m.when}`,
     preheader: "Quando vuoi, scegli un altro orario.",
-    status: "Annullata",
+    state: "annullata",
     heading: "La tua demo è stata annullata",
-    intro: `Come chiesto ${hi(m)}, abbiamo annullato la demo. Nessun problema: quando vuoi, scegli un altro orario.`,
+    intro: `Come chiesto, abbiamo annullato la demo. Nessun problema: quando vuoi, scegli un altro orario.`,
     cta: m.bookAgain ? { label: "Prenota un altro orario", url: m.bookAgain } : null,
     struck: true,
     m,
