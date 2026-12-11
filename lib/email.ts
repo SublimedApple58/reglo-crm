@@ -43,7 +43,7 @@ export function sendBookingConfirmation(m: BookingMail) {
   return send(m.to, m.moved ? movedMail(m) : confirmationMail(m), m.sales)
 }
 
-/** Il giorno prima (cron /api/cron/promemoria-prenotazioni). */
+/** Un'ora prima (cron /api/cron/promemoria-prenotazioni, ogni mezz'ora). */
 export function sendBookingReminder(m: BookingMail) {
   return send(m.to, reminderMail(m), m.sales)
 }
