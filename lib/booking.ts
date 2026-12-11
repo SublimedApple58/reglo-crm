@@ -75,7 +75,7 @@ export function bookingWeeks(now = new Date()) {
 
 // ── Feste ────────────────────────────────────────────────────────────
 /** Feste nazionali a data fissa (MM-DD). */
-const FIXED_HOLIDAYS = ["01-01", "01-06", "04-25", "05-01", "06-02", "08-15", "11-01", "12-08", "12-25", "12-26"]
+const FIXED_HOLIDAYS = ["01-01", "01-06", "04-25", "05-01", "06-02", "08-15", "11-01", "12-08", "12-24", "12-25", "12-26", "12-31"]
 
 /** Domenica di Pasqua (calendario gregoriano, algoritmo di Meeus), «YYYY-MM-DD». */
 function easter(year: number) {
@@ -89,7 +89,7 @@ function easter(year: number) {
 
 /**
  * Festa italiana: niente prenotazioni, nemmeno con «Qualsiasi orario» (Gabriele, 11/12/2026). Nazionali
- * più Pasqua e Pasquetta; le feste dei patroni no (cambiano da città a città).
+ * più Pasqua, Pasquetta, Vigilia e 31 dicembre; le feste dei patroni no (cambiano da città a città).
  */
 export function isHoliday(day: string) {
   if (FIXED_HOLIDAYS.includes(day.slice(5))) return true
