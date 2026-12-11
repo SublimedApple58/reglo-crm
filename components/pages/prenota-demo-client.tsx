@@ -152,9 +152,9 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   )
 }
 
-export function PrenotaDemoClient({ view }: { view: DemoView }) {
+export function PrenotaDemoClient({ view, startCancelling = false }: { view: DemoView; startCancelling?: boolean }) {
   const router = useRouter()
-  const [cancelling, setCancelling] = useState(false)
+  const [cancelling, setCancelling] = useState(startCancelling && view.state === "scheduled")
   const [reason, setReason] = useState("")
   const [error, setError] = useState("")
   const [isPending, startTransition] = useTransition()
