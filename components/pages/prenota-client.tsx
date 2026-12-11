@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { bookDemo, refreshRescheduleSlots, refreshSlots, rescheduleBooking } from "@/lib/actions/booking"
 import { addDays } from "@/lib/availability"
-import { type DaySlots, type Duration, DURATIONS, bookingLabel, parseBooking } from "@/lib/booking"
+import { type DaySlots, type Duration, DURATIONS, TEAM, bookingLabel, parseBooking } from "@/lib/booking"
 import { FOCUS, Icon, PATHS, Pending, type Person, SalesAvatar } from "@/components/sales-ui"
 import { DemoCard } from "@/components/pages/prenota-demo-client"
 import dynamic from "next/dynamic"
@@ -118,14 +118,24 @@ function Toggle<T extends string | number>({ label, value, options, onChange }: 
   )
 }
 
-/** Daniel (al posto del logo, Gabriele 11/12/2026) e foto del team, attaccati come in Cal.com. */
-function Faces({ people }: { people: Person[] }) {
+/**
+ * Primo cerchio e foto del team, attaccati come in Cal.com. Nella pagina del team il primo è Daniel
+ * (Gabriele, 11/12/2026); nei link personali resta il logo Reglo.
+ */
+function Faces({ people, team }: { people: Person[]; team: boolean }) {
   return (
     <div className="flex items-center">
-      <span className="relative z-10 flex h-10 w-10 overflow-hidden rounded-full bg-[#111111] ring-2 ring-white">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/team/daniel.jpg?v=1" alt="" width={40} height={40} className="h-10 w-10 object-cover" />
-      </span>
+      {team ? (
+        <span className="relative z-10 flex h-10 w-10 overflow-hidden rounded-full bg-[#111111] ring-2 ring-white">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/team/daniel.jpg?v=1" alt="" width={40} height={40} className="h-10 w-10 object-cover" />
+        </span>
+      ) : (
+        <span className="relative z-10 flex h-10 w-10 items-center justify-center rounded-full bg-[#111111] ring-2 ring-white">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/reglo-logo.png" alt="" width={22} height={22} className="h-[22px] w-[22px] invert" />
+        </span>
+      )}
       {people.map((p, i) => (
         <span key={p.id} className="-ml-2.5 flex rounded-full ring-2 ring-white" style={{ zIndex: 9 - i }}>
           <SalesAvatar person={p} size={40} />
@@ -288,7 +298,7 @@ export function PrenotaClient({
   // calendario, nel passo 2 come quella del modulo (più larga, testo e righe più grandi).
   const info = (editable: boolean) => (
     <div>
-      <Faces people={people} />
+      <Faces people={people} team={slug === TEAM} />
       <p className={`mt-2 font-medium text-[#6a6a6a] ${editable ? "text-[14px] leading-5" : "text-[15px] leading-[22px]"}`}>Reglo Srl</p>
       <h1 className="mt-1 text-[20px] leading-[25px] font-semibold text-[#111111]">{TITLE}</h1>
       <p className={`mt-3 text-[#4a4a4a] ${editable ? "text-[14px] leading-5" : "text-[15px] leading-[23px]"}`}>{DESCRIPTION}</p>
