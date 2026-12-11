@@ -2,25 +2,26 @@ import { NextResponse } from "next/server"
 import { and, eq, gte, like, lt } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { activities, autoscuole, users } from "@/lib/db/schema"
-import { addDays } from "@/lib/availability"
 import { BOOKING_MARK, bookingLabel } from "@/lib/booking"
 import { manageUrl } from "@/lib/booking-token"
 import { sendBookingReminder } from "@/lib/email"
-import { instantFromWall, wallFromInstant } from "@/lib/rome-time"
+import { wallFromInstant } from "@/lib/rome-time"
 
 export const dynamic = "force-dynamic"
 
-// Cron giornaliero (vercel.json, 17:00 italiane): email di promemoria per le demo prenotate online
-// che si tengono domani. Le demo cancellate dal CRM (stato «cancelled») non ricevono niente.
+// Cron ogni mezz'ora (vercel.json, ai minuti 0 e 30): promemoria con «Entra nella call» per le demo
+// prenotate online che iniziano tra un'ora (Gabriele, 11/12/2026: il giorno prima chiamano già i sales).
+// Le demo iniziano alle :00 o alle :30, quindi ognuna cade in una sola finestra [tra 45 min, tra 75 min).
+// Le demo cancellate dal CRM (stato «cancelled») non ricevono niente.
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET
   if (!secret || request.headers.get("authorization") !== `Bearer ${secret}`) {
     return NextResponse.json({ error: "Non autorizzato" }, { status: 401 })
   }
 
-  const tomorrow = addDays(wallFromInstant(new Date()).slice(0, 10), 1)
-  const from = instantFromWall(`${tomorrow}T00:00`)
-  const to = instantFromWall(`${addDays(tomorrow, 1)}T00:00`)
+  const now = Date.now()
+  const from = new Date(now + 45 * 60_000)
+  const to = new Date(now + 75 * 60_000)
 
   const rows = await db
     .select({

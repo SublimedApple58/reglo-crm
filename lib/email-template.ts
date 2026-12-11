@@ -1,14 +1,17 @@
-// Email ai prospect delle prenotazioni online (Gabriele, 10/12/2026). Modulo puro: niente Resend né env,
-// così le anteprime si aprono nel browser (scripts/anteprime-email.ts) e lo stile si prova senza inviare.
-// Stessa grafica delle email della web app (reglo/email/template.ts): bianco e nero, niente cornici,
-// marchio in testata, tabelle e stile inline perché regga anche su Outlook e Gmail. In più: il riepilogo
-// della demo tra due fili, il bottone per entrare nella call, «Riprogramma o Annulla» e la firma di chi
-// segue l'autoscuola (rispondendo si scrive a lui).
+// Email ai prospect delle prenotazioni online. Modulo puro: niente Resend né env, così le anteprime si
+// aprono nel browser e lo stile si prova senza inviare.
+// Grafica copiata dall'email di conferma di Cal.com (Gabriele, 11/12/2026), in bianco e nero: card con
+// testata (logo nero, che regge anche in modalità scura), titolo, righe Cosa / Quando / Chi / Dove
+// separate da fili, piede grigio con Riprogramma e Annulla. «Entra nella call» solo nel promemoria
+// di un'ora prima. Tabelle e stile inline perché regga su Outlook e Gmail.
 
-const C = { ink: "#111111", text: "#222222", body: "#444444", muted: "#6a6a6a", soft: "#929292", hairline: "#ececec" }
+const C = { ink: "#111111", text: "#222222", muted: "#6a6a6a", soft: "#929292", line: "#ececec", band: "#f6f6f6", page: "#f3f3f3" }
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-const LOGO = "https://app.reglo.it/images/nav/logo-reglo-tight.png"
+const LOGO = "https://sales.reglo.it/email/reglo-logo.png"
 const SITE = "https://www.reglo.it"
+const TITLE = "Analisi Strategica Autoscuola"
+const ABOUT =
+  "In questa consulenza analizzeremo come funziona oggi la tua autoscuola, capiremo dove si perdono tempo e opportunità e ti mostreremo interventi pratici per semplificare i processi e migliorare i risultati."
 
 export const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!)
 
@@ -24,7 +27,7 @@ export type BookingMail = {
   manageLink?: string
   /** Demo spostata dal prospect. */
   moved?: boolean
-  /** Annullata: la data di prima e il link per prenotarne un'altra. */
+  /** Annullata: link per prenotarne un'altra. */
   bookAgain?: string
   sales: { name: string; email: string; phone: string | null }
 }
@@ -34,51 +37,97 @@ export type Rendered = { subject: string; html: string; text: string }
 type Content = {
   subject: string
   preheader: string
+  /** Stato in testata, a destra del logo: «Confermata», «Annullata»… */
+  status: string
   heading: string
-  paragraphs: string[]
-  /** Righe del riepilogo: etichetta e valore (testo semplice). */
-  rows?: [string, string][]
-  struck?: boolean
+  intro: string
+  /** Bottone nero sotto il titolo (promemoria: «Entra nella call»; annullata: «Prenota un altro orario»). */
   cta?: { label: string; url: string } | null
-  after?: string[]
-  /** «Hai bisogno di fare una modifica? Riprogramma o Annulla» */
+  struck?: boolean
+  /** Senza «Dove» (richiesta da confermare: il link arriva con la conferma). */
+  noPlace?: boolean
+  whenNote?: string
   manageLink?: string
-  sales: BookingMail["sales"]
+  m: BookingMail
 }
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? ""
-const p = (text: string, top: number) =>
-  `<tr><td style="padding:${top}px 0 0; font-family:${FONT}; font-size:15px; line-height:1.65; color:${C.body};">${text}</td></tr>`
-const hairline = `<div style="height:1px; line-height:1px; font-size:0; background:${C.hairline};">&nbsp;</div>`
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/** «giovedì 17 dicembre alle 15:30» → giorno e orario «15:30 – 16:15». */
+function whenParts(when: string, minutes: number) {
+  const [day, time] = when.split(" alle ")
+  if (!time) return { day: cap(when), time: "" }
+  const [h, mm] = time.split(":").map(Number)
+  const end = h * 60 + mm + minutes
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return { day: cap(day), time: `${time} – ${pad(Math.floor(end / 60) % 24)}:${pad(end % 60)}` }
+}
+
+/** Indirizzo email grigio e senza link automatico blu (Gmail e Apple Mail li colorano da soli). */
+const mail = (address: string) =>
+  `<a href="mailto:${esc(address)}" style="color:${C.muted}; text-decoration:none;">${esc(address)}</a>`
+
+const person = (name: string, role: string, address: string, last: boolean) => `
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 ${last ? 0 : 14}px;"><tr>
+    <td valign="top" width="30" style="width:30px; padding-top:1px;">
+      <div style="width:22px; height:22px; line-height:22px; border-radius:11px; background:#eeeeee; text-align:center; font-family:${FONT}; font-size:11px; font-weight:600; color:${C.text};">${esc(name.trim().charAt(0).toUpperCase() || "?")}</div>
+    </td>
+    <td valign="top" style="font-family:${FONT}; font-size:15px; line-height:1.45; color:${C.ink};">
+      <span style="font-weight:600;">${esc(name)}</span><span style="color:${C.soft}; font-size:13px;">&nbsp;&nbsp;${esc(role)}</span><br />
+      <span style="font-size:14px;">${mail(address)}</span>
+    </td>
+  </tr></table>`
+
+const row = (label: string, value: string, last = false) => {
+  const border = last ? "" : ` border-bottom:1px solid ${C.line};`
+  return `
+  <tr>
+    <td valign="top" width="110" style="width:110px; padding:22px 12px 22px 32px; font-family:${FONT}; font-size:15px; line-height:1.5; color:${C.muted};${border}">${label}</td>
+    <td valign="top" style="padding:22px 32px 22px 0; font-family:${FONT}; font-size:15px; line-height:1.5; color:${C.ink};${border}">${value}</td>
+  </tr>`
+}
 
 function render(c: Content): Rendered {
-  const rows = c.rows?.length
-    ? `<tr><td style="padding:26px 0 0;">${hairline}
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:6px 0;">
-          ${c.rows
-            .map(
-              ([label, value]) => `<tr>
-            <td valign="top" width="96" style="padding:10px 12px 10px 0; width:96px; font-family:${FONT}; font-size:14px; line-height:1.5; color:${C.muted};">${esc(label)}</td>
-            <td valign="top" style="padding:10px 0; font-family:${FONT}; font-size:14px; line-height:1.5; font-weight:500; color:${c.struck ? C.soft : C.ink};${c.struck ? " text-decoration:line-through;" : ""}">${esc(value).replace(/\n/g, "<br />")}</td>
-          </tr>`
-            )
-            .join("")}
-        </table>${hairline}</td></tr>`
-    : ""
+  const { m } = c
+  const w = whenParts(m.when, m.minutes)
+  const strike = c.struck ? " text-decoration:line-through;" : ""
+  const rows = [
+    row("Cosa", `<div style="font-weight:600;${strike}">${TITLE} tra Reglo e ${esc(m.autoscuola || m.name)}</div><div style="padding-top:6px; color:${C.muted};">${ABOUT}</div>`),
+    row(
+      "Quando",
+      `<div style="font-weight:600;${strike}">${esc(w.day)}</div><div style="color:${C.muted};${strike}">${esc(w.time)} (ora italiana)</div>${c.whenNote ? `<div style="padding-top:6px; color:${C.muted};">${esc(c.whenNote)}</div>` : ""}`
+    ),
+    row("Chi", person(m.sales.name, "Organizzatore", m.sales.email, false) + person(m.name, "Ospite", m.to, true), !!c.noPlace),
+    ...(c.noPlace
+      ? []
+      : [
+          row(
+            "Dove",
+            `<div style="font-weight:600;">Google Meet</div>${m.meetLink && !c.struck ? `<div style="padding-top:2px;"><a href="${esc(m.meetLink)}" style="color:${C.ink}; text-decoration:underline;">${esc(m.meetLink)}</a></div>` : ""}`,
+            true
+          ),
+        ]),
+  ].join("")
+
   const cta = c.cta
-    ? `<tr><td style="padding:26px 0 0;">
+    ? `<tr><td style="padding:24px 32px 28px;">
         <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
           <td bgcolor="${C.ink}" style="background:${C.ink}; border-radius:12px;">
-            <a href="${esc(c.cta.url)}" style="display:inline-block; padding:13px 26px; font-family:${FONT}; font-size:14px; font-weight:600; color:#ffffff; text-decoration:none;">${esc(c.cta.label)}</a>
+            <a href="${esc(c.cta.url)}" style="display:inline-block; padding:14px 28px; font-family:${FONT}; font-size:15px; font-weight:600; color:#ffffff; text-decoration:none;">${esc(c.cta.label)}</a>
           </td>
         </tr></table>
-        ${c.cta.url.startsWith("https://meet.google.com/") ? `<div style="padding:10px 0 0; font-family:${FONT}; font-size:12.5px; color:${C.soft};">Oppure copia il link: <span style="color:${C.muted};">${esc(c.cta.url.replace(/^https:\/\//, ""))}</span></div>` : ""}
       </td></tr>`
     : ""
-  const manage = c.manageLink
-    ? `<tr><td style="padding:22px 0 0; font-family:${FONT}; font-size:14px; line-height:1.6; color:${C.muted};">Hai bisogno di fare una modifica? <a href="${esc(c.manageLink)}" style="color:${C.ink}; text-decoration:underline;">Riprogramma</a> o <a href="${esc(c.manageLink)}" style="color:${C.ink}; text-decoration:underline;">Annulla</a></td></tr>`
+
+  const footer = c.manageLink
+    ? `<tr><td bgcolor="${C.band}" align="center" style="background:${C.band}; padding:20px 32px; border-top:1px solid ${C.line}; border-radius:0 0 16px 16px; font-family:${FONT}; font-size:14px; color:${C.muted};">
+        Hai bisogno di una modifica?&nbsp;
+        <a href="${esc(c.manageLink)}" style="color:${C.ink}; font-weight:600; text-decoration:none;">Riprogramma</a>
+        <span style="color:#c4c4c4; padding:0 6px;">•</span>
+        <a href="${esc(c.manageLink)}" style="color:${C.ink}; font-weight:600; text-decoration:none;">Annulla</a>
+      </td></tr>`
     : ""
-  const contact = [c.sales.phone, c.sales.email].filter(Boolean).map((s) => esc(s!)).join(`<span style="color:#d6d6d6; padding:0 7px;">/</span>`)
 
   const html = `<!doctype html>
 <html lang="it">
@@ -89,46 +138,48 @@ function render(c: Content): Rendered {
     <meta name="supported-color-schemes" content="light" />
     <title>${esc(c.heading)}</title>
   </head>
-  <body style="margin:0; padding:0; background:#ffffff; -webkit-font-smoothing:antialiased;">
+  <body style="margin:0; padding:0; background:${C.page}; -webkit-font-smoothing:antialiased;">
     <div style="display:none; max-height:0; overflow:hidden; opacity:0; color:transparent; visibility:hidden;">${esc(c.preheader)}</div>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="background:#ffffff; margin:0; padding:0; width:100%;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${C.page}" style="background:${C.page}; width:100%;">
       <tr>
-        <td align="center" style="padding:40px 24px 48px;">
-          <table role="presentation" width="580" cellpadding="0" cellspacing="0" border="0" align="center" style="width:100%; max-width:580px; text-align:left;">
+        <td align="center" style="padding:40px 16px 32px;">
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center" bgcolor="#ffffff" style="width:100%; max-width:600px; background:#ffffff; border:1px solid #e4e4e4; border-radius:16px; text-align:left;">
             <tr>
-              <td style="padding:0 0 22px;">
-                <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
-                  <td bgcolor="#ffffff" width="42" height="42" align="center" valign="middle" style="background:#ffffff; width:42px; height:42px;">
-                    <img src="${LOGO}" width="42" height="42" alt="Reglo" style="display:block; width:42px; height:42px;" />
+              <td style="padding:24px 32px 22px; border-bottom:1px solid ${C.line};">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+                  <td valign="middle">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+                      <td valign="middle"><img src="${LOGO}" width="36" height="36" alt="Reglo" style="display:block; width:36px; height:36px; border-radius:9px;" /></td>
+                      <td valign="middle" style="padding-left:12px; font-family:${FONT}; font-size:20px; font-weight:700; letter-spacing:-0.4px; color:${C.ink};">Reglo</td>
+                    </tr></table>
                   </td>
-                  <td valign="middle" style="padding-left:14px; font-family:${FONT}; line-height:1.35;">
-                    <div style="font-size:22px; font-weight:600; letter-spacing:-0.4px; color:${C.ink};">Reglo</div>
-                    <div style="font-size:13px; color:${C.muted};">La tua autoscuola, semplice.</div>
-                  </td>
+                  <td valign="middle" align="right" style="font-family:${FONT}; font-size:14px; font-weight:600; color:${C.ink};">${esc(c.status)}</td>
                 </tr></table>
               </td>
             </tr>
-            <tr><td style="padding:0;">${hairline}</td></tr>
             <tr>
-              <td style="padding:32px 0 0;">
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                  <tr><td style="font-family:${FONT}; font-size:23px; line-height:1.28; font-weight:600; letter-spacing:-0.3px; color:${C.ink};">${esc(c.heading)}</td></tr>
-                  ${c.paragraphs.map((t, i) => p(t, i === 0 ? 14 : 12)).join("")}
-                  ${rows}${cta}
-                  ${(c.after ?? []).map((t) => p(t, 18)).join("")}
-                  ${manage}
-                </table>
+              <td style="padding:32px 32px 0; font-family:${FONT}; font-size:26px; line-height:1.25; font-weight:700; letter-spacing:-0.6px; color:${C.ink};">${esc(c.heading)}</td>
+            </tr>
+            <tr>
+              <td style="padding:8px 32px ${c.cta ? "0" : "28px"}; font-family:${FONT}; font-size:16px; line-height:1.55; color:${C.muted};">${c.intro}</td>
+            </tr>
+            ${cta}
+            <tr>
+              <td style="padding:0; border-top:1px solid ${C.line};">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table>
+              </td>
+            </tr>
+            ${footer}
+          </table>
+          <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center" style="width:100%; max-width:600px;">
+            <tr>
+              <td align="center" style="padding:22px 24px 0; font-family:${FONT}; font-size:13px; line-height:1.6; color:${C.soft};">
+                Per qualsiasi domanda rispondi a questa email: arriva a ${esc(firstName(m.sales.name) || "Reglo")}.
               </td>
             </tr>
             <tr>
-              <td style="padding:40px 0 0;">
-                <div style="width:36px; height:1px; line-height:1px; font-size:0; background:#d6d6d6;">&nbsp;</div>
-                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                  <tr><td style="padding:20px 0 0; font-family:${FONT}; font-size:14px; line-height:1.6; color:${C.body};">A presto,<br /><strong style="color:${C.ink}; font-weight:600;">${esc(c.sales.name)}</strong> · Reglo</td></tr>
-                  ${contact ? `<tr><td style="padding:4px 0 0; font-family:${FONT}; font-size:13px; line-height:1.6; color:${C.muted};">${contact}</td></tr>` : ""}
-                  <tr><td style="padding:18px 0 0; font-family:${FONT}; font-size:13px; line-height:1.6; color:${C.body};"><a href="${SITE}" style="color:${C.body}; text-decoration:none; font-weight:500;">reglo.it</a></td></tr>
-                  <tr><td style="padding:9px 0 0; font-family:${FONT}; font-size:11.5px; line-height:1.6; color:#b2b2b2;">Ricevi questa email perché hai prenotato una demo con Reglo. Per qualsiasi cosa rispondi pure: arriva a ${esc(firstName(c.sales.name) || "noi")}.</td></tr>
-                </table>
+              <td align="center" style="padding:14px 24px 0;">
+                <a href="${SITE}" style="font-family:${FONT}; font-size:16px; font-weight:700; letter-spacing:-0.3px; color:#9a9a9a; text-decoration:none;">Reglo</a>
               </td>
             </tr>
           </table>
@@ -141,46 +192,34 @@ function render(c: Content): Rendered {
   const strip = (t: string) => t.replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"')
   const text = [
     c.heading,
-    "",
-    ...c.paragraphs.map(strip).flatMap((t) => [t, ""]),
-    ...(c.rows ?? []).map(([l, v]) => `${l}: ${v.replace(/\n/g, ", ")}${c.struck ? " (annullata)" : ""}`),
+    strip(c.intro),
     ...(c.cta ? ["", `${c.cta.label}: ${c.cta.url}`] : []),
-    ...(c.after ?? []).map(strip).flatMap((t) => ["", t]),
+    "",
+    `Cosa: ${TITLE} tra Reglo e ${m.autoscuola || m.name}${c.struck ? " (annullata)" : ""}`,
+    `Quando: ${w.day}, ${w.time} (ora italiana)`,
+    `Chi: ${m.sales.name} (organizzatore, ${m.sales.email}); ${m.name} (ospite, ${m.to})`,
+    ...(c.noPlace ? [] : [`Dove: Google Meet${m.meetLink && !c.struck ? ` ${m.meetLink}` : ""}`]),
     ...(c.manageLink ? ["", `Riprogramma o annulla: ${c.manageLink}`] : []),
     "",
-    "—",
-    `${c.sales.name} · Reglo`,
-    [c.sales.phone, c.sales.email].filter(Boolean).join(" / "),
-    "www.reglo.it",
+    `Per qualsiasi domanda rispondi a questa email: arriva a ${firstName(m.sales.name) || "Reglo"}.`,
+    "Reglo · www.reglo.it",
   ].join("\n")
 
   return { subject: c.subject, html, text }
 }
 
-function summary(m: BookingMail): [string, string][] {
-  return [
-    ["Cosa", `Analisi Strategica Autoscuola${m.autoscuola ? ` · ${m.autoscuola}` : ""}`],
-    ["Quando", `${m.when.charAt(0).toUpperCase()}${m.when.slice(1)}\n${m.minutes} minuti, ora italiana`],
-    ["Con", m.sales.name],
-    ["Dove", "Google Meet, in videochiamata"],
-  ]
-}
-
-const hello = (m: BookingMail) => `Ciao ${esc(firstName(m.name))},`
-const strong = (s: string) => `<strong style="color:${C.ink}; font-weight:600;">${esc(s)}</strong>`
+const hi = (m: BookingMail) => esc(firstName(m.name))
 
 /** Subito dopo la prenotazione (e quando il venditore conferma una richiesta). */
 export function confirmationMail(m: BookingMail): Rendered {
   return render({
     subject: `Demo confermata: ${m.when}`,
     preheader: `Ci vediamo ${m.when} su Google Meet.`,
-    heading: "La demo è confermata",
-    paragraphs: [hello(m), `grazie per aver prenotato. Ci vediamo ${strong(m.when)} in videochiamata: in ${m.minutes} minuti guardiamo insieme come lavora oggi ${m.autoscuola ? esc(m.autoscuola) : "la tua autoscuola"} e dove si può risparmiare tempo.`],
-    rows: summary(m),
-    cta: m.meetLink ? { label: "Entra nella call", url: m.meetLink } : null,
-    after: ["Ti è arrivato anche l’invito di Google Calendar: accettalo, così la demo ti resta in agenda."],
+    status: "Confermata",
+    heading: "La tua demo è confermata",
+    intro: `Grazie ${hi(m)}, ci vediamo in videochiamata. Ti abbiamo mandato anche l’invito di Google Calendar: accettalo e la demo ti resta in agenda.`,
     manageLink: m.manageLink,
-    sales: m.sales,
+    m,
   })
 }
 
@@ -189,27 +228,25 @@ export function movedMail(m: BookingMail): Rendered {
   return render({
     subject: `Demo spostata: ${m.when}`,
     preheader: `Nuovo orario: ${m.when}.`,
-    heading: "La demo è stata spostata",
-    paragraphs: [hello(m), `fatto: la demo è ora ${strong(m.when)}. Il link della videochiamata resta lo stesso e l’invito di Google Calendar è già aggiornato.`],
-    rows: summary(m),
-    cta: m.meetLink ? { label: "Entra nella call", url: m.meetLink } : null,
+    status: "Spostata",
+    heading: "La tua demo è stata spostata",
+    intro: `Fatto ${hi(m)}: ecco il nuovo orario. Il link della videochiamata resta lo stesso e l’invito di Google Calendar è già aggiornato.`,
     manageLink: m.manageLink,
-    sales: m.sales,
+    m,
   })
 }
 
-/** Il giorno prima (cron /api/cron/promemoria-prenotazioni). */
+/** Un'ora prima (cron /api/cron/promemoria-prenotazioni, ogni mezz'ora). */
 export function reminderMail(m: BookingMail): Rendered {
   return render({
-    subject: `Domani la demo con Reglo: ${m.when}`,
-    preheader: `Ci vediamo domani su Google Meet.`,
-    heading: "Ci vediamo domani",
-    paragraphs: [hello(m), `ti ricordiamo la demo di domani, ${strong(m.when)}. Bastano un computer e una connessione: niente da installare.`],
-    rows: summary(m),
+    subject: "Tra un'ora la demo con Reglo",
+    preheader: `Alle ${m.when.split(" alle ")[1] ?? ""} su Google Meet: entra dal link.`,
+    status: "Tra un’ora",
+    heading: "Ci vediamo tra un’ora",
+    intro: `Ciao ${hi(m)}, la demo inizia tra poco. Basta un computer con la connessione: niente da installare.`,
     cta: m.meetLink ? { label: "Entra nella call", url: m.meetLink } : null,
-    after: ["Non riesci più a esserci? Spostala con un clic qui sotto, così l’orario si libera per un’altra autoscuola."],
     manageLink: m.manageLink,
-    sales: m.sales,
+    m,
   })
 }
 
@@ -218,11 +255,12 @@ export function requestMail(m: BookingMail): Rendered {
   return render({
     subject: `Richiesta di demo ricevuta: ${m.when}`,
     preheader: "Ti confermiamo l’orario a breve.",
+    status: "Da confermare",
     heading: "Abbiamo ricevuto la tua richiesta",
-    paragraphs: [hello(m), `hai chiesto la demo ${strong(m.when)}, fuori dai nostri orari liberi. Ti scriviamo a breve per confermarla o proporti un orario vicino.`],
-    rows: summary(m).filter(([l]) => l !== "Dove"),
-    after: ["Appena confermata ti arriva l’invito di Google Calendar con il link della videochiamata."],
-    sales: m.sales,
+    intro: `Grazie ${hi(m)}. L’orario che hai scelto è fuori dai nostri orari liberi: te lo confermiamo a breve, oppure ti proponiamo un orario vicino. Con la conferma arriva il link della videochiamata.`,
+    whenNote: "Orario richiesto, da confermare",
+    noPlace: true,
+    m,
   })
 }
 
@@ -230,12 +268,12 @@ export function requestMail(m: BookingMail): Rendered {
 export function cancelledMail(m: BookingMail): Rendered {
   return render({
     subject: `Demo annullata: ${m.when}`,
-    preheader: "Se vuoi, scegli un altro orario quando ti è comodo.",
-    heading: "La demo è stata annullata",
-    paragraphs: [hello(m), `come chiesto abbiamo annullato la demo di ${strong(m.when)}. Nessun problema: quando vuoi, scegli un altro orario.`],
-    rows: summary(m),
-    struck: true,
+    preheader: "Quando vuoi, scegli un altro orario.",
+    status: "Annullata",
+    heading: "La tua demo è stata annullata",
+    intro: `Come chiesto ${hi(m)}, abbiamo annullato la demo. Nessun problema: quando vuoi, scegli un altro orario.`,
     cta: m.bookAgain ? { label: "Prenota un altro orario", url: m.bookAgain } : null,
-    sales: m.sales,
+    struck: true,
+    m,
   })
 }
