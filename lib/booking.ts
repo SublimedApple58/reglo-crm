@@ -73,6 +73,30 @@ export function bookingWeeks(now = new Date()) {
   return out
 }
 
+// ── Feste ────────────────────────────────────────────────────────────
+/** Feste nazionali a data fissa (MM-DD). */
+const FIXED_HOLIDAYS = ["01-01", "01-06", "04-25", "05-01", "06-02", "08-15", "11-01", "12-08", "12-25", "12-26"]
+
+/** Domenica di Pasqua (calendario gregoriano, algoritmo di Meeus), «YYYY-MM-DD». */
+function easter(year: number) {
+  const a = year % 19, b = Math.floor(year / 100), c = year % 100
+  const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3)
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451)
+  const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+}
+
+/**
+ * Festa italiana: niente prenotazioni, nemmeno con «Qualsiasi orario» (Gabriele, 11/12/2026). Nazionali
+ * più Pasqua e Pasquetta; le feste dei patroni no (cambiano da città a città).
+ */
+export function isHoliday(day: string) {
+  if (FIXED_HOLIDAYS.includes(day.slice(5))) return true
+  const e = easter(Number(day.slice(0, 4)))
+  return day === e || day === addDays(e, 1)
+}
+
 /**
  * Giorni con orari liberi: servono fasce di disponibilità consecutive per tutta la demo, nessun
  * impegno sul calendario in quella mezz'ora e almeno il preavviso minimo.
@@ -85,6 +109,7 @@ export function freeSlots(availability: Availability, busy: Busy[], now = new Da
     const set = new Set(slotsFor(availability, week))
     for (let day = 0; day < DAYS; day++) {
       const date = addDays(week, day)
+      if (isHoliday(date)) continue
       const times: string[] = []
       for (let p = 0; p + NEEDED <= SLOTS; p++) {
         let ok = true
@@ -113,6 +138,7 @@ export function anySlots(now = new Date(), minutes: number = BOOKING_MINUTES): D
   for (const week of bookingWeeks(now)) {
     for (let day = 0; day < DAYS; day++) {
       const date = addDays(week, day)
+      if (isHoliday(date)) continue
       const times: string[] = []
       for (let p = 0; p <= last; p++) {
         if (instantFromWall(`${date}T${slotClock(p)}`).getTime() >= earliest) times.push(slotClock(p))

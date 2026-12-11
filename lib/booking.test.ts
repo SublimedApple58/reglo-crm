@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { SLOTS } from "./availability"
-import { anySlots, bookingLabel, bookingSlug, freeSlots, isFree, mergeSlots, parseBooking, phoneDigits, slotClock } from "./booking"
+import { anySlots, bookingLabel, bookingSlug, freeSlots, isFree, isHoliday, mergeSlots, parseBooking, phoneDigits, slotClock } from "./booking"
 
 // Si lancia con: pnpm test
 
@@ -93,4 +93,13 @@ test("team: orari uniti, e qualsiasi orario da lunedì a venerdì con il preavvi
   assert.equal(any[0].times[0], "12:00")
   assert.equal(any[0].times.at(-1), "19:00")
   assert.ok(!any.some((d) => d.day === "2026-12-12"))
+})
+
+test("feste italiane bloccate", () => {
+  assert.equal(isHoliday("2026-12-25"), true)
+  assert.equal(isHoliday("2026-12-08"), true)
+  assert.equal(isHoliday("2027-03-29"), true) // Pasquetta 2027
+  assert.equal(isHoliday("2027-03-28"), true) // Pasqua 2027
+  assert.equal(isHoliday("2026-12-24"), false)
+  assert.ok(!anySlots(new Date("2026-12-21T06:00:00Z")).some((d) => d.day === "2026-12-25"))
 })
