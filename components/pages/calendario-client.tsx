@@ -149,9 +149,7 @@ export function CalendarioClient({
   const currentDateRange = useRef<{ start: string; end: string } | null>(null)
 
   // "Nuovo evento" button menu
-  const [showNewEventMenu, setShowNewEventMenu] = useState(false)
   const [newEventPreset, setNewEventPreset] = useState<EventPresetId | null>(null)
-  const newEventBtnRef = useRef<HTMLDivElement>(null)
 
   // Vista e periodo. La griglia usa il fuso del browser: si disegna solo dopo il caricamento,
   // così non può essere diversa da quella del server.
@@ -176,24 +174,12 @@ export function CalendarioClient({
     setDraftForUser(null)
   }, [])
 
-  // Close new event menu on outside click
-  useEffect(() => {
-    if (!showNewEventMenu) return
-    function handleClick(e: MouseEvent) {
-      if (newEventBtnRef.current && !newEventBtnRef.current.contains(e.target as Node)) {
-        setShowNewEventMenu(false)
-      }
-    }
-    document.addEventListener("mousedown", handleClick)
-    return () => document.removeEventListener("mousedown", handleClick)
-  }, [showNewEventMenu])
 
-  // «+» → tipo di evento → finestra «Nuovo evento» (la stessa di scheda e Pipeline, specifiche sezione 7)
+  // «+» → finestra «Nuovo evento» con Demo già scelto, il tipo si cambia lì (Gabriele, 11/12/2026) (la stessa di scheda e Pipeline, specifiche sezione 7)
   const openNewEvent = useCallback((presetId: EventPresetId) => {
     clearDraft()
     setSelectedEvent(null)
     setPopoverPos(null)
-    setShowNewEventMenu(false)
     setNewEventPreset(presetId)
   }, [clearDraft])
 
@@ -420,38 +406,15 @@ export function CalendarioClient({
           <h1 className="text-[28px] font-bold tracking-[-0.3px] text-[#111111]">Calendario</h1>
           <p className="mt-1 text-[15px] text-[#6a6a6a]">I tuoi appuntamenti e meeting</p>
         </div>
-        <div
-          ref={newEventBtnRef}
-          className="relative"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setShowNewEventMenu(false)
-          }}
+        <button
+          type="button"
+          aria-label="Nuovo evento"
+          title="Nuovo evento"
+          onClick={() => openNewEvent(EVENT_PRESETS[0].id)}
+          className={`flex h-[52px] w-[52px] cursor-pointer items-center justify-center rounded-full bg-[#111111] text-white transition-colors duration-150 hover:bg-[#2b2b2b] active:bg-[#444444] ${FOCUS}`}
         >
-          <button
-            type="button"
-            aria-label="Nuovo evento"
-            title="Nuovo evento"
-            aria-expanded={showNewEventMenu}
-            onClick={() => setShowNewEventMenu(!showNewEventMenu)}
-            className={`flex h-[52px] w-[52px] cursor-pointer items-center justify-center rounded-full bg-[#111111] text-white transition-colors duration-150 hover:bg-[#2b2b2b] active:bg-[#444444] ${FOCUS}`}
-          >
-            <Icon path="M12 5v14M5 12h14" size={22} strokeWidth={2.2} />
-          </button>
-          {showNewEventMenu && (
-            <div className={`absolute top-full right-0 z-50 mt-2 w-[220px] origin-top-right rounded-[20px] bg-white p-2 duration-150 animate-in fade-in zoom-in-95 ${RING}`}>
-              {EVENT_PRESETS.map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => openNewEvent(preset.id)}
-                  className="flex h-10 w-full cursor-pointer items-center rounded-[12px] px-3 text-left text-[14px] font-medium text-[#222222] transition-colors duration-150 hover:bg-[#f0f0f0] focus-visible:bg-[#f0f0f0] focus-visible:outline-none active:bg-[#ebebeb]"
-                >
-                  {preset.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+          <Icon path="M12 5v14M5 12h14" size={22} strokeWidth={2.2} />
+        </button>
       </div>
 
       <div className="flex flex-wrap items-center gap-2.5 px-7 pb-4">
