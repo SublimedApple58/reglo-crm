@@ -118,13 +118,13 @@ function Toggle<T extends string | number>({ label, value, options, onChange }: 
   )
 }
 
-/** Logo Reglo e foto del team, attaccati come in Cal.com. */
+/** Daniel (al posto del logo, Gabriele 11/12/2026) e foto del team, attaccati come in Cal.com. */
 function Faces({ people }: { people: Person[] }) {
   return (
     <div className="flex items-center">
-      <span className="relative z-10 flex h-10 w-10 items-center justify-center rounded-full bg-[#111111] ring-2 ring-white">
+      <span className="relative z-10 flex h-10 w-10 overflow-hidden rounded-full bg-[#111111] ring-2 ring-white">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/reglo-logo.png" alt="" width={22} height={22} className="h-[22px] w-[22px] invert" />
+        <img src="/team/daniel.jpg?v=1" alt="" width={40} height={40} className="h-10 w-10 object-cover" />
       </span>
       {people.map((p, i) => (
         <span key={p.id} className="-ml-2.5 flex rounded-full ring-2 ring-white" style={{ zIndex: 9 - i }}>
