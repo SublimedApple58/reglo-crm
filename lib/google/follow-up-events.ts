@@ -1,6 +1,7 @@
 import type { calendar_v3 } from "googleapis"
 import { FOLLOW_UP_DESCRIPTION, followUpSlot, followUpTitle } from "@/lib/follow-up"
 import { CRM_URL } from "@/lib/crm-url"
+import { videoPath } from "@/lib/demo-videos"
 
 // Usato da createCalendarEvent (lib/actions/calendar.ts) e dalle prenotazioni online (lib/booking-server.ts).
 
@@ -18,7 +19,8 @@ export async function createFollowUp(calendar: Calendar, demo: { id: string; tit
     calendarId: "primary",
     requestBody: {
       summary: followUpTitle(demo.title),
-      description: FOLLOW_UP_DESCRIPTION + link,
+      // Video intro e testimonianze da mandare al cliente durante la chiamata (Gabriele, 12/12/2026)
+      description: `${FOLLOW_UP_DESCRIPTION}\nSe non hanno visto i video, mandali: ${CRM_URL}${videoPath()}${link}`,
       start: { dateTime: slot.start.toISOString(), timeZone: "Europe/Rome" },
       end: { dateTime: slot.end.toISOString(), timeZone: "Europe/Rome" },
       colorId: "2",

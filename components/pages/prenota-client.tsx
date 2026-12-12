@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
+import { DemoVideos } from "@/components/demo-videos"
 import { bookDemo, refreshRescheduleSlots, refreshSlots, rescheduleBooking } from "@/lib/actions/booking"
 import { addDays } from "@/lib/availability"
 import { type DaySlots, type Duration, DURATIONS, TEAM, bookingLabel, parseBooking } from "@/lib/booking"
@@ -374,6 +375,7 @@ export function PrenotaClient({
           }}
           footer="Per qualsiasi cosa rispondete all’email che vi abbiamo mandato."
         />
+        <DemoVideos />
       </Shell>
     )
   }
