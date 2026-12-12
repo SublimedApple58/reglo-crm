@@ -17,7 +17,7 @@ test("link: nome, oppure nome e cognome se c'è un omonimo", () => {
   assert.equal(bookingSlug({ id: "4", name: "Niccolò D'Amico" }, [{ id: "4", name: "Niccolò D'Amico" }]), "niccolo")
 })
 
-test("orari: fasce consecutive per 45 minuti, niente impegni, preavviso di 3 ore", () => {
+test("orari: fasce consecutive per 45 minuti, niente impegni, preavviso di 24 ore", () => {
   // Mercoledì 9 dicembre 2026, ore 9:00 in Italia (8:00 UTC)
   const now = new Date("2026-12-09T08:00:00.000Z")
   // Mercoledì (giorno 2): 9:00–10:30 (fasce 2, 3, 4) e 15:00–15:30 (fascia 14, da sola)
@@ -26,7 +26,7 @@ test("orari: fasce consecutive per 45 minuti, niente impegni, preavviso di 3 ore
   // Giovedì 10:30–11:00 occupato su Google
   const busy = [{ start: Date.parse("2026-12-10T09:30:00.000Z"), end: Date.parse("2026-12-10T10:00:00.000Z") }]
   const slots = freeSlots(availability, busy, now)
-  // Oggi le 9:00 e le 9:30 sono entro le 3 ore; le 15:00 non bastano per 45 minuti
+  // Oggi le 9:00 e le 9:30 sono entro le 24 ore; le 15:00 non bastano per 45 minuti
   assert.equal(slots.some((d) => d.day === "2026-12-09"), false)
   // Giovedì: le 10:00 (fino alle 10:45) e le 10:30 toccano entrambe l'impegno delle 10:30
   assert.deepEqual(slots.find((d) => d.day === "2026-12-10"), undefined)
@@ -87,10 +87,10 @@ test("team: orari uniti, e qualsiasi orario da lunedì a venerdì con il preavvi
     { day: "2026-12-10", times: ["09:00", "10:00", "11:00"] },
     { day: "2026-12-11", times: ["15:00"] },
   ])
-  // Mercoledì 9 dicembre alle 9:00: oggi si parte dalle 12:00, l'ultima demo da 60 minuti alle 19:00
+  // Mercoledì 9 dicembre alle 9:00: con 24 ore di preavviso si parte giovedì alle 9:00, l'ultima demo da 60 minuti alle 19:00
   const any = anySlots(new Date("2026-12-09T08:00:00.000Z"), 60)
-  assert.equal(any[0].day, "2026-12-09")
-  assert.equal(any[0].times[0], "12:00")
+  assert.equal(any[0].day, "2026-12-10")
+  assert.equal(any[0].times[0], "09:00")
   assert.equal(any[0].times.at(-1), "19:00")
   assert.ok(!any.some((d) => d.day === "2026-12-12"))
 })
@@ -103,4 +103,19 @@ test("feste italiane bloccate", () => {
   assert.equal(isHoliday("2026-12-24"), true)
   assert.equal(isHoliday("2026-12-23"), false)
   assert.ok(!anySlots(new Date("2026-12-21T06:00:00Z")).some((d) => d.day === "2026-12-25"))
+})
+
+test("stacco di 15 minuti prima e dopo ogni impegno, preavviso di 24 ore", () => {
+  // Mercoledì 9 dicembre 2026, ore 9:00 in Italia
+  const now = new Date("2026-12-09T08:00:00.000Z")
+  // Giovedì 10 libero 9:00–12:00 (fasce 2–7)
+  const availability = { rules: [{ from: "2026-12-07", slots: [3 * SLOTS + 2, 3 * SLOTS + 3, 3 * SLOTS + 4, 3 * SLOTS + 5, 3 * SLOTS + 6, 3 * SLOTS + 7] }], weeks: {} }
+  // Call 10:00–10:30: niente demo che finisce dopo le 9:45 né che inizia prima delle 10:45
+  const busy = [{ start: Date.parse("2026-12-10T09:00:00.000Z"), end: Date.parse("2026-12-10T09:30:00.000Z") }]
+  assert.deepEqual(freeSlots(availability, busy, now, 30).find((d) => d.day === "2026-12-10")?.times, ["09:00", "11:00", "11:30"])
+  // Giovedì alle 8:30 sono 23 ore e mezza: troppo presto
+  const early = { rules: [{ from: "2026-12-07", slots: [3 * SLOTS + 1, 3 * SLOTS + 2] }], weeks: {} }
+  assert.deepEqual(freeSlots(early, [], now, 30).find((d) => d.day === "2026-12-10")?.times, ["09:00"])
+  assert.equal(isFree(anySlots(now, 30), "2026-12-10T08:30"), false)
+  assert.equal(isFree(anySlots(now, 30), "2026-12-10T09:00"), true)
 })
