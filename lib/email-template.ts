@@ -6,9 +6,12 @@
 // colorato e icona centrale per stato (`STATES`, icone in public/email/). «Entra nella call» solo nel promemoria
 // di un'ora prima. Tabelle e stile inline perché regga su Outlook e Gmail.
 
+import { DEMO_VIDEOS, videoPath } from "@/lib/demo-videos"
+
 const C = { ink: "#111111", text: "#222222", muted: "#6a6a6a", soft: "#929292", line: "#ececec", band: "#f6f6f6", page: "#f3f3f3" }
 const FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
-const ASSETS = "https://sales.reglo.it/email"
+const BASE = "https://sales.reglo.it"
+const ASSETS = `${BASE}/email`
 const LOGO = `${ASSETS}/reglo-logo.png`
 
 /** Stato della demo: tag colorato in testata e icona al centro (Gabriele, 11/12/2026). */
@@ -61,6 +64,8 @@ type Content = {
   manageLink?: string
   /** Annullata: piede grigio «Vuoi fissare un altro incontro? Prenota di nuovo». */
   bookAgain?: string
+  /** Intro e testimonianze (lib/demo-videos.ts) come miniature con il tasto play. */
+  videos?: boolean
   m: BookingMail
 }
 
@@ -134,6 +139,23 @@ function render(c: Content): Rendered {
       </td></tr>`
     : ""
 
+  // Le email non riproducono video: miniatura con il tasto play disegnato sopra, apre /prenota/video
+  const videos =
+    c.videos && DEMO_VIDEOS.length > 0
+      ? `<tr><td style="padding:28px 32px 6px; border-top:1px solid ${C.line};">
+        <div style="font-family:${FONT}; font-size:17px; font-weight:700; letter-spacing:-0.3px; color:${C.ink};">Prima della call, guarda questi video</div>
+        <div style="padding-top:4px; font-family:${FONT}; font-size:15px; line-height:1.5; color:${C.muted};">Cosa faremo insieme e cosa ne pensano le autoscuole che usano già Reglo.</div>
+        ${DEMO_VIDEOS.map(
+          (v) => `<a href="${BASE}${videoPath(v.id)}" style="display:block; margin-top:18px; text-decoration:none;">
+          <img src="${BASE}${v.emailThumb}" width="536" alt="Guarda il video di ${esc(v.name)}" style="display:block; width:100%; max-width:536px; height:auto; border:0; border-radius:12px;" />
+          <div style="padding-top:10px; font-family:${FONT}; font-size:15px; font-weight:600; color:${C.ink};">${esc(v.kind === "intro" ? "Cosa succede nella nostra call" : `${v.name}, ${v.role}`)}</div>
+          <div style="font-family:${FONT}; font-size:14px; color:${C.muted};">Guarda il video · ${esc(v.duration)}</div>
+        </a>`
+        ).join("")}
+      </td></tr>
+      <tr><td style="height:24px; line-height:24px; font-size:0;">&nbsp;</td></tr>`
+      : ""
+
   const band = `bgcolor="${C.band}" align="center" style="background:${C.band}; padding:20px 32px; border-top:1px solid ${C.line}; border-radius:0 0 16px 16px; font-family:${FONT}; font-size:14px; color:${C.muted};"`
   const footer = c.bookAgain
     ? `<tr><td ${band}>
@@ -196,6 +218,7 @@ function render(c: Content): Rendered {
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${rows}</table>
               </td>
             </tr>
+            ${videos}
             ${footer}
           </table>
           <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center" style="width:100%; max-width:600px;">
@@ -227,6 +250,7 @@ function render(c: Content): Rendered {
     `Quando: ${w.day}, ${w.time} (ora italiana)`,
     `Chi: ${m.sales.name} (organizzatore, ${m.sales.email}); ${m.name} (ospite, ${m.to})`,
     ...(c.noPlace ? [] : [`Dove: Google Meet${m.meetLink && !c.struck ? ` ${m.meetLink}` : ""}`]),
+    ...(c.videos && DEMO_VIDEOS.length > 0 ? ["", `Prima della call, guarda questi video: ${BASE}${videoPath()}`] : []),
     ...(c.bookAgain ? ["", `Prenota di nuovo: ${c.bookAgain}`] : []),
     ...(c.manageLink ? ["", `Riprogramma: ${c.manageLink}/riprogramma`, `Annulla: ${c.manageLink}?annulla=1`] : []),
     "",
@@ -246,6 +270,7 @@ export function confirmationMail(m: BookingMail): Rendered {
     heading: "La tua demo è confermata",
     intro: `Grazie per aver prenotato: ci vediamo in videochiamata. Ti abbiamo mandato anche l’invito di Google Calendar: accettalo e la demo ti resta in agenda.`,
     manageLink: m.manageLink,
+    videos: true,
     m,
   })
 }

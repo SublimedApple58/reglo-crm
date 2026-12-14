@@ -27,8 +27,10 @@ export const TEAM_LINK_OWNERS = ["u_gabriele", "u_tiziano"]
  * è sempre invitato Gabriele Torta. Venditore → chi invitare (id utente).
  */
 export const FIXED_GUESTS: Record<string, string> = { u_1787826710331: "u_1776688223653" }
-/** Preavviso minimo: niente demo che iniziano tra meno di 3 ore. */
-export const MIN_NOTICE_MINUTES = 180
+/** Preavviso minimo: niente demo che iniziano tra meno di 24 ore (Gabriele, 12/12/2026; prima 3 ore). */
+export const MIN_NOTICE_MINUTES = 24 * 60
+/** Stacco libero prima e dopo ogni impegno in calendario (Gabriele, 12/12/2026). */
+export const BUFFER_MINUTES = 15
 /**
  * Fin quando si può prenotare (Gabriele, 10/12/2026: tutto il 2027). Gli orari seguono sempre la
  * Disponibilità e Google Calendar di oggi: quello che i sales cambiano nel CRM vale subito anche qui.
@@ -99,7 +101,8 @@ export function isHoliday(day: string) {
 
 /**
  * Giorni con orari liberi: servono fasce di disponibilità consecutive per tutta la demo, nessun
- * impegno sul calendario in quella mezz'ora e almeno il preavviso minimo.
+ * impegno sul calendario in quella mezz'ora né nei 15 minuti prima e dopo (BUFFER_MINUTES) e almeno
+ * il preavviso minimo.
  */
 export function freeSlots(availability: Availability, busy: Busy[], now = new Date(), minutes: number = BOOKING_MINUTES): DaySlots[] {
   const NEEDED = Math.ceil(minutes / SLOT_MINUTES)
@@ -118,7 +121,8 @@ export function freeSlots(availability: Availability, busy: Busy[], now = new Da
         const start = instantFromWall(`${date}T${slotClock(p)}`).getTime()
         const end = start + minutes * 60_000
         if (start < earliest) continue
-        if (busy.some((b) => b.start < end && b.end > start)) continue
+        const gap = BUFFER_MINUTES * 60_000
+        if (busy.some((b) => b.start < end + gap && b.end > start - gap)) continue
         times.push(slotClock(p))
       }
       if (times.length > 0) out.push({ day: date, times })

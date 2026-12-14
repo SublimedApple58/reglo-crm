@@ -7,6 +7,7 @@ import { cancelBooking } from "@/lib/actions/booking"
 import { instantFromWall } from "@/lib/rome-time"
 import { FOCUS, Icon, PATHS, Pending } from "@/components/sales-ui"
 import { addClock, longDate, MeetMark, Shell, TITLE } from "@/components/pages/prenota-client"
+import { DemoVideos } from "@/components/demo-videos"
 
 // Pagina della demo prenotata online (/prenota/demo/<token>), copia delle pagine di Cal.com scelte da
 // Gabriele (10/12/2026): «Questo incontro è in programma» con «Aggiungi al calendario» e, in fondo,
@@ -264,6 +265,8 @@ export function PrenotaDemoClient({ view, startCancelling = false }: { view: Dem
             </div>
           ))}
       </DemoCard>
+      {/* Intro e testimonianze appena prenotato (Gabriele, 12/12/2026) */}
+      {view.state === "scheduled" && <DemoVideos />}
     </Shell>
   )
 }
