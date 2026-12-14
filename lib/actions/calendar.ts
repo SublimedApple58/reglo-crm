@@ -1,4 +1,5 @@
 "use server"
+import { cleanEmails } from "@/lib/email-address"
 
 import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
@@ -129,7 +130,8 @@ export async function createCalendarEvent(data: {
   if (!calendar) throw new Error("Google non connesso")
 
   // If creating for someone else, add current user's email as guest
-  const allGuests = [...data.guests]
+  // Email ripulite: con un ospite non valido Google non crea l'evento (lib/email-address.ts)
+  const allGuests = cleanEmails(data.guests)
   if (data.forUserId && data.forUserId !== session.user.id && session.user.email) {
     if (!allGuests.includes(session.user.email)) {
       allGuests.push(session.user.email)
@@ -246,7 +248,7 @@ export async function updateCalendarEvent(eventId: string, data: {
   if (data.description !== undefined) requestBody.description = data.description
   if (data.startDateTime) requestBody.start = { dateTime: data.startDateTime, timeZone: "Europe/Rome" }
   if (data.endDateTime) requestBody.end = { dateTime: data.endDateTime, timeZone: "Europe/Rome" }
-  if (data.guests) requestBody.attendees = data.guests.filter((g) => g.trim()).map((email) => ({ email: email.trim() }))
+  if (data.guests) requestBody.attendees = cleanEmails(data.guests).map((email) => ({ email }))
 
   await calendar.events.patch({
     calendarId: "primary",

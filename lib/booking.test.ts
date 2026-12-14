@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { SLOTS } from "./availability"
+import { cleanEmails } from "./email-address"
 import { anySlots, bookingLabel, bookingSlug, freeSlots, isFree, isHoliday, mergeSlots, parseBooking, phoneDigits, slotClock } from "./booking"
 
 // Si lancia con: pnpm test
@@ -103,4 +104,8 @@ test("feste italiane bloccate", () => {
   assert.equal(isHoliday("2026-12-24"), true)
   assert.equal(isHoliday("2026-12-23"), false)
   assert.ok(!anySlots(new Date("2026-12-21T06:00:00Z")).some((d) => d.day === "2026-12-25"))
+})
+
+test("email degli ospiti ripulite", () => {
+  assert.deepEqual(cleanEmails(["info@autoscuolavirgiliana.it.", " Emi@Gmail.com ", "autoscuolaegi@gmail,com", "x"]), ["info@autoscuolavirgiliana.it", "emi@gmail.com"])
 })

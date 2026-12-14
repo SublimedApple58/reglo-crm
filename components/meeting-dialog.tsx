@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState, useTransition } from "react"
 import { createCalendarEvent } from "@/lib/actions/calendar"
+import { cleanEmail, cleanEmails, isEmail } from "@/lib/email-address"
 import { searchAutoscuole } from "@/lib/actions/autoscuole"
 import { EVENT_PRESETS, type EventPresetId } from "@/lib/constants"
 import { addMinutes, instantFromWall, nextQuarter, storedFromWall } from "@/lib/rome-time"
@@ -85,7 +86,7 @@ export function MeetingDialog({
   const [end, setEnd] = useState(
     () => initialEnd ?? addMinutes(initialStart ?? nextQuarter(), EVENT_PRESETS.find((p) => p.id === initialPreset)!.duration)
   )
-  const [guests, setGuests] = useState<string[]>(initialGuests ?? (linked?.email ? [linked.email] : []))
+  const [guests, setGuests] = useState<string[]>(() => cleanEmails(initialGuests ?? (linked?.email ? [linked.email] : [])))
   const [guestDraft, setGuestDraft] = useState("")
   const [addMeetLink, setAddMeetLink] = useState(true)
   const [notes, setNotes] = useState("")
@@ -132,12 +133,22 @@ export function MeetingDialog({
   }
 
   function withDraft() {
-    const email = guestDraft.trim().replace(/,$/, "")
-    return email.includes("@") && !guests.includes(email) ? [...guests, email] : guests
+    const email = cleanEmail(guestDraft)
+    return isEmail(email) && !guests.includes(email) ? [...guests, email] : guests
+  }
+
+  /** Testo scritto nel campo ospiti che non è un'email valida: non si aggiunge e lo si dice. */
+  function draftInvalid() {
+    const email = cleanEmail(guestDraft)
+    return email !== "" && !isEmail(email)
   }
 
   function addGuest() {
-    if (guestDraft.trim() && !guestDraft.includes("@")) return
+    if (draftInvalid()) {
+      setError(`«${guestDraft.trim()}» non è un’email valida.`)
+      return
+    }
+    setError("")
     setGuests(withDraft())
     setGuestDraft("")
   }
@@ -148,6 +159,10 @@ export function MeetingDialog({
     setError("")
     if (end <= start) {
       setError("La fine deve essere dopo l’inizio.")
+      return
+    }
+    if (draftInvalid()) {
+      setError(`«${guestDraft.trim()}» non è un’email valida: correggila o toglila dagli ospiti.`)
       return
     }
     startTransition(async () => {
