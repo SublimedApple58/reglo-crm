@@ -1,6 +1,7 @@
 import { Providers } from "@/components/providers"
 import { cookies } from "next/headers"
 import { AppSidebar } from "@/components/layout/app-sidebar"
+import { Snow } from "@/components/snow"
 import { shouldShowNovita } from "@/lib/actions/novita"
 
 // Stesso nome usato da AppSidebar quando salva lo stato aperto/chiuso.
@@ -18,6 +19,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <main className="min-w-0 flex-1">{children}</main>
         </div>
       </div>
+      <Snow />
     </Providers>
   )
 }
