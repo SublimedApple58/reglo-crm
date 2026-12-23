@@ -1,5 +1,6 @@
 "use client";
 
+import { SantaHat, SettledSnow } from "@/components/natale";
 import { setSnow, useSnow } from "@/components/snow";
 import { NovitaDialog } from "@/components/novita-dialog";
 import { markNovitaSeen } from "@/lib/actions/novita";
@@ -412,6 +413,7 @@ export function AppSidebar({
           <div
             className={`shrink-0 px-3 pt-1 pb-3 ${collapsed ? "md:hidden" : ""}`}
           >
+            <div className="relative">
             <div className="relative overflow-hidden rounded-[18px] bg-white shadow-[inset_0_0_0_1px_#e6e6e6,0_10px_24px_-18px_rgba(0,0,0,0.35)] transition-shadow duration-150 hover:shadow-[inset_0_0_0_1px_#cfcfcf,0_12px_28px_-16px_rgba(0,0,0,0.4)]">
               <button
                 type="button"
@@ -463,6 +465,8 @@ export function AppSidebar({
                 <Icon paths={["M18 6l-12 12", "M6 6l12 12"]} size={14} />
               </button>
             </div>
+            <SettledSnow />
+            </div>
           </div>
         )}
         {newsOpen && <NovitaDialog onClose={() => setNewsOpen(false)} />}
@@ -492,6 +496,7 @@ export function AppSidebar({
                   .slice(0, 2)}
               </div>
             )}
+            <SantaHat size={36} />
             {/* Da chiusa i tre puntini non ci sono: al profilo si va dalla foto */}
             {collapsed && (
               <Link
