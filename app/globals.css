@@ -390,3 +390,14 @@
   transform-origin: top right;
   animation: bell-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
+
+/* Neve di Natale che si accumula sul bordo della card (components/natale.tsx): cresce in un minuto */
+@keyframes neve-posata {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+.neve-posata {
+  transform-origin: 50% 36%;
+  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.22));
+  animation: neve-posata 60s cubic-bezier(0.22, 1, 0.36, 1) both;
+}

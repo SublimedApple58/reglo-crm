@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import type { LeaderboardWeek } from "@/lib/actions/focus"
 import { addDays, formatPoints, trendOf, weekBoard } from "@/lib/focus"
+import { SantaHat, useChristmas } from "@/components/natale"
 import { FOCUS, Icon, SalesAvatar } from "@/components/sales-ui"
 
 // Classifica (specifiche CRM Sales, sezione 10; Classifica.dc.html e ClassificaVuota.dc.html 1:1).
@@ -26,6 +27,7 @@ export function weekLabel(monday: string) {
 
 export function ClassificaClient({ data, todayIndex }: { data: LeaderboardWeek; todayIndex: number }) {
   const router = useRouter()
+  const christmas = useChristmas()
   const target = (id: string) => data.targets[id]?.day ?? 1
   const rows = weekBoard(data.rows, data.people.map((p) => p.id), data.monday, target)
   const before = weekBoard(data.rows, data.people.map((p) => p.id), addDays(data.monday, -7), target)
@@ -106,8 +108,9 @@ export function ClassificaClient({ data, todayIndex }: { data: LeaderboardWeek; 
                       <Icon paths={CROWN} size={24} />
                     </span>
                   )}
-                  <span className="flex rounded-full" style={{ boxShadow: `0 0 0 3px #ffffff, 0 0 0 ${first ? "5px #b8901a" : "4px #e3e3e3"}` }}>
+                  <span className="relative flex rounded-full" style={{ boxShadow: `0 0 0 3px #ffffff, 0 0 0 ${first ? "5px #b8901a" : "4px #e3e3e3"}`, marginTop: christmas ? (first ? 22 : 10) : undefined }}>
                     <SalesAvatar person={p} size={first ? 72 : 56} />
+                    <SantaHat size={first ? 72 : 56} />
                   </span>
                   <span className="text-[16px] font-bold text-[#111111]">{p.name}</span>
                   <span className="text-[13px] text-[#6a6a6a]">
@@ -152,7 +155,10 @@ export function ClassificaClient({ data, todayIndex }: { data: LeaderboardWeek; 
                     </td>
                     <td className="px-3 py-3.5">
                       <span className="flex items-center gap-2.5">
-                        <SalesAvatar person={p} size={32} />
+                        <span className="relative flex shrink-0">
+                          <SalesAvatar person={p} size={32} />
+                          <SantaHat size={32} />
+                        </span>
                         <span className="font-semibold text-[#111111]">{p.name}</span>
                       </span>
                     </td>
