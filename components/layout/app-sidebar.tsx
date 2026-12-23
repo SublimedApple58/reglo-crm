@@ -1,5 +1,6 @@
 "use client";
 
+import { setSnow, useSnow } from "@/components/snow";
 import { NovitaDialog } from "@/components/novita-dialog";
 import { markNovitaSeen } from "@/lib/actions/novita";
 import { useState, useEffect, useRef } from "react";
@@ -143,6 +144,13 @@ const ICONS = {
     "M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
     "M18 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
   ],
+  neve: [
+    "M12 3v18",
+    "M4.2 7.5l15.6 9",
+    "M19.8 7.5l-15.6 9",
+    "M9.5 4.5l2.5 2.5l2.5 -2.5",
+    "M9.5 19.5l2.5 -2.5l2.5 2.5",
+  ],
   esci: [
     "M14 8v-2a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v12a2 2 0 0 0 2 2h7a2 2 0 0 0 2 -2v-2",
     "M9 12h12l-3 -3",
@@ -235,6 +243,7 @@ export function AppSidebar({
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [newsVisible, setNewsVisible] = useState(showNews);
   const [newsOpen, setNewsOpen] = useState(false);
+  const snow = useSnow();
   const menuRef = useRef<HTMLDivElement>(null);
 
   const role = (session?.user as Record<string, unknown>)?.role as
@@ -521,6 +530,19 @@ export function AppSidebar({
                 <Icon paths={ICONS.profilo} />
                 Profilo
               </Link>
+              {snow.season && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSnow(!snow.on);
+                    setUserMenuOpen(false);
+                  }}
+                  className={`${MENU_ITEM} hover:bg-[#f0f0f0]`}
+                >
+                  <Icon paths={ICONS.neve} />
+                  {snow.on ? "Spegni la neve" : "Accendi la neve"}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => signOut({ callbackUrl: "/sign-in" })}
