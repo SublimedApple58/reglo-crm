@@ -86,7 +86,7 @@ type Schedule = { availability: Availability; busy: Busy[] | null }
 
 /** Disponibilità e impegni di ognuno; con Google scollegato o in errore `busy` resta null (nessun orario). */
 async function schedulesOf(people: BookablePerson[]): Promise<Record<string, Schedule>> {
-  const availability = await loadAvailability(people.map((p) => p.id))
+  const availability = await loadAvailability(people.map((p) => p.id), "booking")
   const entries = await Promise.all(
     people.map(async (p) => {
       try {

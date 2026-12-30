@@ -36,6 +36,10 @@ export type Availability = {
 
 export type Scope = "week" | "every"
 
+/** Le due disponibilità (Gabriele, 30/12/2026): quando si lavora e quando i clienti possono prenotare. */
+export type Kind = "work" | "booking"
+export const KINDS: Kind[] = ["work", "booking"]
+
 const normalize = (slots: Iterable<number>) => [...new Set(slots)].sort((a, b) => a - b)
 const same = (a: number[], b: number[]) => a.length === b.length && a.every((x, i) => x === b[i])
 const has = (a: Availability, week: string) => Object.hasOwn(a.weeks, week)

@@ -12,6 +12,8 @@ import {
   DAYS,
   hoursLabel,
   isSame,
+  type Kind,
+  KINDS,
   type Scope,
   scopeHint,
   scopeOf,
@@ -24,14 +26,23 @@ import {
   withSlots,
   withStart,
 } from "@/lib/availability"
-import { FOCUS, Icon, PATHS, Pending, SegmentedTabs } from "@/components/sales-ui"
+import { FOCUS, Icon, OUTLINE_BUTTON, PATHS, Pending, SegmentedTabs } from "@/components/sales-ui"
 import { ROW, WeekArrows, WeekGridFrame } from "@/components/week-grid"
 
 // Misure, colori e disposizione del file di design (Disponibilita.dc.html), 1:1.
+// Due disponibilità (Gabriele, 30/12/2026): quando si lavora e quando i clienti possono prenotare dal link.
 // Differenza voluta: le settimane passate si vedono ma non si modificano.
 
 type Tool = "erase" | "draw"
 
+const KIND_TABS: { value: Kind; label: string }[] = [
+  { value: "work", label: "Quando lavoro" },
+  { value: "booking", label: "Quando prenotano i clienti" },
+]
+const KIND_TEXT: Record<Kind, string> = {
+  work: "Gli orari in cui lavori. Non cambiano quello che i clienti possono prenotare.",
+  booking: "Gli orari in cui i clienti possono prenotare una demo dal tuo link.",
+}
 const SCOPES: { value: Scope; label: string }[] = [
   { value: "week", label: "Questa settimana" },
   { value: "every", label: "Ogni settimana" },
@@ -69,7 +80,7 @@ export function DisponibilitaClient({
   current,
   bookingUrl,
 }: {
-  saved: Availability
+  saved: Record<Kind, Availability>
   color: string
   /** Lunedì di questa settimana, secondo il server. */
   current: string
@@ -79,8 +90,16 @@ export function DisponibilitaClient({
   const router = useRouter()
   const [week, setWeek] = useState(current)
   const [tool, setTool] = useState<Tool>("draw")
-  const [baseline, setBaseline] = useState(() => withStart(saved, current))
-  const [draft, setDraft] = useState(baseline)
+  const [kind, setKind] = useState<Kind>("work")
+  const [baselines, setBaselines] = useState(() => ({
+    work: withStart(saved.work, current),
+    booking: withStart(saved.booking, current),
+  }))
+  // Le due bozze restano entrambe: cambiando scheda non si perde niente e «Salva» le salva insieme
+  const [drafts, setDrafts] = useState(baselines)
+  const draft = drafts[kind]
+  const setDraft = (change: (prev: Availability) => Availability) =>
+    setDrafts((prev) => ({ ...prev, [kind]: change(prev[kind]) }))
   const [error, setError] = useState("")
   const [stale, setStale] = useState(false)
   const [focusCell, setFocusCell] = useState(0)
@@ -92,7 +111,8 @@ export function DisponibilitaClient({
   const set = useMemo(() => new Set(slots), [slots])
   const past = week < current
   const locked = past || isPending
-  const clean = isSame(draft, baseline, current)
+  const changed = KINDS.filter((k) => !isSame(drafts[k], baselines[k], current))
+  const clean = changed.length === 0
 
   function paint(cells: Cell[], add: boolean) {
     setError("")
@@ -168,12 +188,15 @@ export function DisponibilitaClient({
   function save() {
     if (clean || isPending) return
     setError("")
-    const sent = draft
+    const sent = drafts
     startTransition(async () => {
       try {
-        const result = await saveMyAvailability(toSave(sent, current), current)
+        const result = await saveMyAvailability(
+          Object.fromEntries(changed.map((k) => [k, toSave(sent[k], current)])),
+          current
+        )
         if (result === "ok") {
-          setBaseline(sent)
+          setBaselines(sent)
         } else if (result === "new-week") {
           setStale(true)
           setError("Nel frattempo è iniziata una nuova settimana: ricarica la pagina e segna di nuovo le modifiche.")
@@ -189,13 +212,25 @@ export function DisponibilitaClient({
   return (
     <div className="min-h-full bg-white leading-[normal] text-[#222222]">
       <div className="mx-auto max-w-[1180px] px-4 pt-8 pb-12 sm:px-7">
-        <h1 className="text-[28px] font-bold tracking-[-0.3px] text-[#111111]">Disponibilità</h1>
-        <p className="mt-1.5 text-[15px] text-[#6a6a6a]">
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+          <h1 className="text-[28px] font-bold tracking-[-0.3px] text-[#111111]">Disponibilità</h1>
+          <SegmentedTabs
+            label="Quale disponibilità"
+            value={kind}
+            options={KIND_TABS}
+            disabled={isPending}
+            onChange={setKind}
+            className="h-11 w-[460px] max-sm:w-full"
+            textClass="text-[14px] max-sm:text-[13px]"
+          />
+          <div className="flex-1 max-sm:hidden" />
+          <BookingLink url={bookingUrl} />
+        </div>
+        <p className="mt-3 text-[15px] text-[#6a6a6a]">
           {past
             ? "Questa settimana è passata: la puoi vedere ma non modificare."
-            : "Segna quando ci sei e salva: dal tuo link le autoscuole prenotano la demo negli orari liberi."}
+            : KIND_TEXT[kind]}
         </p>
-        <BookingLink url={bookingUrl} />
 
         <div className="mt-6 flex flex-wrap items-center gap-2">
           <WeekArrows onMove={(n) => setWeek((w) => addDays(w, n * 7))} />
@@ -265,7 +300,7 @@ export function DisponibilitaClient({
         >
           <div
             role="group"
-            aria-label={`Fasce da 30 minuti, ${weekLabel(week).toLowerCase()}`}
+            aria-label={`${KIND_TABS.find((k) => k.value === kind)?.label}, fasce da 30 minuti, ${weekLabel(week).toLowerCase()}`}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerEnd}
@@ -330,60 +365,29 @@ export function DisponibilitaClient({
   )
 }
 
-/** Link personale di prenotazione (lib/booking.ts), da mandare ai prospect. */
+/** Link di prenotazione (lib/booking.ts), da mandare ai clienti. */
 function BookingLink({ url }: { url: string | null }) {
   const [copied, setCopied] = useState(false)
   if (!url) {
-    return (
-      <p className="mt-4 text-[14px] text-[#6a6a6a]">
-        Entra nel CRM con Google per avere il tuo link di prenotazione.
-      </p>
-    )
+    return <p className="text-[14px] text-[#6a6a6a]">Entra nel CRM con Google per avere il tuo link di prenotazione.</p>
   }
-  // Banner «Scopri Timly» (Gabriele, 10/12/2026): testo e «Copia link» a sinistra, a destra le tre
-  // mascotte di Timly che sbucano dal bordo in basso.
   return (
-    <section className="relative mt-6 flex h-[240px] w-full overflow-hidden rounded-[32px] bg-[#f7f7f7]">
-      <div className="relative z-10 flex min-w-0 flex-1 flex-col justify-center px-8 md:pl-12 lg:pr-[46%]">
-        <h2 className="flex items-center gap-2 text-[22px] font-semibold tracking-[-0.2px] text-[#111111]">
-          Scopri
-          {/* «timly» con il font del logo (Gabriele, 10/12/2026): è un'immagine, il nome resta per i lettori di schermo */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/timly/timly-scritta.png" alt="Timly" draggable={false} className="h-[25px] w-auto translate-y-[3px] select-none" />
-          <span className="ml-1 rounded-full bg-[#d9f99d] px-2 py-[3px] text-[11px] leading-none font-semibold tracking-[0.2px] text-[#3f6212]">NEW</span>
-        </h2>
-        <p className="mt-2 max-w-[420px] text-[15px] leading-[1.45] text-[#6a6a6a]">
-          Il nuovo modo di prenotare la demo, direttamente dal CRM. Condividi il tuo link con i clienti.
-        </p>
-        <button
-          type="button"
-          title={url}
-          onClick={async () => {
-            try {
-              await navigator.clipboard.writeText(url)
-              setCopied(true)
-              setTimeout(() => setCopied(false), 1800)
-            } catch {
-              // Appunti non disponibili: il link resta nel titolo del bottone
-            }
-          }}
-          className={`mt-5 flex h-11 w-fit cursor-pointer items-center gap-1.5 rounded-full bg-[#111111] px-6 text-[14px] font-semibold text-white transition-[background-color,transform] duration-150 hover:bg-[#2b2b2b] active:scale-[0.97] ${FOCUS}`}
-        >
-          {copied && <Icon paths={PATHS.check} size={15} stroke={2.4} className="animate-in fade-in duration-200" />}
-          <span aria-live="polite">{copied ? "Copiato" : "Copia link"}</span>
-        </button>
-      </div>
-      {/* Le tre mascotte di Timly che sbucano dal bordo in basso a destra; «multiply» toglie il fondo bianco.
-          Il bordo sinistro sfuma: nella foto la mascotte verde è tagliata e non si deve vedere lo stacco (Gabriele) */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/timly/tre-mascotte.jpg"
-        style={{ maskImage: "linear-gradient(to right, transparent 0%, #000 22%)", WebkitMaskImage: "linear-gradient(to right, transparent 0%, #000 22%)" }}
-        alt=""
-        aria-hidden
-        draggable={false}
-        className="pointer-events-none absolute right-0 bottom-0 hidden h-[200px] w-auto max-w-[46%] object-contain object-right-bottom mix-blend-multiply select-none lg:block"
-      />
-    </section>
+    <button
+      type="button"
+      title={url}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(url)
+          setCopied(true)
+          setTimeout(() => setCopied(false), 1800)
+        } catch {
+          // Appunti non disponibili: il link resta nel titolo del bottone
+        }
+      }}
+      className={`h-11 px-5 text-[14px] ${OUTLINE_BUTTON}`}
+    >
+      {copied && <Icon paths={PATHS.check} size={15} stroke={2.4} className="animate-in fade-in duration-200" />}
+      <span aria-live="polite">{copied ? "Copiato" : "Copia link per i clienti"}</span>
+    </button>
   )
 }
