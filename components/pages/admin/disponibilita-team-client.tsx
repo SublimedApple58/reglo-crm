@@ -1,8 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { addDays, type Availability, DAY_NAMES, rangesOf, SLOTS, slotsFor, slotTime, weekLabel } from "@/lib/availability"
-import { ArrowText, Dot, FOCUS, type Person, SalesAvatar, shortName } from "@/components/sales-ui"
+import { addDays, type Availability, DAY_NAMES, type Kind, rangesOf, SLOTS, slotsFor, slotTime, weekLabel } from "@/lib/availability"
+import { ArrowText, Dot, FOCUS, type Person, SalesAvatar, SegmentedTabs, shortName } from "@/components/sales-ui"
 import { ROW, WeekArrows, WeekGridFrame } from "@/components/week-grid"
 
 // Misure, colori e disposizione del file di design (DisponibilitaTeam.dc.html), 1:1. Sola lettura.
@@ -12,16 +12,22 @@ const CHIP = `inline-flex h-10 cursor-pointer items-center gap-2 rounded-full te
 const chipColors = (on: boolean) =>
   on ? "bg-[#111111] text-white" : "bg-white text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] hover:bg-[#f0f0f0]"
 
+const KIND_TABS: { value: Kind; label: string }[] = [
+  { value: "work", label: "Quando lavorano" },
+  { value: "booking", label: "Quando prenotano i clienti" },
+]
+
 type Hint = { key: string; text: string; x: number; y: number }
 
 export function DisponibilitaTeamClient({
   team,
   current,
 }: {
-  team: { person: Person; availability: Availability }[]
+  team: { person: Person; availability: Record<Kind, Availability> }[]
   current: string
 }) {
   const [week, setWeek] = useState(current)
+  const [kind, setKind] = useState<Kind>("work")
   const [selected, setSelected] = useState<string[]>([])
   const [hint, setHint] = useState<Hint | null>(null)
 
@@ -29,7 +35,7 @@ export function DisponibilitaTeamClient({
   const shown = team.filter((t) => selected.length === 0 || selected.includes(t.person.id))
   const lanes = Math.max(shown.length, 1)
   const compact = lanes > 2
-  const weekly = shown.map((t) => ({ person: t.person, slots: slotsFor(t.availability, week) }))
+  const weekly = shown.map((t) => ({ person: t.person, slots: slotsFor(t.availability[kind], week) }))
 
   useEffect(() => {
     if (!hint) return
@@ -62,9 +68,24 @@ export function DisponibilitaTeamClient({
   return (
     <div className="min-h-full bg-white leading-[normal] text-[#222222]">
       <div className="mx-auto max-w-[1180px] px-4 pt-8 pb-12 sm:px-7">
-        <h1 className="text-[28px] font-bold tracking-[-0.3px] text-[#111111]">Disponibilità del team</h1>
-        <p className="mt-1.5 text-[15px] text-[#6a6a6a]">
-          Scegli chi vedere: il calendario mostra quando ci sono, secondo le disponibilità che hanno salvato.
+        <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+          <h1 className="text-[28px] font-bold tracking-[-0.3px] text-[#111111]">Disponibilità del team</h1>
+          <SegmentedTabs
+            label="Quale disponibilità"
+            value={kind}
+            options={KIND_TABS}
+            onChange={(k) => {
+              setHint(null)
+              setKind(k)
+            }}
+            className="h-11 w-[460px] max-sm:w-full"
+            textClass="text-[14px] max-sm:text-[13px]"
+          />
+        </div>
+        <p className="mt-3 text-[15px] text-[#6a6a6a]">
+          {kind === "work"
+            ? "Gli orari in cui lavorano. Scegli chi vedere."
+            : "Gli orari in cui i clienti possono prenotare una demo. Scegli chi vedere."}
         </p>
 
         <div className="mt-6 flex flex-wrap items-center gap-2">

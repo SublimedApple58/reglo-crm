@@ -244,7 +244,7 @@ export const regionAssignmentLog = pgTable("region_assignment_log", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
 })
 
-// Disponibilità: ripetizione da una settimana in poi (regole in lib/availability.ts)
+// Quando i clienti possono prenotare: ripetizione da una settimana in poi (regole in lib/availability.ts)
 export const availabilityRecurring = pgTable("availability_recurring", {
   userId: text("user_id").notNull().references(() => users.id),
   fromWeek: date("from_week").notNull(),
@@ -253,8 +253,25 @@ export const availabilityRecurring = pgTable("availability_recurring", {
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (t) => [primaryKey({ columns: [t.userId, t.fromWeek] })])
 
-// Disponibilità: eccezioni per una sola settimana
+// Quando i clienti possono prenotare: eccezioni per una sola settimana
 export const availabilityWeeks = pgTable("availability_weeks", {
+  userId: text("user_id").notNull().references(() => users.id),
+  week: date("week").notNull(),
+  slots: integer("slots").array().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.userId, t.week] })])
+
+// Quando si lavora (drizzle/0025): stessa forma, non tocca le prenotazioni
+export const workRecurring = pgTable("work_recurring", {
+  userId: text("user_id").notNull().references(() => users.id),
+  fromWeek: date("from_week").notNull(),
+  slots: integer("slots").array().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.userId, t.fromWeek] })])
+
+export const workWeeks = pgTable("work_weeks", {
   userId: text("user_id").notNull().references(() => users.id),
   week: date("week").notNull(),
   slots: integer("slots").array().notNull(),
