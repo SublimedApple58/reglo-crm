@@ -1,6 +1,7 @@
 "use client"
 
-import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, useTransition } from "react"
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, useTransition, type ReactNode } from "react"
+import { flushSync } from "react-dom"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { DragDropContext, Draggable, Droppable, type DropResult } from "@hello-pangea/dnd"
@@ -168,11 +169,6 @@ function ViewTabs({ value, onChange }: { value: View; onChange: (v: View) => voi
             className={`relative cursor-pointer py-2 text-[17px] font-semibold whitespace-nowrap transition-colors duration-200 ${on ? "text-[#111111]" : "text-[#8a8a8a] hover:text-[#222222]"} ${FOCUS}`}
           >
             {o.tab}
-            {o.value === "history" && (
-              <span className="ml-2 inline-block translate-y-[-1px] rounded-full bg-[#d9f99d] px-2 py-[3px] align-middle text-[11px] font-semibold tracking-[0.2px] text-[#3f6212]">
-                NEW
-              </span>
-            )}
             <span
               aria-hidden
               className={`absolute inset-x-0 -bottom-0.5 h-[2px] rounded-full bg-[#111111] transition-[opacity,transform] duration-200 ease-out ${on ? "scale-x-100 opacity-100" : "scale-x-50 opacity-0"}`}
@@ -181,6 +177,104 @@ function ViewTabs({ value, onChange }: { value: View; onChange: (v: View) => voi
         )
       })}
     </div>
+  )
+}
+
+// Ricerca chiusa in un'icona come gli altri strumenti (Gabriele, 30/12/2026). Da 1440px il campo si allarga
+// al posto dell'icona; sotto, dove non ci sta, scende in una riga sua. Con un testo dentro resta sempre aperta.
+function SearchTool({
+  value,
+  onChange,
+  placeholder,
+  children,
+}: {
+  value: string
+  onChange: (v: string) => void
+  placeholder: string
+  children?: ReactNode
+}) {
+  const [opened, setOpened] = useState(false)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const fieldRef = useRef<HTMLDivElement>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const open = opened || value !== ""
+
+  // Un clic altrove la richiude, solo se è vuota
+  useEffect(() => {
+    if (!opened || value !== "") return
+    function onClick(e: MouseEvent) {
+      const target = e.target as Node
+      if (!fieldRef.current?.contains(target) && !buttonRef.current?.contains(target)) setOpened(false)
+    }
+    document.addEventListener("click", onClick)
+    return () => document.removeEventListener("click", onClick)
+  }, [opened, value])
+
+  // flushSync: il fuoco va dato dentro il clic, altrimenti su iPhone la tastiera non si apre
+  function show() {
+    flushSync(() => setOpened(true))
+    inputRef.current?.focus({ preventScroll: true })
+  }
+  function close() {
+    flushSync(() => {
+      setOpened(false)
+      onChange("")
+    })
+    buttonRef.current?.focus({ preventScroll: true })
+  }
+
+  return (
+    <>
+      <div
+        ref={fieldRef}
+        inert={!open}
+        className={`relative order-last min-w-0 basis-full transition-[width,height,margin] duration-[260ms] ease-[cubic-bezier(0.32,0.72,0,1)] min-[1440px]:order-none min-[1440px]:mt-0 min-[1440px]:h-[52px] min-[1440px]:shrink min-[1440px]:basis-auto ${open ? "mt-3 h-[52px] min-[1440px]:w-[440px]" : "mt-0 h-0 min-[1440px]:w-0"}`}
+      >
+        <label
+          className={`flex h-full w-full min-w-0 items-center gap-3 overflow-hidden rounded-full bg-white pr-2 pl-5 text-[#6a6a6a] transition-[opacity,box-shadow] duration-200 ${RING} focus-within:shadow-[inset_0_0_0_1px_#bdbdbd] ${open ? "opacity-100" : "opacity-0"}`}
+        >
+          <Icon paths={PATHS.search} />
+          <input
+            ref={inputRef}
+            type="search"
+            value={value}
+            onChange={(e) => {
+              setOpened(true)
+              onChange(e.target.value)
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== "Escape") return
+              e.preventDefault()
+              close()
+            }}
+            placeholder={placeholder}
+            aria-label="Cerca autoscuola, città o telefono"
+            className="min-w-0 flex-1 bg-transparent px-0.5 py-px text-[15px] text-ellipsis text-[#222222] outline-none placeholder:text-[#9a9a9a] [&::-webkit-search-cancel-button]:hidden"
+          />
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Chiudi la ricerca"
+            title="Chiudi"
+            className={`flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-[#222222] transition-colors duration-150 hover:bg-[#f0f0f0] ${FOCUS}`}
+          >
+            <Icon paths={PATHS.x} size={16} />
+          </button>
+        </label>
+        {children}
+      </div>
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={() => (opened && value === "" ? close() : show())}
+        aria-expanded={open}
+        aria-label="Cerca"
+        title="Cerca"
+        className={`${ICON_BTN} ${open ? "bg-[#f0f0f0] min-[1440px]:invisible min-[1440px]:w-0" : ""} min-[1440px]:transition-[width,background-color] min-[1440px]:duration-[260ms] min-[1440px]:ease-[cubic-bezier(0.32,0.72,0,1)]`}
+      >
+        <Icon size={20} paths={PATHS.search} />
+      </button>
+    </>
   )
 }
 
@@ -498,34 +592,25 @@ export function PipelineClient({
     <div className="flex h-[calc(100dvh-3rem)] flex-col bg-white leading-[normal] text-[#222222] md:h-screen">
       <div className="flex shrink-0 flex-col gap-4 px-4 pt-7 pb-1 sm:px-7">
         {/* Barra (Gabriele, 10/12/2026): a sinistra titolo e viste, a destra ricerca, strumenti leggeri, «+» e Focus */}
-        <div className="flex w-full flex-wrap items-center justify-between gap-x-6 gap-y-4">
-          <div className="flex min-w-0 items-center gap-8">
+        <div className="flex w-full flex-wrap items-center justify-between gap-x-6 gap-y-4 min-[1120px]:items-start">
+          <div className="flex min-w-0 items-center gap-8 min-[1120px]:h-[52px]">
             <h1 className="text-[28px] leading-none font-bold tracking-[-0.4px] text-[#111111]">Pipeline</h1>
             <ViewTabs value={view} onChange={setView} />
           </div>
-          <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
-            <div className="relative mr-2 w-[440px] max-w-full min-w-0">
-            <label
-              className={`flex h-[52px] w-full max-w-full min-w-0 items-center gap-3 rounded-full bg-white px-5 text-[#6a6a6a] transition-shadow duration-150 ${RING} focus-within:shadow-[inset_0_0_0_1px_#bdbdbd]`}
+          <div className="flex min-w-0 flex-1 basis-full flex-wrap items-center justify-end sm:gap-x-2 min-[1120px]:basis-0 min-[1440px]:flex-nowrap">
+            <SearchTool
+              value={search}
+              onChange={setSearch}
+              placeholder={
+                view === "history"
+                  ? "Cerca un'autoscuola nello storico"
+                  : `Cerca tra ${formatCount(shown)} ${shown === 1 ? "autoscuola" : "autoscuole"}`
+              }
             >
-              <Icon paths={PATHS.search} />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={
-                  view === "history"
-                    ? "Cerca un'autoscuola nello storico"
-                    : `Cerca tra ${formatCount(shown)} ${shown === 1 ? "autoscuola" : "autoscuole"}`
-                }
-                aria-label="Cerca autoscuola, città o telefono"
-                className="min-w-0 flex-1 bg-transparent px-0.5 py-px text-[15px] text-[#222222] outline-none placeholder:text-[#9a9a9a] [&::-webkit-search-cancel-button]:cursor-pointer [&::-webkit-search-cancel-button]:brightness-[0.15] [&::-webkit-search-cancel-button]:grayscale"
-              />
-            </label>
               {view === "map" && search.trim() !== "" && (
                 <MapSearchResults autoscuole={mapItems} onHover={setMapHovered} />
               )}
-            </div>
+            </SearchTool>
             <>
                 <div ref={filtersRef} className="sm:relative">
                   <button
@@ -592,13 +677,13 @@ export function PipelineClient({
               onClick={() => setNewStage(STAGES[0].id)}
               aria-label="Nuova opportunità"
               title="Nuova opportunità"
-              className={`ml-2 flex h-[52px] w-[52px] shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#111111] text-white transition-[background-color,transform] duration-150 hover:bg-[#2b2b2b] active:scale-[0.96] ${FOCUS}`}
+              className={`ml-1 flex h-[52px] w-[52px] sm:ml-2 shrink-0 cursor-pointer items-center justify-center rounded-full bg-[#111111] text-white transition-[background-color,transform] duration-150 hover:bg-[#2b2b2b] active:scale-[0.96] ${FOCUS}`}
             >
               <Icon paths={PATHS.plus} size={22} stroke={2.2} />
             </button>
             <Link
               href="/focus"
-              className={`flex h-[52px] shrink-0 items-center gap-2 rounded-full bg-[#3b3fb0] px-[26px] text-[15px] font-semibold text-white no-underline transition-[background-color,transform] duration-150 hover:bg-[#32359a] active:scale-[0.97] ${FOCUS}`}
+              className={`ml-1 flex h-[52px] shrink-0 items-center gap-2 rounded-full bg-[#3b3fb0] px-3 sm:ml-0 sm:px-[26px] text-[15px] font-semibold text-white no-underline transition-[background-color,transform] duration-150 hover:bg-[#32359a] active:scale-[0.97] ${FOCUS}`}
             >
               <Icon size={18} paths={["M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M7 12a5 5 0 1 0 10 0a5 5 0 1 0 -10 0", "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"]} />
               Focus
