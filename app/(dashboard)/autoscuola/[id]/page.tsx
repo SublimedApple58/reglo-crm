@@ -56,7 +56,7 @@ export default async function AutoscuolaPage(props: {
     <AutoscuolaClient
       key={autoscuola.id}
       autoscuola={autoscuola}
-      salesPerson={isAdmin && salesUser ? toPerson(salesUser) : null}
+      salesPerson={(isAdmin || autoscuola.assignedTo === session.user.id) && salesUser ? toPerson(salesUser) : null}
       activities={activities.map((a) => ({ ...a.activity, userName: a.user.name }))}
       isAdmin={isAdmin}
       googleConnected={googleConnected}

@@ -2,20 +2,24 @@
 
 import { useState } from "react"
 import { useSession } from "next-auth/react"
-import { setViewAs } from "@/lib/actions/view-as"
 import { FOCUS } from "@/components/sales-ui"
 
 /** Ricarica tutto dalla Home: ogni pagina va riletta con gli occhi dell'altro. */
 export async function switchView(userId: string | null) {
-  await setViewAs(userId)
+  const res = await fetch("/api/vedi-come", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userId }),
+  })
+  if (!res.ok) throw new Error("Vista non cambiata")
   window.location.href = "/"
 }
 
 /** Avviso sempre visibile mentre Gabriele guarda il CRM come un sales («Vedi come…», lib/view-as.ts). */
-export function ViewAsBar({ name }: { name?: string }) {
+export function ViewAsBar() {
   const { data: session } = useSession()
   const [leaving, setLeaving] = useState(false)
-  const shown = name ?? (session?.user?.viewerId ? session.user.name : null)
+  const shown = session?.user?.viewerId ? session.user.name : null
   if (!shown) return null
   return (
     <div
