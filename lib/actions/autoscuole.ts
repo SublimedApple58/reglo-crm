@@ -2,14 +2,15 @@
 
 import { isSource, type Source } from "@/lib/history"
 import { db } from "@/lib/db"
-import { autoscuole, pipelineStages, activities, users, commissionLines, documents, salesTerritories, contractRequests, scriptNotes } from "@/lib/db/schema"
+import { autoscuole, pipelineStages, activities, users, autoscuoleCestino, salesTerritories } from "@/lib/db/schema"
 import { eq, and, ilike, or, desc, asc, sql, inArray } from "drizzle-orm"
 import { getStage, MONTHS_IT, PROVINCE_NAMES, REGIONI_PROVINCE, regionOfProvince, STAGES, stageChangeText, TRIAL_DAYS } from "@/lib/constants"
 import { clampTrialDays, isValidReason, recontactDay, STAGE_PROMPTS } from "@/lib/stage-rules"
-import { storedFromWall, toWall, wallFromInstant, wallLabel } from "@/lib/rome-time"
+import { storedFromWall, toWall, wallFromInstant, wallFromStored, wallLabel } from "@/lib/rome-time"
 import { CALLBACK_CONTACTS, type CallbackContact, isCallbackContact } from "@/lib/callback"
 import { auth } from "@/lib/auth"
 import { revalidatePath } from "next/cache"
+import { restoreStatements, trashStatements } from "@/lib/trash"
 import { groupIdsOf, visibleSede } from "@/lib/groups"
 import { removeCallbackEvents, syncCallbackEvent } from "@/lib/google/callback-events"
 
@@ -319,32 +320,101 @@ export async function bulkReassign(autoscuolaIds: string[], newSalesId: string |
   revalidatePath("/pipeline")
 }
 
+/** «Elimina»: l'autoscuola va nel cestino con tutto il suo storico (lib/trash.ts), da lì si ripristina. */
 export async function deleteAutoscuola(id: string) {
-  await requireOwner([id])
+  const { userId } = await requireOwner([id])
 
   const [target] = await db
-    .select({ groupId: autoscuole.groupId, isGroupPrimary: autoscuole.isGroupPrimary })
+    .select({ groupId: autoscuole.groupId, assignedTo: autoscuole.assignedTo })
     .from(autoscuole)
     .where(eq(autoscuole.id, id))
+  if (!target) throw new Error("Autoscuola non trovata")
 
-  // Cascade delete: commission lines referencing this autoscuola
-  await db.delete(commissionLines).where(eq(commissionLines.autoscuolaId, id))
-  // Delete documents
-  await db.delete(documents).where(eq(documents.autoscuolaId, id))
-  // Script e attività
-  await db.delete(scriptNotes).where(eq(scriptNotes.autoscuolaId, id))
-  await db.delete(activities).where(eq(activities.autoscuolaId, id))
-  // Delete contract requests (FK notNull: senza questo il delete fallisce)
-  await db.delete(contractRequests).where(eq(contractRequests.autoscuolaId, id))
-  // Delete autoscuola
-  await db.delete(autoscuole).where(eq(autoscuole.id, id))
+  const [first, ...rest] = trashStatements(id, userId).map((s) => db.execute(s))
+  await db.batch([first, ...rest])
 
-  // Se apparteneva a un gruppo, sistema primary/dissoluzione
-  if (target?.groupId) {
-    await normalizeGroup(target.groupId)
-  }
+  // Se apparteneva a un gruppo, sistema primary/dissoluzione. Da sola: via il richiamo dal calendario
+  if (target.groupId) await normalizeGroup(target.groupId)
+  else await removeCallbackEvents([id], [target.assignedTo])
 
   revalidatePath("/pipeline")
+  revalidatePath("/cestino")
+  revalidatePath("/admin/assegnazioni")
+}
+
+/** Cestino: i sales vedono le loro autoscuole eliminate, gli admin tutte. */
+export async function getTrash() {
+  const session = await auth()
+  if (!session?.user?.id) throw new Error("Non autorizzato")
+  const role = (session.user as Record<string, unknown>).role
+  const isAdmin = role === "admin" || role === "both"
+  return db
+    .select({
+      id: autoscuoleCestino.id,
+      name: autoscuoleCestino.name,
+      town: autoscuoleCestino.town,
+      province: autoscuoleCestino.province,
+      address: sql<string | null>`${autoscuoleCestino.data}->'autoscuole'->>'address'`,
+      stageId: sql<string>`${autoscuoleCestino.data}->'autoscuole'->>'stage_id'`,
+      deletedBy: users.name,
+      deletedAt: autoscuoleCestino.deletedAt,
+    })
+    .from(autoscuoleCestino)
+    .innerJoin(users, eq(users.id, autoscuoleCestino.deletedBy))
+    .where(isAdmin ? undefined : eq(autoscuoleCestino.assignedTo, session.user.id))
+    .orderBy(desc(autoscuoleCestino.deletedAt))
+}
+
+/** «Ripristina»: torna com'era, stesso stato e stesso venditore. */
+export async function restoreAutoscuola(id: string) {
+  const session = await auth()
+  if (!session?.user?.id) throw new Error("Non autorizzato")
+  const role = (session.user as Record<string, unknown>).role
+  const isAdmin = role === "admin" || role === "both"
+
+  const [row] = await db.select().from(autoscuoleCestino).where(eq(autoscuoleCestino.id, id))
+  if (!row) throw new Error("Non è più nel cestino")
+  if (!isAdmin && row.assignedTo !== session.user.id) throw new Error("Puoi farlo solo sulle tue autoscuole")
+
+  const [first, ...rest] = restoreStatements(id).map((s) => db.execute(s))
+  await db.batch([first, ...rest])
+
+  // Era unita ad altre sedi: si riunisce se sono ancora dello stesso venditore. Comanda chi è rimasto in
+  // Pipeline: la sede ripristinata non torna principale e prende stato e richiamo del gruppo.
+  const oldGroup = row.data.autoscuole.group_id
+  const siblings = row.data.sedi.length
+    ? await db
+        .select({ id: autoscuole.id, groupId: autoscuole.groupId, assignedTo: autoscuole.assignedTo })
+        .from(autoscuole)
+        .where(inArray(autoscuole.id, row.data.sedi))
+    : []
+  const together = siblings.filter((s) => s.assignedTo === row.assignedTo)
+  const inGroup = together.find((s) => s.groupId === oldGroup)
+  const alone = together.find((s) => s.groupId === null)
+  if (oldGroup && (inGroup || alone)) {
+    // Il gruppo si era sciolto perché era rimasta una sede sola: si rifà con lei come principale
+    if (!inGroup) {
+      await db.update(autoscuole).set({ groupId: oldGroup, isGroupPrimary: true }).where(eq(autoscuole.id, alone!.id))
+    }
+    await db.update(autoscuole).set({ groupId: oldGroup, isGroupPrimary: false }).where(eq(autoscuole.id, id))
+    await alignGroup(oldGroup)
+  } else {
+    const [back] = await db.select().from(autoscuole).where(eq(autoscuole.id, id))
+    if (back?.stageId === "da_richiamare" && back.followUpAt) {
+      const contact = isCallbackContact(back.callbackContact) ? back.callbackContact : null
+      await syncCallbackEvent(id, [id], wallFromStored(back.followUpAt), contact, session.user.id)
+    }
+  }
+
+  await db.insert(activities).values({
+    autoscuolaId: id,
+    userId: session.user.id,
+    type: "note",
+    title: "Ripristinata dal cestino",
+  })
+
+  revalidatePath("/pipeline")
+  revalidatePath("/cestino")
   revalidatePath("/admin/assegnazioni")
 }
 

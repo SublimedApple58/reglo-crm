@@ -3,7 +3,7 @@
 import { SantaHat, SettledSnow } from "@/components/natale";
 import { setSnow, useSnow } from "@/components/snow";
 import { switchView } from "@/components/view-as-bar";
-import { type Person, SalesAvatar } from "@/components/sales-ui";
+import { PATHS, type Person, SalesAvatar } from "@/components/sales-ui";
 import { NovitaDialog } from "@/components/novita-dialog";
 import { markNovitaSeen } from "@/lib/actions/novita";
 import { useState, useEffect, useRef } from "react";
@@ -564,6 +564,17 @@ export function AppSidebar({
               >
                 <Icon paths={ICONS.profilo} />
                 Profilo
+              </Link>
+              <Link
+                href="/cestino"
+                onClick={() => {
+                  setUserMenuOpen(false);
+                  setMobileOpen(false);
+                }}
+                className={`${MENU_ITEM} hover:bg-[#f0f0f0]`}
+              >
+                <Icon paths={PATHS.trash} />
+                Cestino
               </Link>
               {viewAsPeople.length > 0 && (
                 <div
