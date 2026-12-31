@@ -8,6 +8,7 @@ import { db } from "@/lib/db"
 import { loadAvailability, TABLES } from "@/lib/availability-data"
 import { oauthTokens, users } from "@/lib/db/schema"
 import { bookingSlug, TEAM_LINK_OWNERS } from "@/lib/booking"
+import { contractOf } from "@/lib/work-contracts"
 
 export async function getMyAvailability() {
   const session = await auth()
@@ -27,7 +28,7 @@ export async function getMyAvailability() {
   // Link di prenotazione (lib/booking.ts): funziona solo con Google collegato
   // Chi ha il link del team (TEAM_LINK_OWNERS) dà /prenota: i clienti prenotano su Aurora e Gabriele Torta
   const bookingPath = TEAM_LINK_OWNERS.includes(id) ? "/prenota" : user && token ? `/prenota/${bookingSlug({ id, name: user.name }, everyone)}` : null
-  return { color: availabilityColor(id, user?.color), availability: { work: work[id], booking: booking[id] }, bookingPath }
+  return { color: availabilityColor(id, user?.color), availability: { work: work[id], booking: booking[id] }, contract: contractOf(id), bookingPath }
 }
 
 /** Disponibilità dei sales attivi, senza chi le guarda. Solo per gli admin. */
@@ -46,6 +47,7 @@ export async function getTeamAvailability() {
   return people.map((person) => ({
     person: { ...person, color: availabilityColor(person.id, person.color) },
     availability: { work: work[person.id], booking: booking[person.id] },
+    contract: contractOf(person.id),
   }))
 }
 

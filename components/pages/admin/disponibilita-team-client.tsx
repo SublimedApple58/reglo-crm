@@ -1,9 +1,9 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { addDays, type Availability, DAY_NAMES, type Kind, rangesOf, SLOTS, slotsFor, slotTime, weekLabel } from "@/lib/availability"
-import { ArrowText, Dot, FOCUS, type Person, SalesAvatar, SegmentedTabs, shortName } from "@/components/sales-ui"
-import { ROW, WeekArrows, WeekGridFrame } from "@/components/week-grid"
+import { addDays, type Availability, contractSlots, DAY_NAMES, extraSlots, type Kind, rangesOf, SLOTS, slotsFor, slotTime, weekLabel } from "@/lib/availability"
+import { ArrowText, Dot, FOCUS, type Person, SalesAvatar, shortName } from "@/components/sales-ui"
+import { extraStyle, PageTabs, ROW, WeekArrows, WeekGridFrame } from "@/components/week-grid"
 
 // Misure, colori e disposizione del file di design (DisponibilitaTeam.dc.html), 1:1. Sola lettura.
 // Con più di due persone nome e orario compaiono in un riquadro disegnato, anche col tocco e da tastiera.
@@ -23,7 +23,7 @@ export function DisponibilitaTeamClient({
   team,
   current,
 }: {
-  team: { person: Person; availability: Record<Kind, Availability> }[]
+  team: { person: Person; availability: Record<Kind, Availability>; contract: { from: string; slots: number[] } | null }[]
   current: string
 }) {
   const [week, setWeek] = useState(current)
@@ -35,7 +35,12 @@ export function DisponibilitaTeamClient({
   const shown = team.filter((t) => selected.length === 0 || selected.includes(t.person.id))
   const lanes = Math.max(shown.length, 1)
   const compact = lanes > 2
-  const weekly = shown.map((t) => ({ person: t.person, slots: slotsFor(t.availability[kind], week) }))
+  // In «Quando lavorano» le ore da contratto ci sono sempre; il resto è straordinario
+  const weekly = shown.map((t) => {
+    const fixed = kind === "work" ? contractSlots(t.contract, week) : []
+    const extra = extraSlots(slotsFor(t.availability[kind], week), fixed)
+    return { person: t.person, fixed, extra, slots: [...fixed, ...extra] }
+  })
 
   useEffect(() => {
     if (!hint) return
@@ -68,9 +73,9 @@ export function DisponibilitaTeamClient({
   return (
     <div className="min-h-full bg-white leading-[normal] text-[#222222]">
       <div className="mx-auto max-w-[1180px] px-4 pt-8 pb-12 sm:px-7">
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
-          <h1 className="text-[28px] font-bold tracking-[-0.3px] text-[#111111]">Disponibilità del team</h1>
-          <SegmentedTabs
+        <h1 className="text-[28px] leading-11 font-bold tracking-[-0.3px] text-[#111111]">Disponibilità del team</h1>
+        <div className="mt-4">
+          <PageTabs
             label="Quale disponibilità"
             value={kind}
             options={KIND_TABS}
@@ -78,15 +83,8 @@ export function DisponibilitaTeamClient({
               setHint(null)
               setKind(k)
             }}
-            className="h-11 w-[460px] max-sm:w-full"
-            textClass="text-[14px] max-sm:text-[13px]"
           />
         </div>
-        <p className="mt-3 text-[15px] text-[#6a6a6a]">
-          {kind === "work"
-            ? "Gli orari in cui lavorano. Scegli chi vedere."
-            : "Gli orari in cui i clienti possono prenotare una demo. Scegli chi vedere."}
-        </p>
 
         <div className="mt-6 flex flex-wrap items-center gap-2">
           <WeekArrows onMove={move} />
@@ -143,12 +141,15 @@ export function DisponibilitaTeamClient({
               }}
               className="relative min-w-0 border-l border-[#ececec]"
             >
-              {weekly.flatMap(({ person, slots }, lane) =>
-                rangesOf(slots, day).map(([from, to]) => {
+              {weekly.flatMap(({ person, fixed, extra }, lane) =>
+                [
+                  ...rangesOf(fixed, day).map((range) => ({ range, over: false })),
+                  ...rangesOf(extra, day).map((range) => ({ range, over: fixed.length > 0 })),
+                ].map(({ range: [from, to], over }) => {
                   const height = (to - from) * ROW
                   const time = `${slotTime(from)} → ${slotTime(to)}`
                   const key = `${person.id}-${day}-${from}`
-                  const text = `${person.name}, ${time}`
+                  const text = `${person.name}, ${time}${over ? ", straordinario" : ""}`
                   return (
                     <div
                       key={key}
@@ -168,15 +169,17 @@ export function DisponibilitaTeamClient({
                         height: height - 4,
                         left: `calc(4px + (100% - 8px) * ${lane / lanes})`,
                         width: `calc((100% - 8px) / ${lanes} - 3px)`,
-                        backgroundColor: person.color,
+                        ...(over
+                          ? { ...extraStyle(person.color), boxShadow: `inset 0 0 0 1.5px ${person.color}` }
+                          : { backgroundColor: person.color }),
                       }}
-                      className={`absolute flex flex-col gap-0.5 overflow-hidden rounded-[10px] text-white ${
+                      className={`absolute flex flex-col gap-0.5 overflow-hidden rounded-[10px] ${over ? "text-[#111111]" : "text-white"} ${
                         compact ? "max-sm:rounded-[4px]" : "px-2 py-1.5 max-sm:px-1"
                       } ${FOCUS}`}
                     >
                       {!compact && (
                         <>
-                          <span className="truncate text-[12px] font-semibold">{shortName(person, people)}</span>
+                          <span className="truncate text-[12px] font-semibold">{over ? "Straordinario" : shortName(person, people)}</span>
                           {height >= 44 && <span className="truncate text-[11px] font-medium opacity-85"><ArrowText text={time} /></span>}
                         </>
                       )}

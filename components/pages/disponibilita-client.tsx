@@ -1,14 +1,16 @@
 "use client"
 
-import { useMemo, useRef, useState, useTransition } from "react"
+import { useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { saveMyAvailability } from "@/lib/actions/availability"
 import {
   addDays,
   type Availability,
+  contractSlots,
   countDay,
   DAY_NAMES,
   dayLabel,
+  extraSlots,
   DAYS,
   hoursLabel,
   isSame,
@@ -27,10 +29,12 @@ import {
   withStart,
 } from "@/lib/availability"
 import { FOCUS, Icon, OUTLINE_BUTTON, PATHS, Pending, SegmentedTabs } from "@/components/sales-ui"
-import { ROW, WeekArrows, WeekGridFrame } from "@/components/week-grid"
+import { extraStyle, PageTabs, ROW, WeekArrows, WeekGridFrame } from "@/components/week-grid"
 
 // Misure, colori e disposizione del file di design (Disponibilita.dc.html), 1:1.
 // Due disponibilità (Gabriele, 30/12/2026): quando si lavora e quando i clienti possono prenotare dal link.
+// In «Quando lavoro» le ore da contratto (lib/work-contracts.ts) ci sono sempre e non si toccano: quello che si
+// segna in più è straordinario (Gabriele, 31/12/2026).
 // Differenza voluta: le settimane passate si vedono ma non si modificano.
 
 type Tool = "erase" | "draw"
@@ -39,10 +43,6 @@ const KIND_TABS: { value: Kind; label: string }[] = [
   { value: "work", label: "Quando lavoro" },
   { value: "booking", label: "Quando prenotano i clienti" },
 ]
-const KIND_TEXT: Record<Kind, string> = {
-  work: "Gli orari in cui lavori. Non cambiano quello che i clienti possono prenotare.",
-  booking: "Gli orari in cui i clienti possono prenotare una demo dal tuo link.",
-}
 const SCOPES: { value: Scope; label: string }[] = [
   { value: "week", label: "Questa settimana" },
   { value: "every", label: "Ogni settimana" },
@@ -76,11 +76,14 @@ function cellsBetween(from: Cell, to: Cell): Cell[] {
 
 export function DisponibilitaClient({
   saved,
+  contract,
   color,
   current,
   bookingUrl,
 }: {
   saved: Record<Kind, Availability>
+  /** Ore da contratto; null se non ci sono. */
+  contract: { from: string; slots: number[] } | null
   color: string
   /** Lunedì di questa settimana, secondo il server. */
   current: string
@@ -107,14 +110,20 @@ export function DisponibilitaClient({
   const daysRef = useRef<(HTMLDivElement | null)[]>([])
   const painting = useRef<{ pointer: number; last: Cell; add: boolean } | null>(null)
 
-  const slots = slotsFor(draft, week)
-  const set = useMemo(() => new Set(slots), [slots])
+  const fixedSlots = kind === "work" ? contractSlots(contract, week) : []
+  const fixed = new Set(fixedSlots)
+  const extra = extraSlots(slotsFor(draft, week), fixedSlots)
+  const slots = [...fixedSlots, ...extra]
+  const set = new Set(slots)
   const past = week < current
   const locked = past || isPending
   const changed = KINDS.filter((k) => !isSame(drafts[k], baselines[k], current))
   const clean = changed.length === 0
 
-  function paint(cells: Cell[], add: boolean) {
+  function paint(all: Cell[], add: boolean) {
+    // Le ore da contratto non si toccano: passarci sopra non è una modifica
+    const cells = all.filter((c) => !fixed.has(c.day * SLOTS + c.slot))
+    if (cells.length === 0) return
     setError("")
     setDraft((prev) => {
       const next = new Set(slotsFor(prev, week))
@@ -212,25 +221,33 @@ export function DisponibilitaClient({
   return (
     <div className="min-h-full bg-white leading-[normal] text-[#222222]">
       <div className="mx-auto max-w-[1180px] px-4 pt-8 pb-12 sm:px-7">
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+        <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <h1 className="text-[28px] font-bold tracking-[-0.3px] text-[#111111]">Disponibilità</h1>
-          <SegmentedTabs
-            label="Quale disponibilità"
-            value={kind}
-            options={KIND_TABS}
-            disabled={isPending}
-            onChange={setKind}
-            className="h-11 w-[460px] max-sm:w-full"
-            textClass="text-[14px] max-sm:text-[13px]"
-          />
-          <div className="flex-1 max-sm:hidden" />
-          <BookingLink url={bookingUrl} />
+          <div className="flex items-center gap-2">
+            {kind === "booking" && <BookingLink url={bookingUrl} />}
+            <button
+              type="button"
+              onClick={save}
+              disabled={clean || isPending || stale}
+              aria-busy={isPending}
+              className={`h-11 rounded-full px-[22px] text-[14px] font-semibold text-white transition-colors duration-150 ${
+                clean || stale ? "cursor-default bg-[#d4d4d4]" : "cursor-pointer bg-[#111111] enabled:hover:bg-[#2b2b2b]"
+              } ${FOCUS}`}
+            >
+              <Pending show={isPending}>Salva</Pending>
+            </button>
+          </div>
         </div>
-        <p className="mt-3 text-[15px] text-[#6a6a6a]">
-          {past
-            ? "Questa settimana è passata: la puoi vedere ma non modificare."
-            : KIND_TEXT[kind]}
-        </p>
+        <div className="mt-4">
+          <PageTabs label="Quale disponibilità" value={kind} options={KIND_TABS} disabled={isPending} onChange={setKind} />
+        </div>
+        {(past || fixed.size > 0) && (
+          <p className="mt-4 text-[15px] text-[#6a6a6a]">
+            {past
+              ? "Questa settimana è passata: la puoi vedere ma non modificare."
+              : "Le ore da contratto sono fisse. Quello che aggiungi con la matita è straordinario."}
+          </p>
+        )}
 
         <div className="mt-6 flex flex-wrap items-center gap-2">
           <WeekArrows onMove={(n) => setWeek((w) => addDays(w, n * 7))} />
@@ -262,17 +279,6 @@ export function DisponibilitaClient({
               onChange={setTool}
               className="h-11 w-[232px]"
             />
-            <button
-              type="button"
-              onClick={save}
-              disabled={clean || isPending || stale}
-              aria-busy={isPending}
-              className={`h-11 rounded-full px-[22px] text-[14px] font-semibold text-white transition-colors duration-150 ${
-                clean || stale ? "cursor-default bg-[#d4d4d4]" : "cursor-pointer bg-[#111111] enabled:hover:bg-[#2b2b2b]"
-              } ${FOCUS}`}
-            >
-              <Pending show={isPending}>Salva</Pending>
-            </button>
           </div>
         </div>
         {error && (
@@ -318,8 +324,12 @@ export function DisponibilitaClient({
                 {Array.from({ length: SLOTS }, (_, slot) => {
                   const id = day * SLOTS + slot
                   const on = set.has(id)
-                  const prev = slot > 0 && set.has(id - 1)
-                  const next = slot < SLOTS - 1 && set.has(id + 1)
+                  const isFixed = fixed.has(id)
+                  const isExtra = on && !isFixed && fixed.size > 0
+                  // Contratto e straordinario restano due blocchi anche quando si toccano
+                  const joins = (other: number) => set.has(other) && fixed.has(other) === isFixed
+                  const prev = slot > 0 && joins(id - 1)
+                  const next = slot < SLOTS - 1 && joins(id + 1)
                   const top = prev ? "0px" : "8px"
                   const bottom = next ? "0px" : "8px"
                   return (
@@ -328,14 +338,21 @@ export function DisponibilitaClient({
                       data-cell={id}
                       role="checkbox"
                       aria-checked={on}
-                      aria-disabled={locked}
-                      aria-label={`${name} ${dayLabel(addDays(week, day))}, ${slotTime(slot)}`}
+                      aria-disabled={locked || isFixed}
+                      aria-label={`${name} ${dayLabel(addDays(week, day))}, ${slotTime(slot)}${isFixed ? ", da contratto" : isExtra ? ", straordinario" : ""}`}
                       tabIndex={focusCell === id ? 0 : -1}
                       onFocus={() => setFocusCell(id)}
                       onKeyDown={(e) => onKeyDown(e, id)}
                       style={{
                         height: ROW,
-                        ...(on
+                        ...(isExtra
+                          ? {
+                              ...extraStyle(color),
+                              border: `solid ${color}`,
+                              borderWidth: `${prev ? 0 : 1.5}px 1.5px ${next ? 0 : 1.5}px`,
+                              borderRadius: `${top} ${top} ${bottom} ${bottom}`,
+                            }
+                          : on
                           ? {
                               backgroundColor: color,
                               borderTop: `1px solid ${prev ? color : "#ececec"}`,
@@ -348,18 +365,31 @@ export function DisponibilitaClient({
                             }),
                       }}
                       className={`focus-visible:relative focus-visible:z-[1] focus-visible:outline-2 focus-visible:-outline-offset-2 ${
-                        on ? "focus-visible:outline-white" : "focus-visible:outline-[#111111]"
+                        on && !isExtra ? "focus-visible:outline-white" : "focus-visible:outline-[#111111]"
                       } ${
-                        locked ? "cursor-default" : `cursor-pointer ${on ? "" : "hover:bg-[#f2f2f2]"}`
+                        locked || isFixed ? "cursor-default" : `cursor-pointer ${on ? "" : "hover:bg-[#f2f2f2]"}`
                       }`}
-                    />
+                    >
+                      {fixed.size > 0 && on && !prev && (
+                        <span
+                          className="pointer-events-none block truncate px-2 pt-1 text-[12px] leading-4 font-semibold max-sm:hidden"
+                          style={{ color: isExtra ? "#111111" : "#ffffff" }}
+                        >
+                          {isExtra ? "Straordinario" : "Contratto"}
+                        </span>
+                      )}
+                    </div>
                   )
                 })}
               </div>
             ))}
           </div>
         </WeekGridFrame>
-        <p className="mt-3 text-right text-[13px] text-[#6a6a6a]">{`Totale: ${hoursLabel(slots.length)} a settimana`}</p>
+        <p aria-live="polite" className="mt-3 text-right text-[13px] text-[#6a6a6a]">
+          {fixed.size > 0
+            ? `Da contratto: ${hoursLabel(fixed.size)} · Straordinario: ${hoursLabel(extra.length)}`
+            : `Totale: ${hoursLabel(slots.length)} a settimana`}
+        </p>
       </div>
     </div>
   )

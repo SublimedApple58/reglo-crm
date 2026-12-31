@@ -117,6 +117,18 @@ export function rangesOf(slots: number[], day: number): [number, number][] {
   return out
 }
 
+// ── Ore da contratto e straordinario (lib/work-contracts.ts) ─────────
+/** Le ore da contratto di quella settimana, che si aggiungono sempre a quelle segnate. */
+export function contractSlots(contract: { from: string; slots: number[] } | null, week: string): number[] {
+  return contract && week >= contract.from ? contract.slots : []
+}
+
+/** Le ore segnate in più rispetto al contratto. */
+export function extraSlots(slots: number[], contract: number[]): number[] {
+  const fixed = new Set(contract)
+  return slots.filter((s) => !fixed.has(s))
+}
+
 // ── Modifica ─────────────────────────────────────────────────────────
 /** Da quella settimana in poi: le ripetizioni precedenti restano, così il passato non cambia. */
 function repeatFrom(a: Availability, week: string, slots: number[]): Availability {

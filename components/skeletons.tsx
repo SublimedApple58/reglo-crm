@@ -349,11 +349,13 @@ export function WeekSkeleton() {
   return (
     <div className="min-h-full bg-white">
       <div className="mx-auto max-w-[1180px] px-4 pt-8 pb-12 sm:px-7">
-        <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
+        <div className="flex h-11 items-center">
           <Skeleton className="h-9 w-52 rounded-full" />
-          <Skeleton className="h-11 w-[460px] max-w-full rounded-full" />
         </div>
-        <Skeleton className="mt-3 h-[19px] w-full max-w-[560px] rounded-full" />
+        <div className="mt-4 flex h-[49px] items-center gap-7 border-b border-[#e3e3e3]">
+          <Skeleton className="h-5 w-28 rounded-full" />
+          <Skeleton className="h-5 w-48 rounded-full" />
+        </div>
         <div className="mt-6 flex flex-wrap items-center gap-2">
           <Skeleton className="h-10 w-10 rounded-full" />
           <Skeleton className="h-10 w-10 rounded-full" />
