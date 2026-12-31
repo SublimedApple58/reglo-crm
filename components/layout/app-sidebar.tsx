@@ -140,6 +140,25 @@ const ICONS = {
     "M18 16.5v1.5l1 1",
   ],
   assegnazioni: ["M7 10h14l-4 -4", "M17 14h-14l4 4"],
+  fatture: [
+    "M5 21v-16a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v16l-3 -2l-2 2l-2 -2l-2 2l-2 -2l-3 2",
+    "M9 8h6",
+    "M9 12h6",
+  ],
+  commissioni: [
+    "M9 14c0 1.657 2.686 3 6 3s6 -1.343 6 -3s-2.686 -3 -6 -3s-6 1.343 -6 3z",
+    "M9 14v4c0 1.656 2.686 3 6 3s6 -1.344 6 -3v-4",
+    "M3 6c0 1.072 1.144 2.062 3 2.598s4.144 .536 6 0c1.856 -.536 3 -1.526 3 -2.598c0 -1.072 -1.144 -2.062 -3 -2.598s-4.144 -.536 -6 0c-1.856 .536 -3 1.526 -3 2.598z",
+    "M3 6v10c0 .888 .772 1.45 2 2",
+    "M3 11c0 .888 .772 1.45 2 2",
+  ],
+  report: [
+    "M14 3v4a1 1 0 0 0 1 1h4",
+    "M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z",
+    "M9 17v-5",
+    "M12 17v-1",
+    "M15 17v-3",
+  ],
   altro: [
     "M4 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
     "M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
@@ -202,6 +221,10 @@ const navItems: NavItem[] = [
   { label: "Calcolatore", href: "/calcolatore", icon: ICONS.calcolatore },
   { label: "Drive", href: DRIVE_URL, icon: ICONS.drive, external: true },
   { label: "Galleria", href: "/galleria", icon: ICONS.galleria },
+  // In arrivo: grigie e non cliccabili (Gabriele, 31/12/2026)
+  { label: "Fatture e contratti", href: "", icon: ICONS.fatture, disabled: true },
+  { label: "Commissioni", href: "", icon: ICONS.commissioni, disabled: true },
+  { label: "Metriche e KPI", href: "", icon: ICONS.metriche, disabled: true },
 ];
 
 const adminItems: NavItem[] = [
@@ -216,6 +239,7 @@ const adminItems: NavItem[] = [
     href: "/admin/disponibilita-team",
     icon: ICONS.disponibilitaTeam,
   },
+  { label: "Report", href: "", icon: ICONS.report, disabled: true },
 ];
 
 type BadgeCounts = {
@@ -395,7 +419,7 @@ export function AppSidebar({
               </div>
               {adminItems.map((item) => (
                 <NavRow
-                  key={item.href}
+                  key={item.label}
                   item={item}
                   collapsed={collapsed}
                   onNavigate={() => setMobileOpen(false)}
