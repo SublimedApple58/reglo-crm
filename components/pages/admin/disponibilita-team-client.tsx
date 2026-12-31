@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { addDays, type Availability, contractSlots, DAY_NAMES, extraSlots, type Kind, rangesOf, SLOTS, slotsFor, slotTime, weekLabel } from "@/lib/availability"
+import { addDays, type Availability, DAY_NAMES, type Kind, rangesOf, SLOTS, slotsFor, slotTime, splitOvertime, weekLabel } from "@/lib/availability"
 import { ArrowText, Dot, FOCUS, type Person, SalesAvatar, shortName } from "@/components/sales-ui"
 import { extraStyle, PageTabs, ROW, WeekArrows, WeekGridFrame } from "@/components/week-grid"
 
@@ -23,7 +23,7 @@ export function DisponibilitaTeamClient({
   team,
   current,
 }: {
-  team: { person: Person; availability: Record<Kind, Availability>; contract: { from: string; slots: number[] } | null }[]
+  team: { person: Person; availability: Record<Kind, Availability> }[]
   current: string
 }) {
   const [week, setWeek] = useState(current)
@@ -35,11 +35,10 @@ export function DisponibilitaTeamClient({
   const shown = team.filter((t) => selected.length === 0 || selected.includes(t.person.id))
   const lanes = Math.max(shown.length, 1)
   const compact = lanes > 2
-  // In «Quando lavorano» le ore da contratto ci sono sempre; il resto è straordinario
+  // In «Quando lavorano» le ore oltre il minimo settimanale sono straordinario
   const weekly = shown.map((t) => {
-    const fixed = kind === "work" ? contractSlots(t.contract, week) : []
-    const extra = extraSlots(slotsFor(t.availability[kind], week), fixed)
-    return { person: t.person, fixed, extra, slots: [...fixed, ...extra] }
+    const slots = slotsFor(t.availability[kind], week)
+    return { person: t.person, slots, ...(kind === "work" ? splitOvertime(slots) : { base: slots, extra: [] }) }
   })
 
   useEffect(() => {
@@ -141,10 +140,10 @@ export function DisponibilitaTeamClient({
               }}
               className="relative min-w-0 border-l border-[#ececec]"
             >
-              {weekly.flatMap(({ person, fixed, extra }, lane) =>
+              {weekly.flatMap(({ person, base, extra }, lane) =>
                 [
-                  ...rangesOf(fixed, day).map((range) => ({ range, over: false })),
-                  ...rangesOf(extra, day).map((range) => ({ range, over: fixed.length > 0 })),
+                  ...rangesOf(base, day).map((range) => ({ range, over: false })),
+                  ...rangesOf(extra, day).map((range) => ({ range, over: true })),
                 ].map(({ range: [from, to], over }) => {
                   const height = (to - from) * ROW
                   const time = `${slotTime(from)} → ${slotTime(to)}`

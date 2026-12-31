@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { contractSlots, extraSlots, scopeOf, slotsFor, withScope, withSlots, type Availability } from "./availability"
+import { scopeOf, shortWeek, slotsFor, splitOvertime, withScope, withSlots, type Availability } from "./availability"
 
 const base: Availability = { rules: [{ from: "2026-12-07", slots: [1, 2, 3] }], weeks: {} }
 
@@ -17,11 +17,23 @@ test("«Ogni settimana» porta gli orari nelle settimane dopo", () => {
   assert.deepEqual(slotsFor(every, "2026-12-07"), [1, 2, 3])
 })
 
-test("contratto: ore fisse dalla settimana di inizio, il resto è straordinario", () => {
-  const contract = { from: "2026-12-07", slots: [2, 3, 4, 5] }
-  const fixed = contractSlots(contract, "2026-12-14")
-  assert.deepEqual(fixed, [2, 3, 4, 5])
-  assert.deepEqual(extraSlots([2, 3, 14, 15], fixed), [14, 15])
-  assert.deepEqual(contractSlots(contract, "2026-11-30"), [])
-  assert.deepEqual(contractSlots(null, "2026-12-14"), [])
+const hours = (n: number) => Array.from({ length: n * 2 }, (_, i) => i)
+
+test("straordinario: le ore dopo le prime 24 della settimana", () => {
+  assert.deepEqual(splitOvertime(hours(24)).extra, [])
+  assert.deepEqual(splitOvertime([...hours(24), 100, 99]).extra, [99, 100])
+})
+
+test("minimo di 24 ore: blocca solo le settimane cambiate e corte", () => {
+  const now = "2026-12-28"
+  const next = "2027-01-04"
+  const empty: Availability = { rules: [], weeks: {} }
+  assert.equal(shortWeek(base, base, now), null)
+  assert.deepEqual(shortWeek(withSlots(empty, now, hours(23.5)), empty, now), { week: now, missing: 1 })
+  assert.equal(shortWeek(withSlots(empty, now, hours(24)), empty, now), null)
+  assert.equal(shortWeek(withSlots(base, now, []), base, now)?.missing, 48)
+  // Una vecchia settimana corta non impedisce di sistemarne un'altra
+  assert.equal(shortWeek(withSlots(withSlots(base, now, [1]), next, hours(30)), withSlots(base, now, [1]), now), null)
+  // La ripetizione corta conta anche se la sua prima settimana ha un'eccezione lunga
+  assert.equal(shortWeek({ rules: [{ from: next, slots: [1] }], weeks: { [next]: hours(24) } }, empty, now)?.week, next)
 })

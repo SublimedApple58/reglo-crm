@@ -8,7 +8,7 @@ export const ROW = 24
 /** Larghezza della colonna delle ore. */
 export const HOURS_WIDTH = 64
 
-/** Ore in più rispetto al contratto: stesso colore della persona, ma chiaro e con il bordo. */
+/** Straordinario: stesso colore della persona, ma chiaro e con il bordo. */
 export const extraStyle = (color: string): React.CSSProperties => ({
   backgroundColor: `color-mix(in srgb, ${color} 14%, #ffffff)`,
 })

@@ -117,16 +117,38 @@ export function rangesOf(slots: number[], day: number): [number, number][] {
   return out
 }
 
-// ── Ore da contratto e straordinario (lib/work-contracts.ts) ─────────
-/** Le ore da contratto di quella settimana, che si aggiungono sempre a quelle segnate. */
-export function contractSlots(contract: { from: string; slots: number[] } | null, week: string): number[] {
-  return contract && week >= contract.from ? contract.slots : []
+// ── Minimo settimanale e straordinario («Quando lavoro») ─────────────
+/** Ore minime a settimana, uguali per tutti (Gabriele, 31/12/2026): nessuno ha orari fissi. */
+export const MIN_WEEK_HOURS = 24
+const MIN_WEEK_SLOTS = MIN_WEEK_HOURS * 2
+
+/** Le prime 24 ore della settimana, in ordine di giorno e orario, e quelle dopo: straordinario. */
+export function splitOvertime(slots: number[]): { base: number[]; extra: number[] } {
+  const sorted = normalize(slots)
+  return { base: sorted.slice(0, MIN_WEEK_SLOTS), extra: sorted.slice(MIN_WEEK_SLOTS) }
 }
 
-/** Le ore segnate in più rispetto al contratto. */
-export function extraSlots(slots: number[], contract: number[]): number[] {
-  const fixed = new Set(contract)
-  return slots.filter((s) => !fixed.has(s))
+/** Fasce che mancano al minimo. */
+export const missingSlots = (slots: number[]) => Math.max(0, MIN_WEEK_SLOTS - slots.length)
+
+/**
+ * Prima settimana cambiata che resta sotto al minimo, con le fasce che mancano; null se si può salvare.
+ * Conta anche la ripetizione coperta da un'eccezione, perché vale nelle settimane dopo. Quello che era già
+ * salvato e non è cambiato non blocca.
+ */
+export function shortWeek(next: Availability, saved: Availability, current: string): { week: string; missing: number } | null {
+  const weeks = [next, saved].flatMap((a) => [...a.rules.map((r) => r.from), ...Object.keys(a.weeks)])
+  for (const week of [...new Set([current, ...weeks])].filter((w) => w >= current).sort()) {
+    const pairs = [
+      [slotsFor(next, week), slotsFor(saved, week)],
+      [activeRule(next, week)?.slots ?? [], activeRule(saved, week)?.slots ?? []],
+    ]
+    for (const [now, before] of pairs) {
+      const missing = missingSlots(now)
+      if (missing > 0 && !same(normalize(now), normalize(before))) return { week, missing }
+    }
+  }
+  return null
 }
 
 // ── Modifica ─────────────────────────────────────────────────────────

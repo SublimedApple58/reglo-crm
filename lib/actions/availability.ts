@@ -3,12 +3,11 @@
 import { and, asc, eq, gte, inArray, ne } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { auth } from "@/lib/auth"
-import { type Availability, availabilityColor, currentWeek, type Kind, KINDS, parseAvailability } from "@/lib/availability"
+import { type Availability, availabilityColor, currentWeek, type Kind, KINDS, parseAvailability, shortWeek } from "@/lib/availability"
 import { db } from "@/lib/db"
 import { loadAvailability, TABLES } from "@/lib/availability-data"
 import { oauthTokens, users } from "@/lib/db/schema"
 import { bookingSlug, TEAM_LINK_OWNERS } from "@/lib/booking"
-import { contractOf } from "@/lib/work-contracts"
 
 export async function getMyAvailability() {
   const session = await auth()
@@ -28,7 +27,7 @@ export async function getMyAvailability() {
   // Link di prenotazione (lib/booking.ts): funziona solo con Google collegato
   // Chi ha il link del team (TEAM_LINK_OWNERS) dà /prenota: i clienti prenotano su Aurora e Gabriele Torta
   const bookingPath = TEAM_LINK_OWNERS.includes(id) ? "/prenota" : user && token ? `/prenota/${bookingSlug({ id, name: user.name }, everyone)}` : null
-  return { color: availabilityColor(id, user?.color), availability: { work: work[id], booking: booking[id] }, contract: contractOf(id), bookingPath }
+  return { color: availabilityColor(id, user?.color), availability: { work: work[id], booking: booking[id] }, bookingPath }
 }
 
 /** Disponibilità dei sales attivi, senza chi le guarda. Solo per gli admin. */
@@ -47,7 +46,6 @@ export async function getTeamAvailability() {
   return people.map((person) => ({
     person: { ...person, color: availabilityColor(person.id, person.color) },
     availability: { work: work[person.id], booking: booking[person.id] },
-    contract: contractOf(person.id),
   }))
 }
 
@@ -59,7 +57,7 @@ export async function getTeamAvailability() {
 export async function saveMyAvailability(
   input: Partial<Record<Kind, Availability>>,
   clientWeek: string
-): Promise<"ok" | "new-week" | "invalid"> {
+): Promise<"ok" | "new-week" | "short" | "invalid"> {
   const session = await auth()
   if (!session?.user?.id) throw new Error("Non autorizzato")
   const userId = session.user.id
@@ -73,6 +71,12 @@ export async function saveMyAvailability(
     if (!input?.[kind]) continue
     const data = parseAvailability(input[kind], current)
     if (!data) return "invalid"
+    if (kind === "work") {
+      // Minimo settimanale, anche con dati scritti a mano: le ripetizioni passate restano quelle salvate
+      const saved = (await loadAvailability([userId], kind))[userId]
+      const next = { ...data, rules: [...saved.rules.filter((r) => r.from < current), ...data.rules] }
+      if (shortWeek(next, saved, current)) return "short"
+    }
     const { recurring, weeks: exceptions } = TABLES[kind]
     const rules = data.rules.map((r) => ({ userId, fromWeek: r.from, slots: r.slots }))
     const weeks = Object.entries(data.weeks).map(([week, slots]) => ({ userId, week, slots }))
