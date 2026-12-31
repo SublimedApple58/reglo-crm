@@ -320,7 +320,7 @@ export async function bulkReassign(autoscuolaIds: string[], newSalesId: string |
 }
 
 export async function deleteAutoscuola(id: string) {
-  await requireAdmin()
+  await requireOwner([id])
 
   const [target] = await db
     .select({ groupId: autoscuole.groupId, isGroupPrimary: autoscuole.isGroupPrimary })
@@ -668,6 +668,26 @@ async function requireAdmin() {
 }
 
 /**
+ * «Elimina» e «Unisci sedi» sono di tutti (Gabriele, 31/12/2026): gli admin su qualsiasi autoscuola,
+ * i sales solo sulle proprie. Con `free` vanno bene anche quelle non assegnate a nessuno.
+ */
+async function requireOwner(ids: string[], free = false) {
+  const session = await auth()
+  if (!session?.user?.id) throw new Error("Non autorizzato")
+  const role = (session.user as Record<string, unknown>).role
+  const isAdmin = role === "admin" || role === "both"
+  if (!isAdmin) {
+    const rows = await db
+      .select({ assignedTo: autoscuole.assignedTo })
+      .from(autoscuole)
+      .where(inArray(autoscuole.id, ids))
+    const mine = rows.every((r) => r.assignedTo === session.user!.id || (free && r.assignedTo === null))
+    if (rows.length === 0 || !mine) throw new Error("Puoi farlo solo sulle tue autoscuole")
+  }
+  return { userId: session.user.id, isAdmin }
+}
+
+/**
  * Sedi unite = un cliente solo: tutte prendono stato, venditore, richiamo, prova, mese e motivo
  * della principale. Usata quando si uniscono le sedi o cambia la principale.
  */
@@ -704,9 +724,8 @@ async function normalizeGroup(groupId: string) {
 }
 
 export async function mergeAutoscuole(ids: string[], primaryId: string) {
-  const session = await requireAdmin()
-
   const unique = [...new Set(ids)].filter(Boolean)
+  const { userId, isAdmin } = await requireOwner(unique, true)
   if (unique.length < 2) throw new Error("Seleziona almeno due sedi da unire")
   if (!unique.includes(primaryId)) throw new Error("La sede principale deve essere tra quelle selezionate")
 
@@ -730,13 +749,15 @@ export async function mergeAutoscuole(ids: string[], primaryId: string) {
   const groupId = `grp_${Date.now()}`
   await db.update(autoscuole).set({ groupId, isGroupPrimary: false }).where(inArray(autoscuole.id, allIds))
   await db.update(autoscuole).set({ isGroupPrimary: true }).where(eq(autoscuole.id, primaryId))
+  // Un sales che unisce sedi non assegnate le prende con sé: il gruppo non deve restare senza venditore
+  if (!isAdmin) await db.update(autoscuole).set({ assignedTo: userId }).where(eq(autoscuole.id, primaryId))
   await alignGroup(groupId)
 
   const names = rows.map((r) => r.name.replace("Autoscuola ", "")).join(", ")
   for (const id of allIds) {
     await db.insert(activities).values({
       autoscuolaId: id,
-      userId: session.user.id,
+      userId,
       type: "note",
       title: "Sedi unite",
       body: `Unita al gruppo multi-sede (${names})`,
@@ -749,7 +770,7 @@ export async function mergeAutoscuole(ids: string[], primaryId: string) {
 }
 
 export async function unmergeAutoscuola(id: string) {
-  const session = await requireAdmin()
+  const { userId } = await requireOwner([id])
 
   const [row] = await db
     .select({ groupId: autoscuole.groupId, name: autoscuole.name })
@@ -762,7 +783,7 @@ export async function unmergeAutoscuola(id: string) {
 
   await db.insert(activities).values({
     autoscuolaId: id,
-    userId: session.user.id,
+    userId,
     type: "note",
     title: "Sede scollegata",
     body: "Rimossa dal gruppo multi-sede",
@@ -774,9 +795,9 @@ export async function unmergeAutoscuola(id: string) {
 
 /** Salva il gruppo di sedi scelto nella scheda: toglie chi è uscito, aggiunge chi è entrato, imposta la principale. */
 export async function saveGroup(autoscuolaId: string, memberIds: string[], primaryId: string) {
-  await requireAdmin()
-
   const final = [...new Set([autoscuolaId, ...memberIds])].filter(Boolean)
+  await requireOwner([autoscuolaId])
+  await requireOwner(final, true)
   if (!final.includes(primaryId)) throw new Error("La sede principale deve essere tra quelle selezionate")
 
   const [current] = await db
@@ -845,10 +866,13 @@ export async function getAutoscuolePhoneMap(ids: string[]) {
   return map
 }
 
-export async function searchAutoscuole(query: string) {
+/** Con `toMerge` un sales trova solo le autoscuole che può unire: le sue e quelle non assegnate. */
+export async function searchAutoscuole(query: string, toMerge = false) {
   const session = await auth()
-  if (!session?.user) throw new Error("Non autorizzato")
+  if (!session?.user?.id) throw new Error("Non autorizzato")
   if (!query || query.length < 2) return []
+  const role = (session.user as Record<string, unknown>).role
+  const onlyMine = toMerge && role !== "admin" && role !== "both"
 
   return db
     .select({
@@ -860,10 +884,13 @@ export async function searchAutoscuole(query: string) {
     })
     .from(autoscuole)
     .where(
-      or(
-        ilike(autoscuole.name, `%${query}%`),
-        ilike(autoscuole.town, `%${query}%`),
-        ilike(autoscuole.address, `%${query}%`)
+      and(
+        onlyMine ? or(eq(autoscuole.assignedTo, session.user.id), sql`${autoscuole.assignedTo} IS NULL`) : undefined,
+        or(
+          ilike(autoscuole.name, `%${query}%`),
+          ilike(autoscuole.town, `%${query}%`),
+          ilike(autoscuole.address, `%${query}%`)
+        )
       )
     )
     .orderBy(asc(autoscuole.name))
