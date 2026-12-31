@@ -165,7 +165,7 @@ export function MergeDialog({
     if (text.length < 2) return
     let cancelled = false
     const timer = setTimeout(async () => {
-      const items = await searchAutoscuole(text).catch(() => [])
+      const items = await searchAutoscuole(text, true).catch(() => [])
       if (!cancelled) setResults({ query: text, items: items.map(toPlace) })
     }, 250)
     return () => {

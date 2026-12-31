@@ -169,8 +169,10 @@ export function AutoscuolaClient({
     })
   }
   const hasMenu = menu.length > 0
+  // «Elimina» e «Unisci sedi»: gli admin su tutte, i sales sulle proprie (il server ricontrolla)
+  const canManage = isAdmin || autoscuola.assignedTo === currentUser.id
   // Lo stato si apre a filo del suo bottone: 60px per ogni cerchio alla sua destra
-  const stagePanelRight = ["sm:right-[60px]", "sm:right-[120px]", "sm:right-[180px]"][Number(isAdmin) + Number(hasMenu)]
+  const stagePanelRight = ["sm:right-[60px]", "sm:right-[120px]", "sm:right-[180px]"][Number(canManage) + Number(hasMenu)]
 
   function onMenuKey(e: React.KeyboardEvent) {
     if (e.key === "Escape" || e.key === "Tab") {
@@ -245,7 +247,7 @@ export function AutoscuolaClient({
               >
                 <Icon paths={PATHS.calendar} size={22} />
               </button>
-              {isAdmin && (
+              {canManage && (
                 <button
                   type="button"
                   onClick={() => setDialog("delete")}
@@ -351,7 +353,7 @@ export function AutoscuolaClient({
         {SEPARATOR}
         <Callback key={`${autoscuola.followUpAt}`} autoscuola={autoscuola} />
         {/* «Interessi» (quiz, rinnovi) tolto dalla scheda (Gabriele, 9/12/2026): i dati restano nel DB */}
-        {(isAdmin || groupMembers.length > 0) && (
+        {(canManage || groupMembers.length > 0) && (
           <>
             {/* Senza fascia grigia sopra; «Unisci sedi» come «Programma un richiamo» (Gabriele) */}
             <section className="px-6 pt-2 pb-6">
@@ -377,7 +379,7 @@ export function AutoscuolaClient({
                   )}
                 </div>
               ))}
-              {isAdmin && (
+              {canManage && (
                 <button
                   type="button"
                   onClick={() => setDialog("merge")}
