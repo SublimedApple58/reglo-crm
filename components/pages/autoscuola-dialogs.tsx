@@ -131,6 +131,37 @@ export function DeleteDialog({ id, name, onClose }: { id: string; name: string; 
   )
 }
 
+// ── Passa a un collega ───────────────────────────────────────────────
+export function HandOverDialog({
+  name,
+  to,
+  onClose,
+  onConfirm,
+}: {
+  name: string
+  to: string
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  const titleId = useId()
+  const first = to.split(" ")[0]
+  return (
+    <Dialog labelledBy={titleId} onClose={onClose} className="w-[440px]">
+      <div className="flex flex-col gap-5">
+        <div>
+          <h2 id={titleId} className={TITLE}>
+            {`Passarla a ${to}?`}
+          </h2>
+          <p className="mt-2 text-[15px] leading-[1.5] text-[#6a6a6a]">
+            {`${name} esce dalla tua Pipeline ed entra in quella di ${first}, con tutto lo storico. Per riaverla dovrà ripassartela ${first}.`}
+          </p>
+        </div>
+        <Footer onClose={onClose} onSave={onConfirm} pending={false} disabled={false} label={`Passa a ${first}`} />
+      </div>
+    </Dialog>
+  )
+}
+
 // ── Unisci sedi ──────────────────────────────────────────────────────
 export type GroupMember = { id: string; name: string; town: string; province: string; isGroupPrimary: boolean }
 type Place = { id: string; name: string; place: string }

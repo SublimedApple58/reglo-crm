@@ -25,6 +25,7 @@ import { SCRIPT_ACTIVITY_TITLE, type ScriptState } from "@/lib/script"
 import {
   DeleteDialog,
   type GroupMember,
+  HandOverDialog,
   LostReasonView,
   MergeDialog,
   TrialDialog,
@@ -337,15 +338,21 @@ export function AutoscuolaClient({
         <Contacts autoscuola={autoscuola} />
         {SEPARATOR}
         <section className="p-6">
-          {isAdmin ? (
+          {canManage ? (
             <>
               <h2 className={`mb-3 ${SECTION_TITLE}`}>Assegnata a</h2>
-              <AssignedTo autoscuolaId={autoscuola.id} current={salesPerson} sellers={sellers} territory={territory} />
+              <AssignedTo
+                autoscuola={autoscuola}
+                current={salesPerson}
+                sellers={sellers}
+                territory={territory}
+                handOver={!isAdmin}
+              />
             </>
           ) : (
             <h2 className={SECTION_TITLE}>Setter e closer</h2>
           )}
-          <div className={`grid grid-cols-2 gap-3 ${isAdmin ? "mt-5" : "mt-3"}`}>
+          <div className={`grid grid-cols-2 gap-3 ${canManage ? "mt-5" : "mt-3"}`}>
             <RoleMenu label="Setter" field="setter" autoscuola={autoscuola} people={people} />
             <RoleMenu label="Closer" field="closer" autoscuola={autoscuola} people={people} alignRight />
           </div>
@@ -970,22 +977,26 @@ function Contacts({ autoscuola }: { autoscuola: Autoscuola }) {
 
 /** «Assegnata a» (solo admin, Dettaglio.dc.html «own»): qualsiasi sales, anche fuori territorio. */
 function AssignedTo({
-  autoscuolaId,
+  autoscuola,
   current,
   sellers,
   territory,
+  handOver,
 }: {
-  autoscuolaId: string
+  autoscuola: { id: string; name: string }
   current: Person | null
   sellers: Person[]
   territory: { region: string; owner: { id: string; name: string } | null } | null
+  /** Un sales passa la sua a un collega: si conferma, perché poi non può riprendersela da solo. */
+  handOver: boolean
 }) {
+  const [asking, setAsking] = useState<Person | null>(null)
   const [value, setValue] = useState(current?.id ?? "")
   const [failed, setFailed] = useState(false)
   const [isPending, startTransition] = useTransition()
   const options = current && !sellers.some((p) => p.id === current.id) ? [current, ...sellers] : sellers
   const person = options.find((p) => p.id === value)
-  const out = !!territory && !!value && value !== territory.owner?.id
+  const out = !handOver && !!territory && !!value && value !== territory.owner?.id
 
   function change(next: string) {
     if (!next || next === value) return
@@ -994,7 +1005,7 @@ function AssignedTo({
     setValue(next)
     startTransition(async () => {
       try {
-        await assignAutoscuola(autoscuolaId, next)
+        await assignAutoscuola(autoscuola.id, next)
       } catch {
         setValue(previous)
         setFailed(true)
@@ -1003,7 +1014,9 @@ function AssignedTo({
   }
 
   const first = (name: string) => name.split(" ")[0]
-  const hint = !territory
+  const hint = handOver
+    ? "Puoi passarla a un collega"
+    : !territory
     ? "Provincia senza regione: puoi assegnarla a chiunque"
     : out
       ? territory.owner
@@ -1015,11 +1028,25 @@ function AssignedTo({
 
   return (
     <div className="flex flex-col gap-2.5">
+      {asking && (
+        <HandOverDialog
+          name={autoscuola.name}
+          to={asking.name}
+          onClose={() => setAsking(null)}
+          onConfirm={() => {
+            setAsking(null)
+            change(asking.id)
+          }}
+        />
+      )}
       <div className="relative">
         <SelectMenu
           label="Assegnata a"
           value={value}
-          onChange={change}
+          onChange={(next) => {
+            if (!handOver) change(next)
+            else if (next !== value) setAsking(options.find((p) => p.id === next) ?? null)
+          }}
           disabled={isPending}
           check
           options={[

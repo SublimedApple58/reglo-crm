@@ -452,7 +452,8 @@ export async function setRegionOwner(region: string, userId: string | null): Pro
  * («Fuori territorio» in Assegnazioni), che resta anche quando la regione cambia sales.
  */
 export async function assignAutoscuola(id: string, userId: string) {
-  const session = await requireAdmin()
+  // Gli admin assegnano qualsiasi autoscuola; un sales può solo passare una delle sue a un collega
+  const { userId: byUserId } = await requireOwner([id])
   const [target] = await db
     .select({ name: users.name, role: users.role, active: users.active })
     .from(users)
@@ -471,7 +472,7 @@ export async function assignAutoscuola(id: string, userId: string) {
   await db.update(autoscuole).set({ assignedTo: userId }).where(inArray(autoscuole.id, await groupIdsOf(id)))
   await db.insert(activities).values({
     autoscuolaId: id,
-    userId: session.user.id!,
+    userId: byUserId,
     type: "note",
     title: "Assegnazione cambiata",
     body: `${current.name ?? "Non assegnata"} → ${target.name}`,
