@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { Providers } from "@/components/providers"
 import { FocusClient } from "@/components/pages/focus-client"
+import { ViewAsBar } from "@/components/view-as-bar"
 import { getFocusData } from "@/lib/actions/focus"
 import { getSalesWithGoogle, hasGoogleConnected } from "@/lib/actions/calendar"
 import { wallFromInstant } from "@/lib/rome-time"
@@ -22,6 +23,7 @@ export default async function FocusPage() {
         colleagues={colleagues.map((c) => ({ id: c.id, name: c.name }))}
         currentUserName={session.user.name ?? ""}
       />
+      <ViewAsBar />
     </Providers>
   )
 }

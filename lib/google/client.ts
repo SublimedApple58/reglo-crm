@@ -1,7 +1,17 @@
 import { google } from "googleapis"
-import { db } from "@/lib/db"
+import { systemDb as db } from "@/lib/db"
+import { assertCanWrite } from "@/lib/view-as"
 import { oauthTokens } from "@/lib/db/schema"
 import { eq, and } from "drizzle-orm"
+
+/** «Vedi come…»: verso Google passano solo le letture (lib/view-as.ts). */
+function guardWrites(client: InstanceType<typeof google.auth.OAuth2>) {
+  const request = client.request.bind(client)
+  client.request = (async (options: Parameters<typeof request>[0]) => {
+    if ((options.method ?? "GET").toUpperCase() !== "GET") await assertCanWrite()
+    return request(options)
+  }) as typeof client.request
+}
 
 export async function getGoogleCalendarClient(userId: string) {
   const [token] = await db
@@ -18,6 +28,8 @@ export async function getGoogleCalendarClient(userId: string) {
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET
   )
+
+  guardWrites(oauth2Client)
 
   oauth2Client.setCredentials({
     access_token: token.accessToken,
@@ -73,6 +85,8 @@ export async function getGoogleTasksClient(userId: string) {
     process.env.GOOGLE_CLIENT_ID,
     process.env.GOOGLE_CLIENT_SECRET
   )
+
+  guardWrites(oauth2Client)
 
   oauth2Client.setCredentials({
     access_token: token.accessToken,

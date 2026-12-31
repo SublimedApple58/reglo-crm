@@ -1,4 +1,5 @@
 import { type BookingMail, cancelledMail, confirmationMail, movedMail, type Rendered, reminderMail, requestMail } from "@/lib/email-template"
+import { assertCanWrite } from "@/lib/view-as"
 
 // Email automatiche ai prospect (prenotazioni online), inviate con Resend (resend.com). Testi e grafica in
 // lib/email-template.ts. Il dominio reglo.it è già verificato su Resend (lo usa la web app).
@@ -22,6 +23,7 @@ function sender(name: string) {
 async function send(to: string, mail: Rendered, sales: BookingMail["sales"]) {
   const key = process.env.RESEND_API_KEY
   if (!key) return false
+  await assertCanWrite()
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
