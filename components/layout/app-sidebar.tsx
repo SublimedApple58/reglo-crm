@@ -2,6 +2,8 @@
 
 import { SantaHat, SettledSnow } from "@/components/natale";
 import { setSnow, useSnow } from "@/components/snow";
+import { switchView } from "@/components/view-as-bar";
+import { type Person, SalesAvatar } from "@/components/sales-ui";
 import { NovitaDialog } from "@/components/novita-dialog";
 import { markNovitaSeen } from "@/lib/actions/novita";
 import { useState, useEffect, useRef } from "react";
@@ -251,10 +253,13 @@ type BadgeCounts = {
 export function AppSidebar({
   defaultCollapsed = false,
   showNews = false,
+  viewAsPeople = [],
 }: {
   defaultCollapsed?: boolean;
   /** Card delle novità in fondo al menu (sezione 13, oggi «Arriva Timly»): finché non si chiude con la X. */
   showNews?: boolean;
+  /** I sales di «Vedi come…» (solo per Gabriele, lib/view-as.ts). */
+  viewAsPeople?: Person[];
 }) {
   const pathname = usePathname();
   const { data: session } = useSession();
@@ -268,6 +273,7 @@ export function AppSidebar({
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [newsVisible, setNewsVisible] = useState(showNews);
   const [newsOpen, setNewsOpen] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const snow = useSnow();
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -559,6 +565,40 @@ export function AppSidebar({
                 <Icon paths={ICONS.profilo} />
                 Profilo
               </Link>
+              {viewAsPeople.length > 0 && (
+                <div
+                  role="group"
+                  aria-label="Vedi come"
+                  className="my-1 border-y border-[#efefef] py-1"
+                >
+                  <div className="px-3 pt-1.5 pb-1 text-[13px] text-[#6a6a6a]">
+                    Vedi come
+                  </div>
+                  {viewAsPeople.map((p) => {
+                    const on =
+                      !!session?.user?.viewerId && session.user.id === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        aria-pressed={on}
+                        disabled={switching}
+                        onClick={() => {
+                          setSwitching(true);
+                          switchView(on ? null : p.id).catch(() =>
+                            setSwitching(false),
+                          );
+                        }}
+                        className={`${MENU_ITEM} hover:bg-[#f0f0f0] disabled:opacity-50`}
+                      >
+                        <SalesAvatar person={p} size={24} />
+                        <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                        {on && <Icon paths={["M5 12l5 5l10 -10"]} size={18} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
               {snow.season && (
                 <button
                   type="button"

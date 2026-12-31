@@ -2,7 +2,10 @@ import NextAuth from "next-auth"
 import Credentials from "next-auth/providers/credentials"
 import Google from "next-auth/providers/google"
 import bcrypt from "bcryptjs"
-import { db } from "@/lib/db"
+// Login e token Google devono funzionare anche con «Vedi come…» attivo
+import { systemDb as db } from "@/lib/db"
+import { VIEW_AS_USERS, VIEW_COOKIE, viewedId } from "@/lib/view-as"
+import { cookies } from "next/headers"
 import { users, oauthTokens } from "@/lib/db/schema"
 import { eq, ilike, and } from "drizzle-orm"
 import authConfig from "./auth.config"
@@ -55,6 +58,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   callbacks: {
     ...authConfig.callbacks,
     async signIn({ user, account }) {
+      // Un nuovo accesso parte sempre da sé stessi
+      try {
+        ;(await cookies()).delete(VIEW_COOKIE)
+      } catch {}
       if (account?.provider === "google") {
         const email = user.email
         if (!email || !email.endsWith("@reglo.it")) return false
@@ -149,12 +156,30 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       }
       return token
     },
-    session({ session, token }) {
+    async session({ session, token }) {
       if (session.user) {
         session.user.id = token.id as string
         ;(session.user as unknown as Record<string, unknown>).role = token.role
         ;(session.user as unknown as Record<string, unknown>).territory = token.territory
         ;(session.user as unknown as Record<string, unknown>).avatar = token.avatar
+
+        // «Vedi come…»: per tutto il CRM la sessione diventa quella del sales scelto, in sola lettura
+        const target = VIEW_AS_USERS.includes(token.id as string) ? await viewedId() : null
+        if (target) {
+          const [seen] = await db
+            .select({
+              id: users.id,
+              name: users.name,
+              email: users.email,
+              role: users.role,
+              territory: users.territory,
+              avatar: users.avatar,
+            })
+            .from(users)
+            .where(and(eq(users.id, target), eq(users.role, "sales"), eq(users.active, true)))
+            .limit(1)
+          if (seen) Object.assign(session.user, seen, { image: seen.avatar, viewerId: token.id })
+        }
       }
       return session
     },

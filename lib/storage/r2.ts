@@ -4,6 +4,7 @@ import {
   GetObjectCommand,
   DeleteObjectCommand,
 } from "@aws-sdk/client-s3"
+import { assertCanWrite } from "@/lib/view-as"
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner"
 import { NodeHttpHandler } from "@smithy/node-http-handler"
 
@@ -29,6 +30,7 @@ export async function uploadToR2(
   /** Con true fallisce se il file esiste già, invece di sovrascriverlo. */
   onlyNew = false
 ): Promise<void> {
+  await assertCanWrite()
   const command = new PutObjectCommand({
     Bucket: R2_BUCKET_NAME,
     Key: key,
@@ -55,6 +57,7 @@ export async function getFromR2(key: string) {
 }
 
 export async function deleteObject(key: string): Promise<void> {
+  await assertCanWrite()
   const command = new DeleteObjectCommand({
     Bucket: R2_BUCKET_NAME,
     Key: key,

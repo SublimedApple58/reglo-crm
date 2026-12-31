@@ -90,7 +90,7 @@ export function NotificationBell({
     setOpen(next)
     if (next && unread > 0) {
       setItems((list) => list.map((i) => (i.salesId === currentUserId ? { ...i, read: true } : i)))
-      startTransition(() => markBellRead())
+      startTransition(() => markBellRead().catch(() => {}))
     }
   }
 
