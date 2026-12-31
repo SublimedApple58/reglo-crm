@@ -122,6 +122,14 @@ export function rangesOf(slots: number[], day: number): [number, number][] {
 export const MIN_WEEK_HOURS = 24
 const MIN_WEEK_SLOTS = MIN_WEEK_HOURS * 2
 
+/**
+ * Orari consigliati per arrivare al minimo (screenshot di Gabriele, 31/12/2026): lun, mer, gio e ven,
+ * 9:00–12:30 e 15:30–18:00. Sono solo un suggerimento grigio: non si salvano.
+ */
+export const SUGGESTED_SLOTS: number[] = [0, 2, 3, 4].flatMap((day) =>
+  [2, 3, 4, 5, 6, 7, 8, 15, 16, 17, 18, 19].map((position) => day * SLOTS + position)
+)
+
 /** Le prime 24 ore della settimana, in ordine di giorno e orario, e quelle dopo: straordinario. */
 export function splitOvertime(slots: number[]): { base: number[]; extra: number[] } {
   const sorted = normalize(slots)

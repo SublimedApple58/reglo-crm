@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { scopeOf, shortWeek, slotsFor, splitOvertime, withScope, withSlots, type Availability } from "./availability"
+import { scopeOf, shortWeek, slotsFor, splitOvertime, SUGGESTED_SLOTS, withScope, withSlots, type Availability } from "./availability"
 
 const base: Availability = { rules: [{ from: "2026-12-07", slots: [1, 2, 3] }], weeks: {} }
 
@@ -22,6 +22,11 @@ const hours = (n: number) => Array.from({ length: n * 2 }, (_, i) => i)
 test("straordinario: le ore dopo le prime 24 della settimana", () => {
   assert.deepEqual(splitOvertime(hours(24)).extra, [])
   assert.deepEqual(splitOvertime([...hours(24), 100, 99]).extra, [99, 100])
+})
+
+test("gli orari consigliati fanno 24 ore giuste, senza doppioni", () => {
+  assert.equal(new Set(SUGGESTED_SLOTS).size, 48)
+  assert.deepEqual(splitOvertime(SUGGESTED_SLOTS).extra, [])
 })
 
 test("minimo di 24 ore: blocca solo le settimane cambiate e corte", () => {

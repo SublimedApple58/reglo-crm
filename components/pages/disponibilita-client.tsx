@@ -24,6 +24,7 @@ import {
   slotsFor,
   slotTime,
   splitOvertime,
+  SUGGESTED_SLOTS,
   toSave,
   weekLabel,
   withScope,
@@ -115,6 +116,8 @@ export function DisponibilitaClient({
   const set = new Set(slots)
   const past = week < current
   const locked = past || isPending
+  // Blocchi grigi consigliati finché non si arriva al minimo: ci si può disegnare sopra
+  const hints = new Set(kind === "work" && !past && missingSlots(slots) > 0 ? SUGGESTED_SLOTS.filter((s) => !set.has(s)) : [])
   const changed = KINDS.filter((k) => !isSame(drafts[k], baselines[k], current))
   const clean = changed.length === 0
   // Settimana di lavoro cambiata e sotto al minimo: finché c'è non si salva
@@ -263,7 +266,7 @@ export function DisponibilitaClient({
             ) : missingSlots(slots) > 0 ? (
               <>
                 {`Servono almeno ${MIN_WEEK_HOURS} ore a settimana: `}
-                <span className="font-semibold text-[#111111]">{`ne mancano ${hoursLabel(missingSlots(slots)).split(" ")[0]}`}</span>.
+                <span className="font-semibold text-[#111111]">{`ne mancano ${hoursLabel(missingSlots(slots)).split(" ")[0]}`}</span>. In grigio gli orari consigliati.
               </>
             ) : (
               `Le ore oltre le ${MIN_WEEK_HOURS} a settimana sono straordinario.`
@@ -351,6 +354,9 @@ export function DisponibilitaClient({
                   const joins = (other: number) => set.has(other) && over.has(other) === isExtra
                   const prev = slot > 0 && joins(id - 1)
                   const next = slot < SLOTS - 1 && joins(id + 1)
+                  const isHint = hints.has(id)
+                  const hintPrev = slot > 0 && hints.has(id - 1)
+                  const hintNext = slot < SLOTS - 1 && hints.has(id + 1)
                   const top = prev ? "0px" : "8px"
                   const bottom = next ? "0px" : "8px"
                   return (
@@ -360,7 +366,7 @@ export function DisponibilitaClient({
                       role="checkbox"
                       aria-checked={on}
                       aria-disabled={locked}
-                      aria-label={`${name} ${dayLabel(addDays(week, day))}, ${slotTime(slot)}${isExtra ? ", straordinario" : ""}`}
+                      aria-label={`${name} ${dayLabel(addDays(week, day))}, ${slotTime(slot)}${isExtra ? ", straordinario" : isHint ? ", consigliato" : ""}`}
                       tabIndex={focusCell === id ? 0 : -1}
                       onFocus={() => setFocusCell(id)}
                       onKeyDown={(e) => onKeyDown(e, id)}
@@ -380,6 +386,10 @@ export function DisponibilitaClient({
                               boxShadow: prev ? `0 -2px 0 ${color}` : undefined,
                               borderRadius: `${top} ${top} ${bottom} ${bottom}`,
                             }
+                          : isHint
+                          ? {
+                              borderRadius: `${hintPrev ? 0 : 8}px ${hintPrev ? 0 : 8}px ${hintNext ? 0 : 8}px ${hintNext ? 0 : 8}px`,
+                            }
                           : {
                               borderTop: slot % 2 === 0 ? "1px solid #ececec" : "1px dashed #f3f3f3",
                               borderRadius: 6,
@@ -388,8 +398,8 @@ export function DisponibilitaClient({
                       className={`focus-visible:relative focus-visible:z-[1] focus-visible:outline-2 focus-visible:-outline-offset-2 ${
                         on && !isExtra ? "focus-visible:outline-white" : "focus-visible:outline-[#111111]"
                       } ${
-                        locked ? "cursor-default" : `cursor-pointer ${on ? "" : "hover:bg-[#f2f2f2]"}`
-                      }`}
+                        locked ? "cursor-default" : `cursor-pointer ${on ? "" : isHint ? "hover:bg-[#dedede]" : "hover:bg-[#f2f2f2]"}`
+                      } ${isHint ? "bg-[#ebebeb]" : ""}`}
                     >
                       {isExtra && !prev && (
                         <span className="pointer-events-none block truncate px-2 pt-1 text-[12px] leading-4 font-semibold text-[#111111] max-sm:hidden">
