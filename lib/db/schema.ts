@@ -224,6 +224,20 @@ export const homeDone = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.day, t.itemId] })]
 )
 
+// Cestino (drizzle/0026, lib/trash.ts): copia completa delle autoscuole eliminate, tabella per tabella
+export const autoscuoleCestino = pgTable("autoscuole_cestino", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  town: text("town"),
+  province: varchar("province", { length: 2 }),
+  assignedTo: text("assigned_to").references(() => users.id),
+  deletedBy: text("deleted_by").notNull().references(() => users.id),
+  deletedAt: timestamp("deleted_at").defaultNow().notNull(),
+  data: jsonb("data")
+    .$type<{ autoscuole: { group_id: string | null } & Record<string, unknown>; sedi: string[] } & Record<string, unknown>>()
+    .notNull(),
+})
+
 // Sales territory assignments (region → sales)
 export const salesTerritories = pgTable("sales_territories", {
   userId: text("user_id").notNull().references(() => users.id),

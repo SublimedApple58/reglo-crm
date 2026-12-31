@@ -108,7 +108,7 @@ export function DeleteDialog({ id, name, onClose }: { id: string; name: string; 
             Eliminare l&apos;autoscuola?
           </h2>
           <p className="mt-2 text-[15px] leading-[1.5] text-[#6a6a6a]">
-            {`${name} e tutto il suo storico (attività, follow up, meeting) verranno eliminati. Non si può annullare.`}
+            {`${name} va nel cestino con tutto il suo storico. Puoi ripristinarla quando vuoi da Cestino, nel menu dei tre puntini in basso a sinistra.`}
           </p>
         </div>
         <ErrorText>{error}</ErrorText>
