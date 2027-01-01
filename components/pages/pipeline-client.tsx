@@ -721,7 +721,7 @@ export function PipelineClient({
           />
         </div>
       ) : (
-      <div ref={boardRef} className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden px-4 pt-5 sm:px-7">
+      <div ref={boardRef} className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-contain px-4 pt-5 sm:px-7">
         <DragDropContext onDragEnd={handleDragEnd}>
           <div className="flex h-full items-stretch gap-4">
             {columns.map(({ stage, items }) => (

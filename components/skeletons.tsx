@@ -245,7 +245,7 @@ export function FormSkeleton() {
 export function DetailSkeleton() {
   return (
     <div className="flex min-h-[calc(100dvh-3rem)] flex-wrap bg-white md:min-h-screen">
-      <div className="min-w-0 flex-[999_1_520px] px-4 pt-5 max-sm:basis-full sm:px-8">
+      <div className="min-w-0 flex-[999_1_460px] px-4 pt-5 max-sm:basis-full sm:px-8">
         <Skeleton className="h-9 w-24 rounded-full" />
         <div className="mt-4 flex flex-wrap items-start gap-4">
           <div className="min-w-[240px] flex-1">
@@ -272,7 +272,7 @@ export function DetailSkeleton() {
           ))}
         </div>
       </div>
-      <div className="min-w-0 flex-[1_1_320px] border-[#efefef] max-sm:basis-full max-sm:border-t sm:max-w-[380px] sm:border-l">
+      <div className="min-w-0 flex-[1_1_300px] border-[#efefef] max-sm:basis-full max-sm:border-t sm:max-w-[380px] sm:border-l">
         {Array.from({ length: 4 }).map((_, i) => (
           <div key={i} className="border-b-8 border-[#f7f7f7] p-6 last:border-b-0">
             <Skeleton className="mb-4 h-5 w-28 rounded-full" />

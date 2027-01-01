@@ -199,7 +199,7 @@ export function AutoscuolaClient({
   // testata e colonna destra restano ferme, scorre solo lo script/storico, con una sfumatura in alto (Gabriele)
   return (
     <div className="flex min-h-[calc(100dvh-3rem)] flex-wrap bg-white leading-[normal] text-[#222222] md:min-h-screen min-[1100px]:h-screen min-[1100px]:flex-nowrap min-[1100px]:overflow-hidden">
-      <div className="min-w-0 flex-[999_1_520px] max-sm:basis-full min-[1100px]:flex min-[1100px]:min-h-0 min-[1100px]:flex-col">
+      <div className="min-w-0 flex-[999_1_460px] max-sm:basis-full min-[1100px]:flex min-[1100px]:min-h-0 min-[1100px]:flex-col">
         <div className="px-4 pt-5 sm:px-8">
           <Link
             href="/pipeline"
@@ -340,7 +340,7 @@ export function AutoscuolaClient({
         </div>
       </div>
 
-      <aside className="min-w-0 flex-[1_1_320px] border-[#efefef] max-sm:basis-full max-sm:border-t sm:max-w-[380px] sm:border-l min-[1100px]:overflow-y-auto min-[1100px]:overscroll-contain">
+      <aside className="min-w-0 flex-[1_1_300px] border-[#efefef] max-sm:basis-full max-sm:border-t sm:max-w-[380px] sm:border-l min-[1100px]:overflow-y-auto min-[1100px]:overscroll-contain">
         <Contacts autoscuola={autoscuola} />
         {SEPARATOR}
         <section className="p-6">
@@ -758,7 +758,7 @@ function FeedItem({
       >
         <Icon paths={FEED_ICONS[isTask ? "task" : a.type]} size={17} />
       </span>
-      <div className={`min-w-0 flex-1 pt-0.5 ${canEdit ? "[@media(hover:none)]:pr-10" : ""}`}>
+      <div className={`min-w-0 flex-1 pt-0.5 ${canEdit ? "[@media(any-pointer:coarse)]:pr-10" : ""}`}>
         <div className="text-[13px] text-[#6a6a6a]">{`${a.userName} · ${createdLabel(a.createdAt)}`}</div>
         <div
           className={`mt-0.5 text-[15px] font-semibold break-words ${cancelled ? "text-[#8a8a8a] line-through" : "text-[#111111]"}`}
@@ -831,7 +831,7 @@ function FeedItem({
           onClick={() => setEditing(isTask ? a.title : (a.body ?? a.title))}
           aria-label="Modifica attività"
           title="Modifica"
-          className={`absolute top-0 right-0 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white text-[#6a6a6a] transition-opacity duration-[120ms] hover:bg-[#f0f0f0] hover:text-[#111111] focus-visible:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 ${FOCUS}`}
+          className={`absolute top-0 right-0 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white text-[#6a6a6a] transition-opacity duration-[120ms] hover:bg-[#f0f0f0] hover:text-[#111111] focus-visible:opacity-100 [@media(hover:hover)_and_(not_(any-pointer:coarse))]:opacity-0 [@media(hover:hover)_and_(not_(any-pointer:coarse))]:group-hover:opacity-100 ${FOCUS}`}
         >
           <Icon paths={["M4 20h4l10.5 -10.5a2.828 2.828 0 1 0 -4 -4l-10.5 10.5v4", "M13.5 6.5l4 4"]} size={16} />
         </button>

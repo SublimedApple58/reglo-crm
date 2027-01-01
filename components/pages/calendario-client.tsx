@@ -68,7 +68,7 @@ function CalendarToggle({
       aria-busy={loading}
       disabled={loading}
       onClick={onToggle}
-      className={`flex h-11 w-full cursor-pointer items-center gap-3 rounded-[12px] px-2 text-left text-[14px] font-medium text-[#222222] transition-colors duration-150 enabled:hover:bg-[#f7f7f7] enabled:active:bg-[#ebebeb] disabled:cursor-default max-md:w-auto max-md:shrink-0 ${FOCUS}`}
+      className={`flex h-11 w-full cursor-pointer items-center gap-3 rounded-[12px] px-2 text-left text-[14px] font-medium text-[#222222] transition-colors duration-150 enabled:hover:bg-[#f7f7f7] enabled:active:bg-[#ebebeb] disabled:cursor-default max-[1100px]:w-auto max-[1100px]:shrink-0 ${FOCUS}`}
     >
       <span
         aria-hidden="true"
@@ -444,12 +444,12 @@ export function CalendarioClient({
         <CalendarViewTabs view={view} onChange={setView} />
       </div>
 
-      <div className="flex min-h-0 flex-1 border-t border-[#efefef] max-md:flex-col">
+      <div className="flex min-h-0 flex-1 border-t border-[#efefef] max-[1100px]:flex-col">
         {view === 0 ? <WeekGrid {...grid} /> : <MonthGrid {...grid} month={anchor.getMonth()} />}
 
-        {/* Sul telefono i calendari stanno in una riga sotto la griglia */}
-        <aside className="w-60 shrink-0 overflow-y-auto border-l border-[#efefef] px-4 py-5 max-md:flex max-md:w-full max-md:overflow-x-auto max-md:border-t max-md:border-l-0 max-md:py-1.5">
-          <div className="px-2 pb-2.5 text-[12px] font-semibold tracking-[0.4px] text-[#6a6a6a] uppercase max-md:sr-only">
+        {/* Su telefono e tablet in verticale i calendari stanno in una riga sotto la griglia */}
+        <aside className="w-60 shrink-0 overflow-y-auto border-l border-[#efefef] px-4 py-5 max-[1100px]:flex max-[1100px]:w-full max-[1100px]:overflow-x-auto max-[1100px]:border-t max-[1100px]:border-l-0 max-[1100px]:py-1.5">
+          <div className="px-2 pb-2.5 text-[12px] font-semibold tracking-[0.4px] text-[#6a6a6a] uppercase max-[1100px]:sr-only">
             Calendari
           </div>
           {currentUser && (
