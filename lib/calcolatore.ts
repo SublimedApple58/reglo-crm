@@ -1,7 +1,7 @@
 // Calcolo del Calcolatore (Gabriele): dal guadagno netto risale alle chiamate da fare.
-// I valori sono quelli del file, non del database: il CRM non ha tassi di risposta o di firma
-// né il fisso, e COMMISSION_TIERS (pagina Commissioni, rimossa) segue un vecchio schema a
-// percentuale unica.
+// Le percentuali sono quelle vere degli ultimi tre mesi chiusi (Gabriele, 1/1/2027; realParams, dati in
+// lib/rates.ts); PARAMS sono le stime di partenza, usate finché i dati sono pochi. Contratto medio, fisso e tasse
+// restano valori fissi. COMMISSION_TIERS (pagina Commissioni, rimossa) segue un vecchio schema a percentuale unica.
 
 export const PARAMS = {
   /** Contratto annuale medio, in euro */
@@ -18,6 +18,29 @@ export const PARAMS = {
   close: 25,
   /** Restano in tasca, su 100 € di provvigione */
   net: 70,
+}
+
+export type Params = typeof PARAMS
+export type RateId = "answer" | "set" | "show" | "close"
+
+/** Quanti sono successi (`done`) su quanti possibili (`of`), per ogni passaggio. */
+export type RateCounts = Record<RateId, { done: number; of: number }>
+
+/** Sotto questi numeri la percentuale vera ballerebbe troppo: resta la stima. */
+export const MIN_SAMPLE: Record<RateId, number> = { answer: 100, set: 100, show: 20, close: 20 }
+
+/** Le stime sostituite dalle percentuali vere dove i dati bastano; `real` dice quali. */
+export function realParams(counts: RateCounts): { params: Params; real: RateId[] } {
+  const params: Params = { ...PARAMS }
+  const real: RateId[] = []
+  for (const id of Object.keys(MIN_SAMPLE) as RateId[]) {
+    const { done, of } = counts[id]
+    if (of < MIN_SAMPLE[id] || done <= 0) continue
+    const percent = Math.min(100, (done / of) * 100)
+    params[id] = percent < 10 ? Math.round(percent * 10) / 10 : Math.round(percent)
+    real.push(id)
+  }
+  return { params, real }
 }
 
 /** Scaglioni progressivi sull'incassato del mese: fino a 1.500 €, fino a 4.000 €, oltre */
@@ -81,13 +104,13 @@ export function hasHolidays(year: number, month: number) {
 const per100 = (value: number, percent: number) => Math.ceil((value * 100) / percent)
 
 /** Dal netto in più del fisso a tutti i passaggi, ognuno arrotondato per eccesso */
-export function reverseFunnel(goal: number) {
-  const gross = (Math.max(goal, 0) * 100) / PARAMS.net
+export function reverseFunnel(goal: number, params: Params = PARAMS) {
+  const gross = (Math.max(goal, 0) * 100) / params.net
   const income = incomeFromGross(gross)
-  const deals = Math.ceil(income / PARAMS.contract)
-  const demos = per100(deals, PARAMS.close)
-  const appointments = per100(demos, PARAMS.show)
-  const answers = per100(appointments, PARAMS.set)
-  const calls = per100(answers, PARAMS.answer)
+  const deals = Math.ceil(income / params.contract)
+  const demos = per100(deals, params.close)
+  const appointments = per100(demos, params.show)
+  const answers = per100(appointments, params.set)
+  const calls = per100(answers, params.answer)
   return { gross, income, deals, demos, appointments, answers, calls }
 }

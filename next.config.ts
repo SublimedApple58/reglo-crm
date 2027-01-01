@@ -11,7 +11,6 @@ const nextConfig: NextConfig = {
       ...[
         "/bacheca",
         "/commissioni",
-        "/metriche",
         "/risorse",
         "/admin/gestione-news",
         "/admin/gestione-sales",

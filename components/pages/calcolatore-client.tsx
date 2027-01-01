@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react"
-import { countWorkdays, hasHolidays, PARAMS, reverseFunnel, WORKDAYS, type Workday } from "@/lib/calcolatore"
+import { countWorkdays, hasHolidays, type Params, type RateId, reverseFunnel, WORKDAYS, type Workday } from "@/lib/calcolatore"
 import { FOCUS, Icon, PATHS } from "@/components/sales-ui"
 import { saveCalcSettings } from "@/lib/actions/focus"
 
@@ -76,10 +76,13 @@ const daysCode = (days: Record<Workday, boolean>) => WORKDAYS.filter((d) => days
 export function CalcolatoreClient({
   initialMonth,
   saved,
+  rates: { params, real },
 }: {
   initialMonth: { year: number; month: number }
   /** Obiettivo e giorni salvati: da qui Focus e Classifica prendono gli obiettivi (sezione 10). */
   saved: { goal: number | null; days: string | null }
+  /** Percentuali del mese (lib/rates.ts): `real` = quelle calcolate sui dati, le altre sono stime. */
+  rates: { params: Params; real: RateId[] }
 }) {
   const [{ year, month }, setMonth] = useState(initialMonth)
   const [goal, setGoal] = useState(saved.goal ?? 580)
@@ -120,7 +123,7 @@ export function CalcolatoreClient({
   const daysText = `${days} ${days === 1 ? "giorno" : "giorni"}`
   const workdaysText = `${daysText} ${days === 1 ? "lavorativo" : "lavorativi"}`
   const monthName = MONTHS[month]
-  const { gross, income, deals, demos, appointments, calls } = reverseFunnel(goal)
+  const { gross, income, deals, demos, appointments, calls } = reverseFunnel(goal, params)
   const perPeriod = (value: number) => (daily ? oneDecimal(value / Math.max(days, 1)) : num(value))
 
   const rows = [
@@ -129,7 +132,7 @@ export function CalcolatoreClient({
       label: "Provvigione lorda",
       value: eur(gross),
       about: "Come si calcola la provvigione lorda",
-      why: `Su ogni 100 € di provvigione te ne restano circa ${PARAMS.net}: il resto sono tasse e contributi.`,
+      why: `Su ogni 100 € di provvigione te ne restano circa ${params.net}: il resto sono tasse e contributi.`,
     },
     {
       id: "incassato",
@@ -143,30 +146,30 @@ export function CalcolatoreClient({
       label: "Contratti da chiudere",
       value: num(deals),
       about: "Come si calcolano i contratti",
-      why: `Il contratto annuale medio vale ${eur(PARAMS.contract)}.`,
+      why: `Il contratto annuale medio vale ${eur(params.contract)}.`,
     },
     {
       id: "demo",
       label: daily ? "Demo al giorno" : "Demo da fare",
       value: perPeriod(demos),
       about: "Come si calcolano le demo",
-      why: `Firmano ${PARAMS.close} autoscuole su 100 demo. Alla demo si presentano ${PARAMS.show} su 100 appuntamenti.`,
+      why: `Firmano ${oneDecimal(params.close)} autoscuole su 100 demo. Alla demo si presentano ${oneDecimal(params.show)} su 100 appuntamenti.`,
     },
     {
       id: "chiamate",
       label: daily ? "Chiamate al giorno" : "Chiamate da fare",
       value: perPeriod(calls),
       about: "Come si calcolano le chiamate",
-      why: `Fissano un appuntamento ${PARAMS.set} su 100 di chi risponde, e rispondono ${PARAMS.answer} su 100 chiamate.`,
+      why: `Fissano un appuntamento ${oneDecimal(params.set)} su 100 di chi risponde, e rispondono ${oneDecimal(params.answer)} su 100 chiamate.`,
     },
   ]
 
-  const params = [
-    ["Contratto annuale medio", eur(PARAMS.contract)],
-    ["Rispondono, su 100 chiamate", PARAMS.answer],
-    ["Fissano un appuntamento, su 100 risposte", PARAMS.set],
-    ["Si presentano, su 100 appuntamenti", PARAMS.show],
-    ["Firmano, su 100 demo", PARAMS.close],
+  const paramRows: [string, string, RateId?][] = [
+    ["Contratto annuale medio", eur(params.contract)],
+    ["Rispondono, su 100 chiamate", oneDecimal(params.answer), "answer"],
+    ["Fissano un appuntamento, su 100 risposte", oneDecimal(params.set), "set"],
+    ["Si presentano, su 100 appuntamenti", oneDecimal(params.show), "show"],
+    ["Firmano, su 100 demo", oneDecimal(params.close), "close"],
   ]
 
   const period =
@@ -217,7 +220,7 @@ export function CalcolatoreClient({
                       </span>
                       <GoalInput value={goal} onChange={setGoal} />
                     </label>
-                    <div className={HINT}>{`Netti al mese, oltre ai ${eur(PARAMS.fixed)} di fisso`}</div>
+                    <div className={HINT}>{`Netti al mese, oltre ai ${eur(params.fixed)} di fisso`}</div>
                   </div>
                 </div>
               </div>
@@ -246,15 +249,18 @@ export function CalcolatoreClient({
               {LINE}
 
               <div className={LABEL}>
-                PARAMETRI ATTUALI <span className="font-medium tracking-[0.4px]">(dicembre 2026)</span>
+                PARAMETRI ATTUALI <span className="font-medium tracking-[0.4px]">{`(${MONTHS[initialMonth.month]} ${initialMonth.year})`}</span>
               </div>
+              <p className="mt-2 text-[14px] leading-[1.45] text-[#6a6a6a]">
+                Dai risultati veri del team negli ultimi tre mesi. Si aggiornano il primo di ogni mese; dove i dati sono ancora pochi resta la stima.
+              </p>
               <dl className="mt-2">
-                {params.map(([label, value]) => (
+                {paramRows.map(([label, value, id]) => (
                   <div
                     key={label}
                     className="flex justify-between gap-3 border-b border-[#f0f0f0] py-2.5 text-[14px] text-[#6a6a6a]"
                   >
-                    <dt>{label}</dt>
+                    <dt>{id && !real.includes(id) ? `${label} (stima)` : label}</dt>
                     <dd className="font-semibold whitespace-nowrap text-[#111111]">{value}</dd>
                   </div>
                 ))}

@@ -235,7 +235,7 @@ const navItems: NavItem[] = [
   // In arrivo: grigie e non cliccabili (Gabriele, 31/12/2026)
   { label: "Fatture e contratti", href: "", icon: ICONS.fatture, disabled: true },
   { label: "Commissioni", href: "", icon: ICONS.commissioni, disabled: true },
-  { label: "Metriche e KPI", href: "", icon: ICONS.metriche, disabled: true },
+  { label: "Metriche e KPI", href: "/metriche", icon: ICONS.metriche },
 ];
 
 const adminItems: NavItem[] = [

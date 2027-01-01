@@ -4,6 +4,7 @@ import { visibleSede } from "@/lib/groups"
 import { revalidatePath } from "next/cache"
 import { and, asc, desc, eq, gte, inArray, isNull, lte, notInArray, or, sql } from "drizzle-orm"
 import { auth } from "@/lib/auth"
+import { ratesFor } from "@/lib/rates"
 import { db } from "@/lib/db"
 import { activities, autoscuole, focusOutcomes, userSettings, users } from "@/lib/db/schema"
 import { getCalendarEvents, hasGoogleConnected } from "@/lib/actions/calendar"
@@ -166,7 +167,7 @@ export async function getFocusData(): Promise<FocusData> {
     calledToday(user.id, nowWall),
     hasGoogleConnected(),
   ])
-  const targets = focusTargets(settings?.calcGoal, settings?.calcDays, nowWall)
+  const targets = focusTargets(settings?.calcGoal, settings?.calcDays, nowWall, (await ratesFor(nowWall.slice(0, 7))).params)
 
   // Richiami (fino a oggi), No show, Non risponde
   const priority = await db
@@ -375,10 +376,11 @@ export async function getLeaderboard(monday?: string): Promise<LeaderboardWeek> 
   const all = await outcomesSince(addDays(week, -7), ids)
   const rows = all.filter((r) => r.wall.slice(0, 10) < addDays(week, 7))
   const settings = ids.length ? await db.select().from(userSettings).where(inArray(userSettings.userId, ids)) : []
+  const { params } = await ratesFor(week.slice(0, 7))
   const targets = Object.fromEntries(
     people.map((p) => {
       const s = settings.find((x) => x.userId === p.id)
-      const t = focusTargets(s?.calcGoal, s?.calcDays, `${week}T09:00`)
+      const t = focusTargets(s?.calcGoal, s?.calcDays, `${week}T09:00`, params)
       return [p.id, { day: t.dayAppts, week: t.weekAppts }]
     })
   )
