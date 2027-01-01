@@ -72,7 +72,7 @@ export function DemoOutcomeDialog({ demo, onClose }: { demo: PendingDemo; onClos
         ))}
       </div>
       {/* Altezza fissa: scegliendo l'esito la finestra non salta */}
-      <div className="mt-4 flex h-[72px] flex-col justify-center gap-2">
+      <div className="my-4 flex h-[72px] flex-col justify-center gap-2">
         {outcome === "fatta" && (
           <div className="flex items-center justify-between gap-4 duration-200 animate-in fade-in">
             <span className="text-[15px] font-medium text-[#222222]">Quanto è durata davvero</span>
