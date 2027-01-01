@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState, useTransition } from "react"
+import { useCallback, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { saveMyAvailability } from "@/lib/actions/availability"
 import {
@@ -36,6 +36,9 @@ import { extraStyle, PageTabs, ROW, WeekArrows, WeekGridFrame } from "@/componen
 
 // Misure, colori e disposizione del file di design (Disponibilita.dc.html), 1:1.
 // Due disponibilità (Gabriele, 30/12/2026): quando si lavora e quando i clienti possono prenotare dal link.
+/** Millisecondi da tenere premuto col dito prima di disegnare. */
+const HOLD = 250
+
 // In «Quando lavoro» servono almeno 24 ore a settimana per salvare; quelle oltre sono straordinario (Gabriele,
 // 31/12/2026).
 // Differenza voluta: le settimane passate si vedono ma non si modificano.
@@ -109,6 +112,17 @@ export function DisponibilitaClient({
   const [isPending, startTransition] = useTransition()
   const daysRef = useRef<(HTMLDivElement | null)[]>([])
   const painting = useRef<{ pointer: number; last: Cell; add: boolean } | null>(null)
+  /** Dito appoggiato: si disegna solo tenendo premuto (HOLD), strisciando la pagina scorre (Gabriele, 1/1/2027). */
+  const holding = useRef<{ pointer: number; x: number; y: number; cell: Cell; timer: number } | null>(null)
+  const gridRef = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return
+    // Mentre si disegna la pagina sta ferma: serve un ascoltatore non passivo, React non lo permette
+    const stop = (e: TouchEvent) => {
+      if (painting.current && e.cancelable) e.preventDefault()
+    }
+    el.addEventListener("touchmove", stop, { passive: false })
+    return () => el.removeEventListener("touchmove", stop)
+  }, [])
 
   const slots = slotsFor(draft, week)
   const extra = kind === "work" ? splitOvertime(slots).extra : []
@@ -152,17 +166,38 @@ export function DisponibilitaClient({
   }
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    if (locked || e.button !== 0 || painting.current) return
+    if (locked || e.button !== 0 || painting.current || holding.current) return
     const cell = cellAt(e.clientX, e.clientY)
     if (!cell) return
+    const grid = e.currentTarget
+    const pointer = e.pointerId
+    if (e.pointerType === "touch") {
+      const timer = window.setTimeout(() => {
+        holding.current = null
+        startPainting(grid, pointer, cell)
+      }, HOLD)
+      holding.current = { pointer, x: e.clientX, y: e.clientY, cell, timer }
+      return
+    }
     e.preventDefault()
-    e.currentTarget.setPointerCapture(e.pointerId)
-    painting.current = { pointer: e.pointerId, last: cell, add: tool === "draw" }
+    startPainting(grid, pointer, cell)
+  }
+
+  function startPainting(grid: HTMLDivElement, pointer: number, cell: Cell) {
+    grid.setPointerCapture(pointer)
+    painting.current = { pointer, last: cell, add: tool === "draw" }
     setFocusCell(cell.day * SLOTS + cell.slot)
     paint([cell], tool === "draw")
   }
 
+  function stopHolding() {
+    if (holding.current) window.clearTimeout(holding.current.timer)
+    holding.current = null
+  }
+
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const h = holding.current
+    if (h?.pointer === e.pointerId && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 10) stopHolding()
     const p = painting.current
     if (!p || p.pointer !== e.pointerId) return
     const cell = cellAt(e.clientX, e.clientY)
@@ -172,6 +207,15 @@ export function DisponibilitaClient({
   }
 
   function onPointerEnd(e: React.PointerEvent<HTMLDivElement>) {
+    const h = holding.current
+    if (h?.pointer === e.pointerId) {
+      stopHolding()
+      // Tocco breve: una casella sola
+      if (e.type === "pointerup") {
+        setFocusCell(h.cell.day * SLOTS + h.cell.slot)
+        paint([h.cell], tool === "draw")
+      }
+    }
     if (painting.current?.pointer === e.pointerId) painting.current = null
   }
 
@@ -321,6 +365,11 @@ export function DisponibilitaClient({
           </p>
         )}
 
+        {!locked && (
+          <p className="mt-4 hidden text-[13px] text-[#6a6a6a] [@media(any-pointer:coarse)]:block">
+            {`Col dito: tieni premuto e trascina per ${tool === "draw" ? "disegnare" : "cancellare"}.`}
+          </p>
+        )}
         <WeekGridFrame
           week={week}
           className="mt-8 select-none"
@@ -330,13 +379,15 @@ export function DisponibilitaClient({
           })}
         >
           <div
+            ref={gridRef}
             role="group"
             aria-label={`${KIND_TABS.find((k) => k.value === kind)?.label}, fasce da 30 minuti, ${weekLabel(week).toLowerCase()}`}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerEnd}
             onPointerCancel={onPointerEnd}
-            className={`col-span-5 grid grid-cols-5 ${locked ? "" : "touch-none"}`}
+            onContextMenu={(e) => (e.nativeEvent as PointerEvent).pointerType === "touch" && e.preventDefault()}
+            className={`col-span-5 grid grid-cols-5 ${locked ? "" : "touch-pan-y [-webkit-touch-callout:none]"}`}
           >
             {DAY_NAMES.map((name, day) => (
               <div
