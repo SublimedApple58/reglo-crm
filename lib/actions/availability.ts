@@ -1,12 +1,13 @@
 "use server"
 
+import type { BatchItem } from "drizzle-orm/batch"
 import { and, asc, eq, gte, inArray, ne } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { auth } from "@/lib/auth"
-import { type Availability, availabilityColor, currentWeek, type Kind, KINDS, parseAvailability, shortWeek } from "@/lib/availability"
+import { type Availability, availabilityColor, currentWeek, isSame, type Kind, KINDS, parseAvailability, shortWeek } from "@/lib/availability"
 import { db } from "@/lib/db"
 import { loadAvailability, TABLES } from "@/lib/availability-data"
-import { oauthTokens, users } from "@/lib/db/schema"
+import { oauthTokens, users, workChanges } from "@/lib/db/schema"
 import { bookingSlug, TEAM_LINK_OWNERS } from "@/lib/booking"
 
 export async function getMyAvailability() {
@@ -66,7 +67,7 @@ export async function saveMyAvailability(
   const current = currentWeek()
   if (clientWeek !== current) return "new-week"
 
-  const queries = []
+  const queries: BatchItem<"pg">[] = []
   for (const kind of KINDS) {
     if (!input?.[kind]) continue
     const data = parseAvailability(input[kind], current)
@@ -76,6 +77,8 @@ export async function saveMyAvailability(
       const saved = (await loadAvailability([userId], kind))[userId]
       const next = { ...data, rules: [...saved.rules.filter((r) => r.from < current), ...data.rules] }
       if (shortWeek(next, saved, current)) return "short"
+      // Com'era, com'è e quando: il report segnala gli orari cambiati a giornata iniziata
+      if (!isSame(next, saved, current)) queries.push(db.insert(workChanges).values({ userId, before: saved, after: next }))
     }
     const { recurring, weeks: exceptions } = TABLES[kind]
     const rules = data.rules.map((r) => ({ userId, fromWeek: r.from, slots: r.slots }))

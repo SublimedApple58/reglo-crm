@@ -241,7 +241,7 @@ const adminItems: NavItem[] = [
     href: "/admin/disponibilita-team",
     icon: ICONS.disponibilitaTeam,
   },
-  { label: "Report", href: "", icon: ICONS.report, disabled: true },
+  { label: "Report", href: "/admin/report", icon: ICONS.report },
 ];
 
 type BadgeCounts = {

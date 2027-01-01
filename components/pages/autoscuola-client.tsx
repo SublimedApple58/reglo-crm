@@ -20,6 +20,7 @@ import { formatCity, formatProvince } from "@/lib/utils"
 import { DateTimePopover } from "@/components/date-time-popover"
 import { StageMoveDialog, type StageMoveValue } from "@/components/stage-move-dialog"
 import { MeetingDialog } from "@/components/meeting-dialog"
+import { DEMO_OUTCOMES } from "@/lib/demo-outcome"
 import { CallScript } from "@/components/call-script"
 import { SCRIPT_ACTIVITY_TITLE, type ScriptState } from "@/lib/script"
 import {
@@ -655,6 +656,13 @@ function isFollowUp(a: Activity) {
   return a.type === "meeting" && a.title.startsWith("Follow-up con ")
 }
 
+/** « · Fatta, 50 min» accanto all'orario, se l'esito è di quell'orario. */
+function outcomeText(a: Activity) {
+  if (!a.outcome || !a.outcomeFor || !a.scheduledAt || new Date(a.outcomeFor).getTime() !== new Date(a.scheduledAt).getTime()) return ""
+  const label = DEMO_OUTCOMES.find((o) => o.id === a.outcome)?.label
+  return label ? ` · ${label}${a.outcomeMinutes ? `, ${a.outcomeMinutes} min` : ""}` : ""
+}
+
 function createdLabel(date: Date) {
   return new Date(date).toLocaleString("it-IT", {
     timeZone: "Europe/Rome",
@@ -756,6 +764,7 @@ function FeedItem({
             <Icon paths={PATHS.clock} size={15} />
             {wallLabel(when)}
             {cancelled && " · Annullato"}
+            {!cancelled && outcomeText(a)}
           </div>
         )}
         {editing !== null ? (

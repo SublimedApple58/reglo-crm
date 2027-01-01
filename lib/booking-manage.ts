@@ -225,7 +225,7 @@ export async function rescheduleDemo(token: string, startWall: string, minutes: 
   }
 
   const body = (row.a.body ?? "").replace(/^Durata: .*$/m, `Durata: ${minutes} min`)
-  await db.update(activities).set({ scheduledAt: start, body }).where(eq(activities.id, row.a.id))
+  await db.update(activities).set({ scheduledAt: start, plannedMinutes: minutes, body }).where(eq(activities.id, row.a.id))
   await db.insert(activities).values({
     autoscuolaId: row.a.autoscuolaId,
     userId: row.a.userId,

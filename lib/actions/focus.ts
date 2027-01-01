@@ -12,6 +12,8 @@ import { instantFromWall, storedFromWall, wallFromInstant, wallFromStored } from
 import { formatCity } from "@/lib/utils"
 import { SCRIPT_ACTIVITY_TITLE } from "@/lib/script"
 import {
+  callSeconds,
+  durationText,
   addDays,
   dayStreak,
   type FocusItem,
@@ -270,7 +272,7 @@ export async function getMoreFocusItems(exclude: string[]): Promise<FocusItem[]>
  * Appuntamento vuole la Demo appena creata: i punti restano legati a lei, una volta sola,
  * e se ne vanno quando la Demo viene eliminata (deleteCalendarEvent).
  */
-export async function recordOutcome(autoscuolaId: string, outcome: OutcomeId, calendarEventId?: string) {
+export async function recordOutcome(autoscuolaId: string, outcome: OutcomeId, calendarEventId?: string, duration?: number) {
   const user = await me()
   if (!isOutcome(outcome)) throw new Error("Esito non valido")
   const [school] = await db
@@ -308,14 +310,16 @@ export async function recordOutcome(autoscuolaId: string, outcome: OutcomeId, ca
   if (outcome === "non_risponde" && school.stageId === "da_chiamare") await updateAutoscuolaStage(autoscuolaId, "non_risponde", { via: "focus" })
 
   const { label, points } = OUTCOMES[outcome]
+  const seconds = callSeconds(duration)
   await db.insert(activities).values({
     autoscuolaId,
     userId: user.id,
     type: "call",
     title: `Chiamata in Focus: ${label}`,
+    body: seconds === null ? null : `Durata: ${durationText(seconds)}`,
     status: "completed",
   })
-  await db.insert(focusOutcomes).values({ userId: user.id, autoscuolaId, outcome, points, calendarEventId: calendarEventId ?? null })
+  await db.insert(focusOutcomes).values({ userId: user.id, autoscuolaId, outcome, points, calendarEventId: calendarEventId ?? null, seconds })
   revalidatePath(`/autoscuola/${autoscuolaId}`)
   revalidatePath("/classifica")
   return { points }

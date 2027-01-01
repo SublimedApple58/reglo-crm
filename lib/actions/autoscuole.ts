@@ -128,6 +128,23 @@ export async function updateAutoscuolaStage(
   // Uscendo da «Da richiamare» l'evento del richiamo ancora da venire non serve più
   if (current.stageId === "da_richiamare" && stageId !== "da_richiamare") await removeCallbackEvents(ids, [session.user.id])
 
+  // Spostarla in No show dice già com'è andata la demo: non si richiede l'esito (lib/actions/demo-outcome.ts)
+  if (stageId === "no_show") {
+    await db
+      .update(activities)
+      .set({ outcome: "no_show", outcomeMinutes: null, outcomeFor: sql`scheduled_at`, outcomeAt: new Date(), outcomeBy: session.user.id })
+      .where(
+        and(
+          inArray(activities.autoscuolaId, ids),
+          eq(activities.type, "meeting"),
+          eq(activities.status, "scheduled"),
+          ilike(activities.title, "demo%"),
+          sql`scheduled_at BETWEEN (now() AT TIME ZONE 'UTC') - interval '7 days' AND (now() AT TIME ZONE 'UTC')`,
+          sql`(outcome IS NULL OR outcome_for IS DISTINCT FROM scheduled_at)`
+        )
+      )
+  }
+
   await db.insert(activities).values({
     autoscuolaId: id,
     userId: session.user.id,

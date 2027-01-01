@@ -360,6 +360,7 @@ export async function scheduleDemo(calendar: Calendar, salesId: string, autoscuo
       meetLink,
       calendarEventId: eventId,
       scheduledAt: start,
+      plannedMinutes: d.minutes,
       source: "prenotazione",
     })
     .returning({ id: activities.id })
