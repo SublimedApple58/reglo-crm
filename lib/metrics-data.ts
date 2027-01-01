@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm"
 import type { RateId } from "@/lib/calcolatore"
-import { NON_CHIUSO_REASONS } from "@/lib/constants"
 import { db } from "@/lib/db"
+import { type Deal, dealMetrics, isWon } from "@/lib/deals"
 import { DEMO_DONE, monthStart, rateCounts, ratesFor, shiftMonth } from "@/lib/rates"
 import { ALL_ACTIVITIES } from "@/lib/report-data"
 import { wallFromInstant } from "@/lib/rome-time"
@@ -12,13 +12,43 @@ import { SCRIPT_ACTIVITY_TITLE } from "@/lib/script"
 
 export type MeasureId = "calls" | "appointments" | "demos" | "customers"
 /** Primo mese in cui il numero esiste davvero nel CRM: prima è null, mai zero. */
-const SINCE: Record<MeasureId, string> = { calls: "2026-09", appointments: "2026-09", demos: "2027-01", customers: "2026-12" }
+const SINCE: Record<MeasureId, string> = { calls: "2026-09", appointments: "2026-09", demos: "2027-01", customers: "2026-05" }
 const FIRST_MONTH = "2026-09"
 const SHOWN = 6
 
-const OTHER = "Altro"
-const REASONS: readonly string[] = NON_CHIUSO_REASONS
 const monthOf = (column: string) => sql.raw(`to_char(${column} AT TIME ZONE 'UTC' AT TIME ZONE 'Europe/Rome', 'YYYY-MM')`)
+
+/**
+ * Una riga per autoscuola (o gruppo di sedi) con almeno una chiamata, una demo o un esito.
+ * Fino a novembre 2026 i cambi di stato erano scritti «Stage cambiato a "cliente"», poi «… → Cliente».
+ */
+async function loadDeals(me: string | undefined): Promise<Deal[]> {
+  const ms = (filter: string, pick: "min" | "max", column = "a.created_at") =>
+    sql.raw(`(extract(epoch FROM ${pick}(${column}) FILTER (WHERE ${filter})) * 1000)::float8`)
+  const into = (label: string, id: string) => `a.type = 'stage_change' AND a.line ~ '(→ ${label}|"${id}".*)$'`
+  const { rows } = await db.execute<Deal>(sql`
+    WITH a AS (
+      SELECT coalesce(s.group_id, s.id) AS deal, x.type, x.title, x.status, x.created_at, x.scheduled_at, x.calendar_event_id,
+        split_part(x.body, E'\n', 1) AS line,
+        x.outcome_for = x.scheduled_at AND x.outcome IN ('no_show', 'spostata') AS missed
+      FROM activities x JOIN autoscuole s ON s.id = x.autoscuola_id
+    ), d AS (
+      SELECT a.deal,
+        ${ms("a.type = 'call'", "min")} AS "firstCall",
+        ${ms("a.type = 'meeting' AND a.title ILIKE 'demo%' AND a.status <> 'cancelled' AND a.missed IS NOT TRUE AND a.scheduled_at < now() AT TIME ZONE 'UTC'", "max", "a.scheduled_at")} AS demo,
+        ${ms(into("Cliente", "cliente"), "min")} AS won,
+        ${ms(into("(Non chiuso|Non interessato)", '(non_chiuso|non_interessato)'), "max")} AS lost
+      FROM a GROUP BY a.deal
+    )
+    SELECT s.stage_id AS stage, d."firstCall", d.demo, d.won, d.lost
+    FROM d JOIN LATERAL (
+      SELECT stage_id, assigned_to, closer FROM autoscuole
+      WHERE coalesce(group_id, id) = d.deal ORDER BY is_group_primary DESC LIMIT 1
+    ) s ON true
+    WHERE (d."firstCall" IS NOT NULL OR d.demo IS NOT NULL OR d.won IS NOT NULL OR d.lost IS NOT NULL)
+      ${me ? sql`AND (s.assigned_to = ${me} OR s.closer = ${me})` : sql``}`)
+  return rows
+}
 
 /** Numeri del team, oppure di un solo venditore (`me`). */
 export async function buildMetrics(asked: string | undefined, me: string | undefined) {
@@ -32,7 +62,7 @@ export async function buildMetrics(asked: string | undefined, me: string | undef
   const mine = me ? sql`AND a.user_id = ${me}` : sql``
   const followed = me ? sql`AND (a.user_id = ${me} OR a.follower = ${me} OR a.closer = ${me})` : sql``
 
-  const [counted, rates, usual, reasons] = await Promise.all([
+  const [counted, rates, usual, deals] = await Promise.all([
     db.execute<{ measure: MeasureId; month: string; n: number }>(sql`
       SELECT 'calls' AS measure, month, sum(n)::int AS n FROM (
         SELECT ${monthOf("created_at")} AS month, count(*) AS n FROM focus_outcomes
@@ -47,26 +77,19 @@ export async function buildMetrics(asked: string | undefined, me: string | undef
       WHERE a.type = 'meeting' AND a.status <> 'cancelled' AND a.title ILIKE 'demo%' AND ${between("a.created_at")} ${mine} GROUP BY 2
       UNION ALL
       SELECT 'demos', ${monthOf("a.scheduled_at")}, count(*)::int FROM ${ALL_ACTIVITIES} a
-      WHERE ${DEMO_DONE} AND a.outcome = 'fatta' AND ${between("a.scheduled_at")} ${followed} GROUP BY 2
-      UNION ALL
-      SELECT 'customers', ${monthOf("a.created_at")}, count(DISTINCT a.autoscuola_id)::int FROM ${ALL_ACTIVITIES} a
-      WHERE a.type = 'stage_change' AND split_part(a.body, E'\n', 1) LIKE '%→ Cliente' AND ${between("a.created_at")} ${followed} GROUP BY 2`),
+      WHERE ${DEMO_DONE} AND a.outcome = 'fatta' AND ${between("a.scheduled_at")} ${followed} GROUP BY 2`),
     rateCounts(month, shiftMonth(month, 1), me),
     ratesFor(month),
-    db.execute<{ id: string; name: string; reason: string | null }>(sql`
-      SELECT id, name, lost_reason AS reason FROM autoscuole WHERE stage_id = 'non_chiuso' ${me ? sql`AND assigned_to = ${me}` : sql``} ORDER BY name`),
+    loadDeals(me),
   ])
 
   const series = (id: MeasureId) =>
     months.map((m) => ({ month: m, n: m < SINCE[id] ? null : (counted.rows.find((r) => r.measure === id && r.month === m)?.n ?? 0) }))
-  const byReason = new Map<string, number>()
-  /** «Altro» e i motivi scritti a mano prima dell'elenco fisso: si leggono uno per uno. */
-  const written: { id: string; name: string; text: string }[] = []
-  for (const { id, name, reason } of reasons.rows) {
-    const label = !reason ? "Motivo non scritto" : (REASONS.find((r) => reason === r || reason.startsWith(`${r}, `)) ?? OTHER)
-    const text = reason?.replace(/^Altro(, )?/, "").trim()
-    if (label === OTHER && text) written.push({ id, name, text })
-    byReason.set(label, (byReason.get(label) ?? 0) + 1)
+  const customers = new Map<string, number>()
+  for (const d of deals) {
+    if (!isWon(d)) continue
+    const m = wallFromInstant(new Date(d.won!)).slice(0, 7)
+    customers.set(m, (customers.get(m) ?? 0) + 1)
   }
 
   return {
@@ -74,10 +97,10 @@ export async function buildMetrics(asked: string | undefined, me: string | undef
     current,
     first: FIRST_MONTH,
     team: !me,
-    series: { calls: series("calls"), appointments: series("appointments"), demos: series("demos"), customers: series("customers") },
+    series: { calls: series("calls"), appointments: series("appointments"), demos: series("demos"), customers: months.map((m) => ({ month: m, n: m < SINCE.customers ? null : (customers.get(m) ?? 0) })) },
     rates,
     usual: { params: Object.fromEntries((["answer", "set", "show", "close"] as RateId[]).map((id) => [id, usual.params[id]])) as Record<RateId, number>, real: usual.real },
-    reasons: [...byReason].map(([label, n]) => ({ label, n })).sort((a, b) => b.n - a.n),
-    written,
+    /** Ultimi sei mesi, fino a quello scelto. */
+    deals: { from: months[0], ...dealMetrics(deals, Date.parse(start), Date.parse(end)) },
   }
 }
