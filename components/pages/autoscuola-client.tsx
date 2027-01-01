@@ -218,8 +218,8 @@ export function AutoscuolaClient({
               </p>
             </div>
             {/* Su telefono, se i cerchi sono tre, si accorcia la scritta dello stato.
-                Script/Storico sta accanto allo stato, alto uguale (52px, Gabriele); su telefono va a capo */}
-            <div className="relative flex items-center gap-2 max-sm:max-w-full max-sm:flex-wrap max-sm:[&>:nth-child(2)]:min-w-0">
+                Script/Storico sta accanto allo stato, alto uguale (52px, Gabriele); su telefono e tablet in verticale va a capo */}
+            <div className="relative flex items-center gap-2 max-[1100px]:max-w-full max-[1100px]:flex-wrap max-[1100px]:[&>:nth-child(2)]:min-w-0">
               {/* Due viste (specifiche sezione 6): si apre su Script */}
               <SegmentedTabs
                 label="Vista"
@@ -229,7 +229,7 @@ export function AutoscuolaClient({
                   { value: "script", label: "Script" },
                   { value: "storico", label: "Storico" },
                 ]}
-                className="w-[220px] shrink-0 max-sm:w-full"
+                className="w-[220px] shrink-0 max-[1100px]:w-full"
                 textClass="!h-11 text-[15px] font-semibold"
               />
               <SelectMenu

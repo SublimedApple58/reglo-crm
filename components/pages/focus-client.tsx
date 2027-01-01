@@ -504,7 +504,7 @@ export function FocusClient({
 
         <div className="flex min-h-0 flex-1 items-stretch gap-7 p-7 max-lg:flex-col max-lg:overflow-y-auto">
           {/* Colonna sinistra */}
-          <section className="fx-noscroll flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto max-lg:overflow-visible">
+          <section className="fx-noscroll flex min-h-0 min-w-0 flex-1 flex-col gap-5 overflow-y-auto max-lg:flex-none max-lg:overflow-visible">
             {cur && heat ? (
               <div key={cur.id} className={`fx-card flex shrink-0 flex-col gap-[22px] rounded-[28px] p-7 ${SURFACE}`}>
                 <div className="flex items-start justify-between gap-4">
@@ -639,10 +639,10 @@ export function FocusClient({
             </div>
           </section>
 
-          {/* Colonna destra: lo script, sempre visibile, scorre da solo */}
-          <div className="min-h-0 min-w-0 flex-1">
+          {/* Colonna destra: lo script, sempre visibile, scorre da solo (in verticale sta sotto e scorre la pagina) */}
+          <div className="min-h-0 min-w-0 flex-1 max-lg:flex-none">
             {cur && script?.id === cur.id && (
-              <div key={cur.id} className="fx-card box-border h-full overflow-y-auto pr-2 [scrollbar-width:thin]">
+              <div key={cur.id} className="fx-card box-border h-full overflow-y-auto pr-2 max-lg:h-auto max-lg:overflow-visible [scrollbar-width:thin]">
                 <CallScript
                   autoscuolaId={cur.id}
                   initial={script.state}
