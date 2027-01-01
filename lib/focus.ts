@@ -1,7 +1,7 @@
 // Modalità Focus e Classifica (specifiche CRM Sales, sezione 10; Focus.dc.html, Classifica.dc.html).
 // Regole pure, testate in lib/focus.test.ts. Orari in ora italiana «di parete» ("YYYY-MM-DDTHH:mm").
 
-import { countWorkdays, reverseFunnel, WORKDAYS, type Workday } from "@/lib/calcolatore"
+import { countWorkdays, PARAMS, type Params, reverseFunnel, WORKDAYS, type Workday } from "@/lib/calcolatore"
 import { callbackLateMinutes, lateText } from "@/lib/callback"
 
 // ── Esiti e punti ──────────────────────────────────────────────────────────
@@ -119,12 +119,12 @@ export function parseDays(value: string | null | undefined): Record<Workday, boo
 }
 
 /** Obiettivi del giorno dal guadagno netto del Calcolatore (default 580 €). */
-export function focusTargets(goal: number | null | undefined, days: string | null | undefined, todayWall: string) {
+export function focusTargets(goal: number | null | undefined, days: string | null | undefined, todayWall: string, params: Params = PARAMS) {
   const selected = parseDays(days)
   const year = Number(todayWall.slice(0, 4))
   const month = Number(todayWall.slice(5, 7)) - 1
   const workdays = Math.max(1, countWorkdays(year, month, selected))
-  const funnel = reverseFunnel(goal ?? DEFAULT_GOAL)
+  const funnel = reverseFunnel(goal ?? DEFAULT_GOAL, params)
   const apptsDay = funnel.appointments / workdays
   const callsDay = funnel.calls / workdays
   const weekDays = Math.max(1, WORKDAYS.filter((d) => selected[d]).length)

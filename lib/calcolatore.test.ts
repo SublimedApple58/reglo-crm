@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { countWorkdays, hasHolidays, reverseFunnel, type Workday } from "./calcolatore"
+import { countWorkdays, hasHolidays, PARAMS, realParams, reverseFunnel, type Workday } from "./calcolatore"
 
 // Si lancia con: pnpm test
 
@@ -49,4 +49,18 @@ test("festività e giorni scelti", () => {
   assert.equal(hasHolidays(2026, 1), false)
   assert.equal(hasHolidays(2026, 2), false)
   assert.equal(hasHolidays(2027, 2), true)
+})
+
+test("percentuali vere solo dove i dati bastano (dicembre 2026)", () => {
+  const { params, real } = realParams({
+    answer: { done: 166, of: 293 },
+    set: { done: 9, of: 166 },
+    show: { done: 1, of: 3 }, // troppo pochi: resta la stima
+    close: { done: 0, of: 40 }, // zero firme: dividerebbe per zero, resta la stima
+  })
+  assert.deepEqual(real, ["answer", "set"])
+  assert.deepEqual(params, { ...PARAMS, answer: 57, set: 5.4 })
+  const { appointments, calls } = reverseFunnel(580, params)
+  assert.equal(appointments, 34) // dipende solo da chi si presenta e da chi firma
+  assert.equal(calls, 1106)
 })

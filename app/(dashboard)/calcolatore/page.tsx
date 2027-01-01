@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth"
 import { redirect } from "next/navigation"
 import { CalcolatoreClient } from "@/components/pages/calcolatore-client"
 import { getCalcSettings } from "@/lib/actions/focus"
+import { ratesFor } from "@/lib/rates"
 
 export default async function CalcolatorePage() {
   const session = await auth()
@@ -13,5 +14,6 @@ export default async function CalcolatorePage() {
     .split("-")
     .map(Number)
 
-  return <CalcolatoreClient initialMonth={{ year, month: month - 1 }} saved={await getCalcSettings()} />
+  const [saved, rates] = await Promise.all([getCalcSettings(), ratesFor(`${year}-${String(month).padStart(2, "0")}`)])
+  return <CalcolatoreClient initialMonth={{ year, month: month - 1 }} saved={saved} rates={rates} />
 }

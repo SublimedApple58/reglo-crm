@@ -13,7 +13,7 @@ import { SCRIPT_ACTIVITY_TITLE } from "@/lib/script"
 // (lib/actions/report.ts, solo admin) e il cron (app/api/cron/report-settimanale).
 
 /** Storico di tutte le autoscuole, anche di quelle nel cestino: le ore lavorate non spariscono eliminandole. */
-const ALL_ACTIVITIES = sql`(
+export const ALL_ACTIVITIES = sql`(
   SELECT a.*, s.name school, s.assigned_to follower, s.closer FROM activities a JOIN autoscuole s ON s.id = a.autoscuola_id
   UNION ALL
   SELECT r.*, c.name, c.assigned_to, c.data->'autoscuole'->>'closer'
