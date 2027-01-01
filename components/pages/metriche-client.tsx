@@ -1,14 +1,13 @@
 "use client"
 
 import { useState, useTransition } from "react"
-import Link from "next/link"
 import { useRouter } from "next/navigation"
 import type { buildMetrics, MeasureId } from "@/lib/metrics-data"
 import type { RateId } from "@/lib/calcolatore"
 import { MONTHS_IT } from "@/lib/constants"
-import { FOCUS, Icon, PATHS, ROUND_OUTLINE, SegmentedTabs } from "@/components/sales-ui"
+import { Icon, PATHS, ROUND_OUTLINE, SegmentedTabs } from "@/components/sales-ui"
 
-// Metriche e KPI (Gabriele, 1/1/2027): il mese, le percentuali dei passaggi, l'andamento, i motivi di Non chiuso.
+// Metriche e KPI (Gabriele, 1/1/2027): il mese, le percentuali dei passaggi, come finiscono le trattative, l'andamento.
 
 type Metrics = Awaited<ReturnType<typeof buildMetrics>>
 
@@ -40,7 +39,7 @@ const shift = (month: string, n: number) => {
 const num = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".")
 const percent = (value: number) => `${String(value < 10 ? Math.round(value * 10) / 10 : Math.round(value)).replace(".", ",")}%`
 
-export function MetricheClient({ month, current, first, team, series, rates, usual, reasons, written }: Metrics) {
+export function MetricheClient({ month, current, first, team, series, rates, usual, deals }: Metrics) {
   const router = useRouter()
   const [moving, startMove] = useTransition()
   const [measure, setMeasure] = useState<MeasureId>("calls")
@@ -85,7 +84,7 @@ export function MetricheClient({ month, current, first, team, series, rates, usu
           })}
         </ul>
 
-        <div className="mt-4 grid items-start gap-4 lg:grid-cols-2">
+        <div className="mt-4 grid gap-4 lg:grid-cols-2">
           <section className={CARD}>
             <h2 className={TITLE}>Dalla chiamata alla firma</h2>
             <ul className="mt-5 flex flex-col gap-5">
@@ -113,45 +112,7 @@ export function MetricheClient({ month, current, first, team, series, rates, usu
             </ul>
           </section>
 
-          <section className={CARD}>
-            <h2 className={TITLE}>Perché non chiudono</h2>
-            {reasons.length === 0 ? (
-              <p className="mt-4 text-[15px] text-[#6a6a6a]">Nessuna autoscuola in Non chiuso.</p>
-            ) : (
-              <ul className="mt-5 flex flex-col gap-4">
-                {reasons.map((r) => (
-                  <li key={r.label}>
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="text-[15px] font-semibold text-[#222222]">{r.label}</span>
-                      <span className="text-[15px] font-bold text-[#111111] tabular-nums">{r.n}</span>
-                    </div>
-                    <div aria-hidden="true" className="mt-2 h-2 overflow-hidden rounded-full bg-[#f0f0f0]">
-                      <span className="block h-full rounded-full bg-[#111111]" style={{ width: `${(r.n / reasons[0].n) * 100}%` }} />
-                    </div>
-                    {r.label === "Altro" && written.length > 0 && (
-                      <details className="group mt-2">
-                        <summary className={`relative w-fit cursor-pointer list-none rounded-[6px] text-[13px] font-semibold text-[#222222] underline-offset-[3px] after:absolute after:-inset-2 hover:underline [&::-webkit-details-marker]:hidden ${FOCUS}`}>
-                          Leggi i motivi scritti a mano
-                          <Icon paths={PATHS.down} size={14} className="ml-1 inline transition-transform duration-200 group-open:rotate-180" />
-                        </summary>
-                        <ul className="mt-3 flex max-h-[320px] flex-col gap-3 overflow-y-auto pr-2 [scrollbar-width:thin]">
-                          {written.map((w) => (
-                            <li key={w.id} className="text-[14px] leading-[1.45]">
-                              <Link href={`/autoscuola/${w.id}`} prefetch={false} className={`rounded-[6px] font-semibold text-[#111111] underline-offset-[3px] hover:underline ${FOCUS}`}>
-                                {w.name}
-                              </Link>
-                              <p className="text-[#6a6a6a]">{w.text}</p>
-                            </li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="mt-5 text-[13px] text-[#6a6a6a]">Tutte le autoscuole oggi in Non chiuso, non solo di questo mese.</p>
-          </section>
+          <Deals deals={deals} month={month} />
         </div>
 
         <section className={`mt-4 ${CARD}`}>
@@ -167,6 +128,51 @@ export function MetricheClient({ month, current, first, team, series, rates, usu
 }
 
 const capital = (text: string) => `${text[0].toUpperCase()}${text.slice(1)}`
+
+/** Come finiscono le trattative: ultimi sei mesi, perché in un mese solo i casi sono troppo pochi. */
+function Deals({ deals, month }: { deals: Metrics["deals"]; month: string }) {
+  const { conversion, closing, won, lost, cycle } = deals
+  const share = ({ done, of }: { done: number; of: number }) => (of ? percent((done / of) * 100) : "–")
+  const rows = [
+    {
+      label: "Tasso di conversione",
+      value: share(conversion),
+      text: conversion.of ? `${num(conversion.done)} clienti su ${num(conversion.of)} autoscuole chiamate per la prima volta` : "Nessuna autoscuola chiamata per la prima volta",
+    },
+    {
+      label: "Tasso di chiusura",
+      value: share(closing),
+      text: closing.of ? `${num(closing.done)} clienti su ${num(closing.of)} autoscuole con una demo` : "Nessuna autoscuola con una demo",
+    },
+    {
+      label: "Win/loss ratio",
+      value: lost ? String(Math.round((won / lost) * 100) / 100).replace(".", ",") : "–",
+      text: `${num(won)} ${won === 1 ? "vinta" : "vinte"} e ${num(lost)} ${lost === 1 ? "persa" : "perse"}`,
+    },
+    {
+      label: "Durata del ciclo",
+      value: cycle.days === null ? "–" : `${num(cycle.days)} ${cycle.days === 1 ? "giorno" : "giorni"}`,
+      text: cycle.of ? `Dalla prima chiamata a cliente, valore di mezzo su ${num(cycle.of)} ${cycle.of === 1 ? "caso" : "casi"}` : "Nessun cliente nuovo con una chiamata registrata",
+    },
+  ]
+  return (
+    <section className={CARD}>
+      <h2 className={TITLE}>Come finiscono le trattative</h2>
+      <p className="mt-1 text-[13px] text-[#6a6a6a]">{`Ultimi sei mesi, da ${monthName(deals.from)} a ${monthName(month)}`}</p>
+      <dl className="mt-3">
+        {rows.map((row) => (
+          <div key={row.label} className="border-b border-[#f0f0f0] py-3.5 last:border-0 last:pb-0">
+            <div className="flex items-baseline justify-between gap-3">
+              <dt className="text-[15px] font-semibold text-[#222222]">{row.label}</dt>
+              <dd className="text-[17px] font-bold whitespace-nowrap text-[#111111] tabular-nums">{row.value}</dd>
+            </div>
+            <dd className="mt-1 text-[13px] text-[#6a6a6a]">{row.text}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  )
+}
 
 function Chart({ points }: { points: { month: string; n: number | null }[] }) {
   const top = Math.max(1, ...points.map((p) => p.n ?? 0))
