@@ -9,11 +9,14 @@ import { getCalendarEvents } from "@/lib/actions/calendar"
 import { addMinutes, instantFromWall, storedFromWall, wallFromInstant } from "@/lib/rome-time"
 import { trialDaysLeft } from "@/lib/stage-rules"
 import { type AgendaEvent, type AgendaKind, type QueueCounts, TRIAL_SOON_DAYS } from "@/lib/home"
+import { getPendingDemos, type PendingDemo } from "@/lib/actions/demo-outcome"
 import { SCRIPT_ACTIVITY_TITLE } from "@/lib/script"
 
 export type HomeTodo = { id: string; autoscuolaId: string; name: string; why: string; when: string; whenWall?: string }
 export type HomeData = {
   agenda: AgendaEvent[]
+  /** Demo e incontri finiti di cui manca l'esito (lib/demo-outcome.ts). */
+  pending: PendingDemo[]
   confirm: HomeTodo[]
   postDemo: (HomeTodo & { sinceWall: string | null })[]
   trials: (HomeTodo & { left: number })[]
@@ -42,7 +45,8 @@ export async function getHomeData(googleConnected: boolean): Promise<HomeData> {
   const from = instantFromWall(`${today}T00:00`).toISOString()
   const to = instantFromWall(`${addMinutes(`${today}T00:00`, 24 * 60).slice(0, 10)}T00:00`).toISOString()
 
-  const [events, mine] = await Promise.all([
+  const [pending, events, mine] = await Promise.all([
+    getPendingDemos(),
     googleConnected ? getCalendarEvents(from, to) : Promise.resolve([]),
     db
       .select({
@@ -168,7 +172,7 @@ export async function getHomeData(googleConnected: boolean): Promise<HomeData> {
     .from(homeDone)
     .where(and(eq(homeDone.userId, me), eq(homeDone.day, today)))
 
-  return { agenda, confirm, postDemo, trials, queue, googleConnected, done: doneRows.map((r) => r.itemId) }
+  return { agenda, pending, confirm, postDemo, trials, queue, googleConnected, done: doneRows.map((r) => r.itemId) }
 }
 
 /** Segna o toglie il cerchio «fatto» di una riga della Home, per oggi (ora italiana). */

@@ -22,7 +22,9 @@ export type BellItem = {
   status: string
   read: boolean
   createdAt: string
-  request: RequestData
+  /** Vuoto per gli avvisi del report settimanale (kind «report»). */
+  request: RequestData | null
+  week?: string
 }
 
 async function viewer() {
@@ -43,19 +45,21 @@ export async function getBell(): Promise<BellItem[]> {
     .orderBy(desc(notifications.createdAt))
     .limit(50)
   return rows
-    .filter((r) => isRequestData(r.n.data))
+    // L'avviso del report arriva a ogni admin: ognuno vede solo il suo
+    .filter((r) => isRequestData(r.n.data) || (r.n.kind === "report" && r.n.userId === me.id))
     .map((r) => ({
       id: r.n.id,
       kind: r.n.kind,
       autoscuolaId: r.n.autoscuolaId,
-      autoscuolaName: r.autoscuolaName ?? (r.n.data as RequestData).autoscuola,
+      autoscuolaName: r.autoscuolaName ?? (r.n.data as Partial<RequestData>).autoscuola ?? "",
       salesId: r.n.userId,
       salesName: r.salesName ?? "",
       status: r.n.status,
       // Per un admin le richieste dei colleghi non accendono il pallino
       read: !!r.n.readAt || r.n.userId !== me.id,
       createdAt: r.n.createdAt.toISOString(),
-      request: r.n.data as RequestData,
+      request: isRequestData(r.n.data) ? r.n.data : null,
+      week: r.n.kind === "report" ? String((r.n.data as { week?: string }).week ?? "") : undefined,
     }))
 }
 

@@ -19,6 +19,19 @@ export function isOutcome(value: unknown): value is OutcomeId {
   return typeof value === "string" && value in OUTCOMES
 }
 
+/** Oltre le 2 ore il cronometro è rimasto acceso da solo: la durata non si salva. */
+const MAX_CALL_SECONDS = 2 * 3600
+
+/** Durata della chiamata mandata dal browser, oppure null se manca o non ha senso. */
+export function callSeconds(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= MAX_CALL_SECONDS ? Math.round(value) : null
+}
+
+/** «35 sec», «4 min». */
+export function durationText(seconds: number) {
+  return seconds < 60 ? `${seconds} sec` : `${Math.round(seconds / 60)} min`
+}
+
 // ── Coda ───────────────────────────────────────────────────────────────────
 
 /** Perché è in coda. Ordine delle specifiche: richiami a orario, No show, Da richiamare, Non risponde, Da chiamare. */

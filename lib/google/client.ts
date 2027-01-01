@@ -4,6 +4,9 @@ import { assertCanWrite } from "@/lib/view-as"
 import { oauthTokens } from "@/lib/db/schema"
 import { eq, and } from "drizzle-orm"
 
+/** L'errore originale di Google contiene il refresh token: nei log deve finire solo il messaggio. */
+const refreshError = (message: string) => new Error(`Accesso a Google non rinnovato: ${message}`)
+
 /** «Vedi come…»: verso Google passano solo le letture (lib/view-as.ts). */
 function guardWrites(client: InstanceType<typeof google.auth.OAuth2>) {
   const request = client.request.bind(client)
@@ -63,7 +66,7 @@ export async function getGoogleCalendarClient(userId: string) {
           .where(eq(oauthTokens.id, token.id))
         return null
       }
-      throw err
+      throw refreshError(message)
     }
   }
 
@@ -118,7 +121,7 @@ export async function getGoogleTasksClient(userId: string) {
           .where(eq(oauthTokens.id, token.id))
         return null
       }
-      throw err
+      throw refreshError(message)
     }
   }
 

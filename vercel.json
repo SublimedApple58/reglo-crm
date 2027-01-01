@@ -9,6 +9,10 @@
     {
       "path": "/api/cron/promemoria-prenotazioni",
       "schedule": "0,30 * * * *"
+    },
+    {
+      "path": "/api/cron/report-settimanale",
+      "schedule": "0 6 * * *"
     }
   ]
 }

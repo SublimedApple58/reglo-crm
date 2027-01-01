@@ -18,6 +18,11 @@ function instantOf(value: string) {
   return /(Z|[+-]\d{2}:?\d{2})$/.test(value) ? new Date(value) : instantFromWall(value.slice(0, 16))
 }
 
+function minutesBetween(start: string, end: string) {
+  const minutes = Math.round((instantOf(end).getTime() - instantOf(start).getTime()) / 60_000)
+  return minutes > 0 && minutes <= 24 * 60 ? minutes : null
+}
+
 /** Tiene il follow up allineato all'appuntamento: lo sposta, lo rinomina o lo toglie se è ormai passato. */
 export async function hasGoogleConnected() {
   const session = await auth()
@@ -209,6 +214,7 @@ export async function createCalendarEvent(data: {
       scheduledAt: /(Z|[+-]\d{2}:?\d{2})$/.test(data.startDateTime)
         ? new Date(data.startDateTime)
         : storedFromWall(data.startDateTime),
+      plannedMinutes: minutesBetween(data.startDateTime, data.endDateTime),
     })
     revalidatePath(`/autoscuola/${data.autoscuolaId}`)
 
@@ -260,7 +266,10 @@ export async function updateCalendarEvent(eventId: string, data: {
   if (data.startDateTime) {
     await db
       .update(activities)
-      .set({ scheduledAt: new Date(data.startDateTime) })
+      .set({
+        scheduledAt: new Date(data.startDateTime),
+        ...(data.endDateTime ? { plannedMinutes: minutesBetween(data.startDateTime, data.endDateTime) } : {}),
+      })
       .where(and(eq(activities.calendarEventId, eventId), eq(activities.type, "meeting")))
   }
 

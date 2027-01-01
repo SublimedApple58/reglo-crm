@@ -4,7 +4,8 @@ import Link from "next/link"
 import { useEffect, useId, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { closeRequestMoved, confirmRequest, getBell, markBellRead, type BellItem } from "@/lib/actions/notifications"
-import { requestWhen, statusText } from "@/lib/notifications"
+import { weekTitle } from "@/lib/report"
+import { type RequestData, requestWhen, statusText } from "@/lib/notifications"
 import { MeetingDialog } from "@/components/meeting-dialog"
 import { FOCUS, Icon } from "@/components/sales-ui"
 
@@ -44,7 +45,7 @@ export function NotificationBell({
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState<number | null>(null)
   const [error, setError] = useState<{ id: number; text: string } | null>(null)
-  const [moving, setMoving] = useState<BellItem | null>(null)
+  const [moving, setMoving] = useState<(BellItem & { request: RequestData }) | null>(null)
   const [, startTransition] = useTransition()
   // Le notifiche arrivano anche senza ricaricare la pagina: si ricontrolla ogni 30 secondi e quando si torna sulla scheda
   const [items, setItems] = useState(initialItems)
@@ -137,7 +138,6 @@ export function NotificationBell({
         >
           <div className="flex items-baseline justify-between px-5 pt-5 pb-3">
             <h2 className="text-[17px] font-semibold text-[#111111]">Notifiche</h2>
-            <span className="text-[13px] text-[#8a8a8a]">Prenotazioni online</span>
           </div>
           {items.length === 0 ? (
             <p className="px-5 pt-6 pb-10 text-center text-[15px] text-[#6a6a6a]">
@@ -147,6 +147,27 @@ export function NotificationBell({
             <ul className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
               {items.map((item) => {
                 const r = item.request
+                if (!r) {
+                  return (
+                    <li key={item.id}>
+                      <Link
+                        href={`/admin/report?settimana=${item.week}`}
+                        prefetch={false}
+                        onClick={() => setOpen(false)}
+                        className={`flex items-start gap-3 rounded-[18px] px-3 py-3.5 transition-colors duration-150 hover:bg-[#f7f7f7] ${FOCUS}`}
+                      >
+                        <span aria-hidden className="mt-[7px] h-2 w-2 shrink-0 rounded-full" style={{ background: item.read ? "#d4d4d4" : "#111111" }} />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-baseline justify-between gap-3">
+                            <span className="text-[15px] font-semibold text-[#111111]">Report della settimana</span>
+                            <span className="shrink-0 text-[12px] text-[#8a8a8a]">{ago(item.createdAt)}</span>
+                          </span>
+                          <span className="mt-0.5 block text-[14px] text-[#222222]">{weekTitle(item.week ?? "")}</span>
+                        </span>
+                      </Link>
+                    </li>
+                  )
+                }
                 const openNow = item.status === "aperta"
                 return (
                   <li key={item.id} className="relative rounded-[18px] px-3 py-3.5 transition-colors duration-150 hover:bg-[#f7f7f7]">
@@ -203,7 +224,7 @@ export function NotificationBell({
                               type="button"
                               disabled={busy !== null}
                               onClick={() => {
-                                setMoving(item)
+                                setMoving({ ...item, request: r })
                                 setOpen(false)
                               }}
                               className={`h-10 cursor-pointer rounded-full bg-white px-4 text-[14px] font-semibold text-[#222222] shadow-[inset_0_0_0_1px_#dddddd] transition-[box-shadow,transform] duration-150 hover:shadow-[inset_0_0_0_1px_#bdbdbd] active:scale-[0.97] disabled:cursor-default disabled:opacity-60 ${FOCUS}`}

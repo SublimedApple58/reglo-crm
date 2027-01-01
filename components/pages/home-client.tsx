@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import { wallFromInstant } from "@/lib/rome-time"
+import { wallFromInstant, wallLabel } from "@/lib/rome-time"
+import type { PendingDemo } from "@/lib/actions/demo-outcome"
+import { DemoOutcomeDialog } from "@/components/demo-outcome-dialog"
 import {
   AGENDA_COLORS,
   agendaRows,
@@ -14,7 +16,7 @@ import {
   trialWhy,
 } from "@/lib/home"
 import { type HomeData, setHomeDone } from "@/lib/actions/home"
-import { FOCUS, Icon, PATHS } from "@/components/sales-ui"
+import { FOCUS, Icon, PATHS, SOLID_BUTTON } from "@/components/sales-ui"
 
 // Home (specifiche CRM Sales, sezione 9; Home.dc.html 1:1). Prima voce del menu.
 // I cerchi «fatto» valgono per il giorno e stanno nel database (home_done): si vedono da ogni dispositivo.
@@ -32,6 +34,7 @@ export function HomeClient({ userName, nowWall: initialNow, data }: { userName: 
   const [now, setNow] = useState(initialNow)
   const [done, setDone] = useState<Record<string, boolean>>(() => Object.fromEntries(data.done.map((id) => [id, true])))
   const [saveError, setSaveError] = useState(false)
+  const [asking, setAsking] = useState<PendingDemo | null>(null)
 
   // L'ora corre: linea rossa, «In corso» e «Tra … min» si aggiornano
   useEffect(() => {
@@ -67,7 +70,8 @@ export function HomeClient({ userName, nowWall: initialNow, data }: { userName: 
     [data, now]
   )
 
-  const all = groups.reduce((n, g) => n + g.items.length, 0)
+  const pending = data.pending
+  const all = groups.reduce((n, g) => n + g.items.length, 0) + pending.length
   const nDone = groups.reduce((n, g) => n + g.items.filter((t) => done[t.id]).length, 0)
   const demos = data.agenda.filter((a) => a.kind === "demo").length
   const rows = agendaRows(data.agenda, now)
@@ -166,6 +170,30 @@ export function HomeClient({ userName, nowWall: initialNow, data }: { userName: 
               Non sono riuscito a salvare. Controlla la connessione e riprova.
             </p>
           )}
+          {pending.length > 0 && (
+            <div className="flex flex-col gap-0.5">
+              <span className="mb-1 flex items-center gap-2 text-[12px] font-semibold tracking-[0.4px] text-[#6a6a6a] uppercase">
+                <span aria-hidden="true" className="size-2 rounded-full bg-[#e0301e]" />
+                Com’è andata?
+              </span>
+              {pending.map((d) => (
+                <div key={d.id} className="flex items-center gap-3 rounded-[14px] px-2 py-2.5">
+                  <Link href={`/autoscuola/${d.autoscuolaId}`} className={`flex min-w-0 flex-1 flex-col gap-0.5 rounded-[6px] no-underline ${FOCUS}`}>
+                    <span className="truncate text-[15px] font-medium text-[#222222]">{d.name}</span>
+                    <span className="truncate text-[13px] text-[#6a6a6a]">{wallLabel(d.wall)}</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setAsking(d)}
+                    aria-label={`Segna l’esito: ${d.name}`}
+                    className={`h-10 shrink-0 px-4 text-[14px] ${SOLID_BUTTON}`}
+                  >
+                    Segna esito
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           {groups.map((g) => (
             <div key={g.title} className="flex flex-col gap-0.5">
               <span className="mb-1 flex items-center gap-2 text-[12px] font-semibold tracking-[0.4px] text-[#6a6a6a] uppercase">
@@ -179,6 +207,7 @@ export function HomeClient({ userName, nowWall: initialNow, data }: { userName: 
           ))}
         </section>
       </div>
+      {asking && <DemoOutcomeDialog demo={asking} onClose={() => setAsking(null)} />}
     </div>
   )
 }

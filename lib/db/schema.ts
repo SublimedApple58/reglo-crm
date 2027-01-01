@@ -12,6 +12,8 @@ import {
   uniqueIndex,
   date,
 } from "drizzle-orm/pg-core"
+import type { Availability } from "@/lib/availability"
+import type { PersonWeek } from "@/lib/report"
 import type { ScriptState } from "@/lib/script"
 
 export const users = pgTable("users", {
@@ -93,6 +95,14 @@ export const activities = pgTable("activities", {
   scheduledAt: timestamp("scheduled_at"),
   /** Da dove è stato fatto uno spostamento, per lo Storico (lib/history.ts, drizzle/0024). Vuoto = righe di prima. */
   source: text("source"),
+  /** Demo e incontri (drizzle/0027): durata prevista, esito (lib/demo-outcome.ts) e durata vera in minuti. */
+  plannedMinutes: integer("planned_minutes"),
+  outcome: text("outcome"),
+  outcomeMinutes: integer("outcome_minutes"),
+  /** L'orario (scheduled_at) a cui si riferisce l'esito: spostata la demo, l'esito si richiede. */
+  outcomeFor: timestamp("outcome_for"),
+  outcomeAt: timestamp("outcome_at"),
+  outcomeBy: text("outcome_by").references(() => users.id),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 })
 
@@ -177,6 +187,8 @@ export const focusOutcomes = pgTable("focus_outcomes", {
   points: integer("points").notNull(),
   /** Appuntamento: la Demo su Google che l'ha prodotto. Eliminando la Demo dal CRM la riga se ne va (drizzle/0023). */
   calendarEventId: text("calendar_event_id"),
+  /** Durata vera della chiamata, da «Chiama» all'esito (drizzle/0027). Vuoto = prima dell'1/1/2027. */
+  seconds: integer("seconds"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 })
 
@@ -292,6 +304,31 @@ export const workWeeks = pgTable("work_weeks", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 }, (t) => [primaryKey({ columns: [t.userId, t.week] })])
+
+// Report settimanale (drizzle/0027, lib/report.ts)
+export const timeOff = pgTable("time_off", {
+  userId: text("user_id").notNull().references(() => users.id),
+  day: date("day").notNull(),
+  createdBy: text("created_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.userId, t.day] })])
+
+/** Ogni salvataggio che cambia «Quando lavoro»: com'era, com'è e quando. */
+export const workChanges = pgTable("work_changes", {
+  id: serial("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => users.id),
+  before: jsonb("before").$type<Availability>().notNull(),
+  after: jsonb("after").$type<Availability>().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+})
+
+/** Settimane chiuse dal cron: non cambiano più da sole. */
+export const weeklyReports = pgTable("weekly_reports", {
+  week: date("week").notNull(),
+  userId: text("user_id").notNull().references(() => users.id),
+  data: jsonb("data").$type<PersonWeek>().notNull(),
+  closedAt: timestamp("closed_at").defaultNow().notNull(),
+}, (t) => [primaryKey({ columns: [t.week, t.userId] })])
 
 // The Office Gallery: foto su R2, mai cancellate (removed_at nasconde la polaroid)
 export const galleryItems = pgTable("gallery_items", {

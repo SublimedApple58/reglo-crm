@@ -206,13 +206,16 @@ export function FocusClient({
 
   // ── Esiti ──
 
+  /** Secondi da «Chiama» all'esito: si salvano con l'esito, per il report settimanale. */
+  const callDuration = () => (calling ? secondsSince(calling) : undefined)
+
   async function log(outcome: OutcomeId, patch?: Partial<FocusItem>, message?: string) {
     if (!cur) return
     const id = cur.id
     setBusy(true)
     setError("")
     try {
-      if (outcome !== "appuntamento" && outcome !== "da_richiamare") await recordOutcome(id, outcome)
+      if (outcome !== "appuntamento" && outcome !== "da_richiamare") await recordOutcome(id, outcome, undefined, callDuration())
     } catch {
       setBusy(false)
       setError("Esito non salvato. Controlla la connessione e riprova.")
@@ -264,7 +267,7 @@ export function FocusClient({
     setBusy(true)
     try {
       await setCallback(cur.id, wall, contact, "focus")
-      await recordOutcome(cur.id, "da_richiamare")
+      await recordOutcome(cur.id, "da_richiamare", undefined, callDuration())
     } catch {
       setBusy(false)
       setError("Richiamo non salvato. Controlla la connessione e riprova.")
@@ -748,7 +751,7 @@ export function FocusClient({
           onCreated={(kind, eventId) => {
             // Esito e punti solo dopo «Crea evento», e solo per una Demo (come lo stato Appuntamento)
             if (kind !== "demo") return
-            void recordOutcome(cur.id, "appuntamento", eventId).catch(() =>
+            void recordOutcome(cur.id, "appuntamento", eventId, callDuration()).catch(() =>
               setError("Appuntamento creato, ma i punti non sono stati salvati. Riprova più tardi.")
             )
             void log("appuntamento")
@@ -759,6 +762,8 @@ export function FocusClient({
     </div>
   )
 }
+
+const secondsSince = (ms: number) => Math.round((Date.now() - ms) / 1000)
 
 function alertText(title: string, demo: boolean, minutes: number) {
   const name = demo ? `la ${title.charAt(0).toLowerCase()}${title.slice(1)}` : `«${title}»`
