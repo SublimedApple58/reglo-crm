@@ -18,6 +18,8 @@ import {
 } from "@/lib/rome-time"
 import { formatCity, formatProvince } from "@/lib/utils"
 import { DateTimePopover } from "@/components/date-time-popover"
+import { getDemoToClose, type PendingDemo } from "@/lib/actions/demo-outcome"
+import { DemoOutcomeDialog } from "@/components/demo-outcome-dialog"
 import { StageMoveDialog, type StageMoveValue } from "@/components/stage-move-dialog"
 import { MeetingDialog } from "@/components/meeting-dialog"
 import { DEMO_OUTCOMES } from "@/lib/demo-outcome"
@@ -127,6 +129,8 @@ export function AutoscuolaClient({
   }, [moreOpen])
 
   const [moveTo, setMoveTo] = useState<string | null>(null)
+  /** Passata a Post demo: si chiede quanto è durata la demo. */
+  const [demoDone, setDemoDone] = useState<PendingDemo | null>(null)
 
   function changeStage(next: string, value?: StageMoveValue) {
     // Da richiamare: prima il prossimo richiamo, lo stato cambia solo dopo Conferma
@@ -151,6 +155,7 @@ export function AutoscuolaClient({
       try {
         await updateAutoscuolaStage(autoscuola.id, next, { ...value, via: "scheda" })
         setStageId(next)
+        if (next === "post_demo" && next !== previous) setDemoDone(await getDemoToClose(autoscuola.id).catch(() => null))
       } catch {
         setStageId(previous)
         setStageError("Lo stato non è stato salvato. Riprova.")
@@ -446,6 +451,7 @@ export function AutoscuolaClient({
           }
         />
       )}
+      {demoDone && <DemoOutcomeDialog demo={demoDone} done onClose={() => setDemoDone(null)} />}
       {moveTo && STAGE_PROMPTS[moveTo] && (
         <StageMoveDialog
           prompt={STAGE_PROMPTS[moveTo]!}

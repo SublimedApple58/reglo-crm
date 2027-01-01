@@ -1,12 +1,13 @@
 "use server"
 
-import { and, asc, eq, sql } from "drizzle-orm"
+import { and, asc, desc, eq, ilike, inArray, sql } from "drizzle-orm"
 import { revalidatePath } from "next/cache"
 import { updateAutoscuolaStage } from "@/lib/actions/autoscuole"
 import { auth } from "@/lib/auth"
 import { db } from "@/lib/db"
 import { activities, autoscuole } from "@/lib/db/schema"
 import { ASK_DAYS, DEFAULT_MINUTES, type DemoOutcome, isDemo, isDemoOutcome, validMinutes } from "@/lib/demo-outcome"
+import { groupIdsOf } from "@/lib/groups"
 import { wallFromInstant } from "@/lib/rome-time"
 
 export type PendingDemo = { id: number; autoscuolaId: string; name: string; title: string; wall: string; planned: number }
@@ -48,6 +49,39 @@ export async function getPendingDemos(): Promise<PendingDemo[]> {
     )
     .orderBy(asc(activities.scheduledAt))
   return rows.map(({ at, planned, ...r }) => ({ ...r, wall: wallFromInstant(at!), planned: planned ?? DEFAULT_MINUTES }))
+}
+
+/** L'ultima demo già iniziata di questa autoscuola (o delle sedi unite) senza esito: si chiede la durata passando a Post demo. */
+export async function getDemoToClose(autoscuolaId: string): Promise<PendingDemo | null> {
+  const me = await viewer()
+  const [row] = await db
+    .select({
+      id: activities.id,
+      autoscuolaId: activities.autoscuolaId,
+      name: autoscuole.name,
+      title: activities.title,
+      at: activities.scheduledAt,
+      planned: activities.plannedMinutes,
+    })
+    .from(activities)
+    .innerJoin(autoscuole, eq(autoscuole.id, activities.autoscuolaId))
+    .where(
+      and(
+        inArray(activities.autoscuolaId, await groupIdsOf(autoscuolaId)),
+        eq(activities.type, "meeting"),
+        eq(activities.status, "scheduled"),
+        ilike(activities.title, "demo%"),
+        sql`${activities.calendarEventId} IS NOT NULL`,
+        sql`${activities.scheduledAt} BETWEEN (now() AT TIME ZONE 'UTC') - ${`${ASK_DAYS} days`}::interval AND (now() AT TIME ZONE 'UTC')`,
+        open,
+        me.isAdmin ? undefined : mine(me.id)
+      )
+    )
+    .orderBy(desc(activities.scheduledAt))
+    .limit(1)
+  if (!row) return null
+  const { at, planned, ...demo } = row
+  return { ...demo, wall: wallFromInstant(at!), planned: planned ?? DEFAULT_MINUTES }
 }
 
 /** Salva com'è andata. Una demo fatta passa a Post demo, una saltata a No show (solo se era in Appuntamento). */
