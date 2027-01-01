@@ -20,6 +20,8 @@ import { wallFromInstant } from "@/lib/rome-time"
 import { demoText, followUpBadge, noShowBadge } from "@/lib/pipeline-badges"
 import { MapSearchResults, PipelineMap, type MapAutoscuola, type MapTerritory } from "@/components/pages/map-client"
 import { formatProvince } from "@/lib/utils"
+import { getDemoToClose, type PendingDemo } from "@/lib/actions/demo-outcome"
+import { DemoOutcomeDialog } from "@/components/demo-outcome-dialog"
 import { StageMoveDialog, type StageMoveValue } from "@/components/stage-move-dialog"
 import {
   CloseButton,
@@ -532,6 +534,8 @@ export function PipelineClient({
     )
   }, [])
 
+  const [demoDone, setDemoDone] = useState<PendingDemo | null>(null)
+
   async function handleDragEnd({ draggableId, destination, source }: DropResult) {
     if (!destination || destination.droppableId === source.droppableId) return
     const target = autoscuole.find((a) => a.id === draggableId)
@@ -554,7 +558,10 @@ export function PipelineClient({
     } catch {
       setAutoscuole((prev) => prev.map((a) => (a.id === target.id ? target : a)))
       setError(`${target.name}: lo stato non è stato salvato. Riprova.`)
+      return
     }
+    // Demo fatta: subito la durata vera. Se non si riesce a leggerla, resta la domanda nella Home
+    if (destination.droppableId === "post_demo") setDemoDone(await getDemoToClose(target.id).catch(() => null))
   }
 
   function handleConfirmMove(value: StageMoveValue) {
@@ -764,6 +771,7 @@ export function PipelineClient({
           onClose={() => setPendingMove(null)}
         />
       )}
+      {demoDone && <DemoOutcomeDialog demo={demoDone} done onClose={() => setDemoDone(null)} />}
       {pendingMove && STAGE_PROMPTS[pendingMove.stageId] && (
         <StageMoveDialog
           prompt={STAGE_PROMPTS[pendingMove.stageId]!}

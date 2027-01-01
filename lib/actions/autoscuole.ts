@@ -8,6 +8,7 @@ import { getStage, MONTHS_IT, PROVINCE_NAMES, REGIONI_PROVINCE, regionOfProvince
 import { clampTrialDays, isValidReason, recontactDay, STAGE_PROMPTS } from "@/lib/stage-rules"
 import { storedFromWall, toWall, wallFromInstant, wallFromStored, wallLabel } from "@/lib/rome-time"
 import { CALLBACK_CONTACTS, type CallbackContact, isCallbackContact } from "@/lib/callback"
+import { ASK_DAYS } from "@/lib/demo-outcome"
 import { auth } from "@/lib/auth"
 import { revalidatePath } from "next/cache"
 import { restoreStatements, trashStatements } from "@/lib/trash"
@@ -139,7 +140,7 @@ export async function updateAutoscuolaStage(
           eq(activities.type, "meeting"),
           eq(activities.status, "scheduled"),
           ilike(activities.title, "demo%"),
-          sql`scheduled_at BETWEEN (now() AT TIME ZONE 'UTC') - interval '7 days' AND (now() AT TIME ZONE 'UTC')`,
+          sql`scheduled_at BETWEEN (now() AT TIME ZONE 'UTC') - ${`${ASK_DAYS} days`}::interval AND (now() AT TIME ZONE 'UTC')`,
           sql`(outcome IS NULL OR outcome_for IS DISTINCT FROM scheduled_at)`
         )
       )
