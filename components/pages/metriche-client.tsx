@@ -1,15 +1,16 @@
 "use client"
 
 import { useState, useTransition } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
-import type { getMetrics, MeasureId } from "@/lib/actions/metrics"
+import type { buildMetrics, MeasureId } from "@/lib/metrics-data"
 import type { RateId } from "@/lib/calcolatore"
 import { MONTHS_IT } from "@/lib/constants"
-import { Icon, PATHS, ROUND_OUTLINE, SegmentedTabs } from "@/components/sales-ui"
+import { FOCUS, Icon, PATHS, ROUND_OUTLINE, SegmentedTabs } from "@/components/sales-ui"
 
 // Metriche e KPI (Gabriele, 1/1/2027): il mese, le percentuali dei passaggi, l'andamento, i motivi di Non chiuso.
 
-type Metrics = Awaited<ReturnType<typeof getMetrics>>
+type Metrics = Awaited<ReturnType<typeof buildMetrics>>
 
 const CARD = "rounded-[22px] bg-white p-5 shadow-[inset_0_0_0_1px_#ececec] sm:p-6"
 const TITLE = "text-[17px] font-bold text-[#111111]"
@@ -39,7 +40,7 @@ const shift = (month: string, n: number) => {
 const num = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ".")
 const percent = (value: number) => `${String(value < 10 ? Math.round(value * 10) / 10 : Math.round(value)).replace(".", ",")}%`
 
-export function MetricheClient({ month, current, first, team, series, rates, usual, reasons }: Metrics) {
+export function MetricheClient({ month, current, first, team, series, rates, usual, reasons, written }: Metrics) {
   const router = useRouter()
   const [moving, startMove] = useTransition()
   const [measure, setMeasure] = useState<MeasureId>("calls")
@@ -127,6 +128,24 @@ export function MetricheClient({ month, current, first, team, series, rates, usu
                     <div aria-hidden="true" className="mt-2 h-2 overflow-hidden rounded-full bg-[#f0f0f0]">
                       <span className="block h-full rounded-full bg-[#111111]" style={{ width: `${(r.n / reasons[0].n) * 100}%` }} />
                     </div>
+                    {r.label === "Altro" && written.length > 0 && (
+                      <details className="group mt-2">
+                        <summary className={`relative w-fit cursor-pointer list-none rounded-[6px] text-[13px] font-semibold text-[#222222] underline-offset-[3px] after:absolute after:-inset-2 hover:underline [&::-webkit-details-marker]:hidden ${FOCUS}`}>
+                          Leggi i motivi scritti a mano
+                          <Icon paths={PATHS.down} size={14} className="ml-1 inline transition-transform duration-200 group-open:rotate-180" />
+                        </summary>
+                        <ul className="mt-3 flex max-h-[320px] flex-col gap-3 overflow-y-auto pr-2 [scrollbar-width:thin]">
+                          {written.map((w) => (
+                            <li key={w.id} className="text-[14px] leading-[1.45]">
+                              <Link href={`/autoscuola/${w.id}`} prefetch={false} className={`rounded-[6px] font-semibold text-[#111111] underline-offset-[3px] hover:underline ${FOCUS}`}>
+                                {w.name}
+                              </Link>
+                              <p className="text-[#6a6a6a]">{w.text}</p>
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
                   </li>
                 ))}
               </ul>
