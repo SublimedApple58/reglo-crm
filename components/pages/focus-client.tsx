@@ -1021,7 +1021,7 @@ function ApptsCard({
         </span>
         <Link
           href="/calcolatore"
-          className={`shrink-0 rounded-[6px] text-[13px] font-semibold text-[color:var(--c-111111)] underline underline-offset-[3px] ${RING}`}
+          className={`relative shrink-0 rounded-[6px] text-[13px] font-semibold text-[color:var(--c-111111)] underline underline-offset-[3px] after:absolute after:-inset-3 ${RING}`}
         >
           Cambia
         </Link>

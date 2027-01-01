@@ -418,7 +418,7 @@ function Polaroid({
         disabled={busy}
         aria-label={`Togli ${name}`}
         title="Togli"
-        className={`absolute -top-3 -right-3 z-[3] flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#ececec] text-[#6a6a6a] transition-[opacity,transform,background-color,color] duration-150 after:absolute after:-inset-1.5 hover:bg-[#dddddd] hover:text-[#222222] focus-visible:scale-100 focus-visible:opacity-100 [@media(hover:hover)]:scale-[0.85] [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:scale-100 [@media(hover:hover)]:group-hover:opacity-100 ${FOCUS}`}
+        className={`absolute -top-3 -right-3 z-[3] flex h-8 w-8 cursor-pointer items-center justify-center rounded-full bg-[#ececec] text-[#6a6a6a] transition-[opacity,transform,background-color,color] duration-150 after:absolute after:-inset-1.5 hover:bg-[#dddddd] hover:text-[#222222] focus-visible:scale-100 focus-visible:opacity-100 [@media(hover:hover)_and_(not_(any-pointer:coarse))]:scale-[0.85] [@media(hover:hover)_and_(not_(any-pointer:coarse))]:opacity-0 [@media(hover:hover)_and_(not_(any-pointer:coarse))]:group-hover:scale-100 [@media(hover:hover)_and_(not_(any-pointer:coarse))]:group-hover:opacity-100 ${FOCUS}`}
       >
         <Icon paths={PATHS.x} size={16} stroke={2.2} />
       </button>

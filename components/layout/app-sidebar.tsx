@@ -6,7 +6,7 @@ import { switchView } from "@/components/view-as-bar";
 import { PATHS, type Person, SalesAvatar } from "@/components/sales-ui";
 import { NovitaDialog } from "@/components/novita-dialog";
 import { markNovitaSeen } from "@/lib/actions/novita";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useSession, signOut } from "next-auth/react";
@@ -14,6 +14,15 @@ import { Menu } from "lucide-react";
 import { getPipelineCounts } from "@/lib/actions/autoscuole";
 import { getAdminStats } from "@/lib/actions/data";
 import { getGoogleTasks } from "@/lib/actions/calendar";
+
+// Tablet in verticale o finestra stretta: il menu parte a icone per lasciare spazio alla pagina (Surface di Aurora,
+// 1/1/2027). Aprendolo lì si apre e basta: la scelta salvata resta quella dello schermo largo.
+const TABLET = "(min-width: 768px) and (max-width: 1099px)";
+function onTabletChange(notify: () => void) {
+  const query = window.matchMedia(TABLET);
+  query.addEventListener("change", notify);
+  return () => query.removeEventListener("change", notify);
+}
 
 // Cookie letto lato server in app/(dashboard)/layout.tsx: la sidebar nasce già
 // aperta o chiusa, senza sfarfallio al caricamento.
@@ -270,7 +279,10 @@ export function AppSidebar({
     pendingTasks: 0,
   });
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  const [wideCollapsed, setWideCollapsed] = useState(defaultCollapsed);
+  const [tabletOpen, setTabletOpen] = useState(false);
+  const tablet = useSyncExternalStore(onTabletChange, () => window.matchMedia(TABLET).matches, () => false);
+  const collapsed = tablet ? !tabletOpen : wideCollapsed;
   const [newsVisible, setNewsVisible] = useState(showNews);
   const [newsOpen, setNewsOpen] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -323,8 +335,12 @@ export function AppSidebar({
   }, []);
 
   function toggleCollapsed(next: boolean) {
-    setCollapsed(next);
     setUserMenuOpen(false);
+    if (tablet) {
+      setTabletOpen(!next);
+      return;
+    }
+    setWideCollapsed(next);
     document.cookie = `${SIDEBAR_COOKIE}=${next ? "closed" : "open"}; path=/; max-age=31536000; samesite=lax`;
   }
 

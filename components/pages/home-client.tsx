@@ -103,7 +103,7 @@ export function HomeClient({ userName, nowWall: initialNow, data }: { userName: 
             <h2 className="m-0 text-[18px] font-bold text-[#111111]">Agenda di oggi</h2>
             <Link
               href="/calendario"
-              className={`rounded-[6px] text-[13px] font-semibold text-[#111111] underline underline-offset-[3px] ${FOCUS}`}
+              className={`relative rounded-[6px] text-[13px] font-semibold text-[#111111] underline underline-offset-[3px] after:absolute after:-inset-3 ${FOCUS}`}
             >
               Calendario
             </Link>
